@@ -125,6 +125,7 @@
 
   function onSnap(s) {
     snap = s;
+    if (window.StreamMusic) window.StreamMusic.update(s); // musique selon la zone et le moment (streammusic.js)
     // héros : [nid, x, y, hp%, flags, facing, lvl]
     const hs = new Set();
     for (const r of s.h) {

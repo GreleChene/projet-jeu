@@ -292,7 +292,12 @@ module.exports = {
     h.retargetT -= dt;
     if (h.retargetT <= 0 || !h.target || h.target.hp <= 0) {
       h.retargetT = 0.4 + Math.random() * 0.2;
-      h.target = this.chooseTarget(h);
+      // « Ceux qui attaquent la tour » : un monstre visé parce qu'il attaquait la tour reste la cible jusqu'à sa mort,
+      // même s'il se retourne contre un héros (tant qu'il reste à portée de garde de la tour)
+      if (!(ai.target === 'tower' && h.targetLock && this.keepsLock(h, h.target))) {
+        h.target = this.chooseTarget(h);
+        h.targetLock = ai.target === 'tower' && !!h.target && h.target.targetId === 'tower';
+      }
     }
     const t = h.target;
 
@@ -319,6 +324,13 @@ module.exports = {
       this.heroIdle(h, dt, speedMul);
     }
     this.clampHero(h);
+  },
+
+  // cible verrouillée encore valable : vivante, toujours dans la liste des monstres et à portée de garde de la tour
+  keepsLock(h, m) {
+    if (!m || m.hp <= 0 || !this.mobs.includes(m)) return false;
+    const leash = h.leash + h.range;
+    return (m.x - WORLD.CX) ** 2 + (m.y - WORLD.CY) ** 2 <= leash * leash;
   },
 
   chooseTarget(h) {

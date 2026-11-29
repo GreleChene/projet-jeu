@@ -75,6 +75,7 @@
     bas: [48, _, _, _, _, _, 55, _, 45, _, _, _, _, _, 52, _, 41, _, _, _, _, _, 48, _, 43, _, _, _, 47, _, 50, _] };
   let wanted = null;   // musique demandée par un jeu { key, theme, boss }
   let ambient = false; // l'ambiance démarre au premier geste (règle des navigateurs)
+  let ambientOff = false; // page sans ambiance (vue du stream : elle a sa propre musique)
   let cur = null;      // { key, step, next, timer }
   function startSeq(key, T, boss) {
     const c = ctx();
@@ -103,7 +104,7 @@
   }
   function stopSeq() { if (cur) { clearInterval(cur.timer); cur = null; } }
   function refresh() {
-    const target = wanted || (ambient && !document.hidden ? { key: 'ambiance', theme: CHILL } : null);
+    const target = wanted || (ambient && !ambientOff && !document.hidden ? { key: 'ambiance', theme: CHILL } : null);
     if (!target) { stopSeq(); return; }
     if (cur && cur.key === target.key) return;
     stopSeq();
@@ -155,7 +156,7 @@
 
   window.GameAudio = {
     ctx, sfxOut: () => (ctx(), sfxBus), musicOut: () => (ctx(), musBus), tone, noise, sfx,
-    playMusic, stopMusic, musicKey, prefs, set, toggle, muted: () => prefs.muted, icon, controls,
+    playMusic, stopMusic, musicKey, prefs, noAmbient: () => { ambientOff = true; refresh(); }, set, toggle, muted: () => prefs.muted, icon, controls,
     onChange: (f) => listeners.add(f)
   };
 })();

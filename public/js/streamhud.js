@@ -66,6 +66,7 @@
     sig = s;
     const head = el('div', { class: 'shud-head' },
       el('b', {}, '🎮 ', me.pseudo),
+      window.GameAudio ? el('button', { class: 'shud-fold', title: 'Couper / remettre le son (même réglage que le bouton 🔊 de la page joueur)', onclick: (e) => { window.GameAudio.toggle(); e.currentTarget.textContent = window.GameAudio.icon(); } }, window.GameAudio.icon()) : '',
       el('button', { class: 'shud-fold', title: open ? 'Replier' : 'Déplier', onclick: () => { open = !open; try { localStorage.setItem('streamHud', open ? 'ouvert' : 'ferme'); } catch (e) { /* */ } render(true); } }, open ? '–' : '+'));
     if (!open) { root.replaceChildren(head, el('div', { class: 'shud-toast' })); root.classList.add('folded'); return; }
     root.classList.remove('folded');

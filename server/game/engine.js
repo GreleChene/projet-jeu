@@ -30,6 +30,7 @@ const DEFAULT_SETTINGS = {
   dailyTime: '23:00', // … à cette heure de référence…
   autoEvery: 2, // … puis toutes les N heures (diviseur de 24 : 2 h → 23 h, 1 h, 3 h… ; 24 = une fois par jour)
   streamChat: true, // affiche les derniers messages de la salle du Conseil sur le stream
+  streamMusic: true, // musique sur le stream (par zone : douce à l'entracte, épique en manche, angoissante avec un boss)
   endDelay: 5, // minutes d'affichage de l'écran de fin avant le retour à l'attente (0 = jusqu'à la validation de l'admin)
   joinWindow: 180, // secondes pendant lesquelles on peut rejoindre après le lancement (0 = toute la partie)
   prepTime: 15, // secondes de préparation avant la 1re manche
@@ -1399,7 +1400,7 @@ class Game {
       // habitations : [index du type, x, y, PV %, nids des occupants]
       era: GD.eraFor(r.mode, Math.max(1, r.wave)).name, mi: this.modeInfo(),
       bd: r.buildings.map((b) => [BUILDING_INDEX[b.family], Math.round(b.x), Math.round(b.y), Math.ceil((100 * b.hp) / b.max), b.owners.map((id) => (this.heroes.get(id) || {}).nid), b.variant || 0]),
-      sc: this.settings.streamChat === false ? 0 : 1,
+      sc: this.settings.streamChat === false ? 0 : 1, mu: this.settings.streamMusic === false ? 0 : 1,
       fe: (this.phase === 'gameover' || this.phase === 'victory') && r.endAt ? Math.max(0, Math.ceil((r.endAt - Date.now()) / 1000)) : 0,
       jn: this.canJoin() ? (Number.isFinite(r.joinUntil) ? Math.ceil((r.joinUntil - Date.now()) / 1000) : -1) : 0,
       bosses, h: heroes,

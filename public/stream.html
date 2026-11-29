@@ -14,7 +14,7 @@
       background: rgba(34, 27, 45, .9); border: 2px solid #120c0a; border-radius: 12px; box-shadow: inset 0 0 0 1.5px #4a3b5e, 0 6px 0 rgba(0,0,0,.3); padding: 8px 10px 10px; }
     .shud.folded { width: auto; padding: 6px 10px; }
     .shud-head { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
-    .shud-head b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #f2c14e; }
+    .shud-head b { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #f2c14e; }
     .shud button { font: inherit; color: inherit; cursor: pointer; background: #2c2339; border: 2px solid #120c0a; border-radius: 8px; box-shadow: inset 0 0 0 1px #4a3b5e; }
     .shud button:hover:not(:disabled) { background: #3a2e4c; }
     .shud button:disabled { opacity: .45; cursor: default; }
@@ -67,6 +67,8 @@
   <script src="/socket.io/socket.io.js"></script>
   <script src="/js/sprites.js"></script>
   <script src="/js/art.js"></script>
+  <script src="/js/audio.js"></script>
+  <script src="/js/streammusic.js"></script>
   <script src="/js/stream.js"></script>
   <!-- panneau « Mon héros » (vote, côté à garder) : seulement pour un joueur connecté, jamais dans OBS -->
   <script src="/js/streamhud.js"></script>

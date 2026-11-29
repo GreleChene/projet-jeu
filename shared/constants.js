@@ -648,7 +648,7 @@
   /* ------------------------------------------------------------------ */
   const AI_OPTIONS = {
     stance: { offensive: 'Offensive (chasse partout)', balanced: 'Équilibrée', defensive: 'Défensive (près de la tour)', home: 'Garde de son habitation (reste près d’elle)', harvest: 'Priorité à la récolte (sans se mettre en danger)' },
-    target: { nearest: 'Le plus proche', weakest: 'Le plus faible', strongest: 'Le plus fort (élites, boss)', tower: 'Ceux qui attaquent la tour' },
+    target: { nearest: 'Le plus proche', weakest: 'Le plus faible', strongest: 'Le plus fort (élites, boss)', tower: 'Ceux qui attaquent la tour (jusqu’à leur mort)' },
     ult: { asap: 'Dès qu’il est prêt', smart: 'Au bon moment (groupe / urgence)', boss: 'Garder pour les boss' },
     // côté de la carte (par rapport à la tour) que le héros surveille : il y attend et y chasse en priorité
     zone: { libre: 'Toute la carte', nord: 'Garder le nord', sud: 'Garder le sud', est: 'Garder l’est', ouest: 'Garder l’ouest' }

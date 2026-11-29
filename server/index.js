@@ -725,6 +725,7 @@ app.post('/api/admin/game/:action', admin, (req, res) => {
       if (b.autoNext !== undefined) s.autoNext = !!b.autoNext;
       if (b.autoRestart !== undefined) s.autoRestart = !!b.autoRestart;
       if (b.streamChat !== undefined) s.streamChat = !!b.streamChat;
+      if (b.streamMusic !== undefined) s.streamMusic = !!b.streamMusic;
       if (b.dailyStart !== undefined) s.dailyStart = !!b.dailyStart;
       if (b.dailyTime !== undefined && /^([01]\d|2[0-3]):[0-5]\d$/.test(String(b.dailyTime))) s.dailyTime = String(b.dailyTime);
       if (b.autoEvery !== undefined && GD.AUTO_EVERY.includes(Number(b.autoEvery))) s.autoEvery = Number(b.autoEvery);

@@ -122,3 +122,26 @@ test('IA « Garder un côté » : le héros vise les monstres de son côté et s
     assert.strictEqual(GD.sectorOf(h.wander.x, h.wander.y), 'nord', 'point de promenade au nord');
   }
 });
+
+test('IA « Ceux qui attaquent la tour » : garde sa cible jusqu’à sa mort, même si elle se retourne contre un héros', () => {
+  const { WORLD } = GD;
+  const g = makeGame();
+  const h = g.addBot({ level: 10 });
+  g.startRun(1);
+  g.phase = 'wave';
+  h.ai = { ...GD.DEFAULT_AI, stance: 'balanced', target: 'tower', zone: 'libre' };
+  h.x = WORLD.CX; h.y = WORLD.CY + 80;
+  const mob = (x, y, targetId) => ({ hp: 100, maxHp: 100, x, y, size: 10, status: {}, targetId, type: 'gobelin' });
+  const atTower = mob(WORLD.CX + 200, WORLD.CY, 'tower'), other = mob(WORLD.CX - 60, WORLD.CY + 80, 'x');
+  g.mobs = [atTower, other];
+  const C = GD.CLASSES[h.cls];
+  h.retargetT = 0; g.heroAI(h, C, 0.05, 1);
+  assert.strictEqual(h.target, atTower, 'vise le monstre qui attaque la tour');
+  atTower.targetId = h.id; // il se retourne contre un héros
+  for (let i = 0; i < 5; i++) { h.retargetT = 0; g.heroAI(h, C, 0.05, 1); }
+  assert.strictEqual(h.target, atTower, 'garde le focus');
+  atTower.hp = 0; g.mobs = [other];
+  h.retargetT = 0; g.heroAI(h, C, 0.05, 1);
+  assert.strictEqual(h.target, other, 'nouvelle cible après la mort');
+  assert.strictEqual(h.targetLock, false, 'pas de verrou sur un monstre qui n’attaque pas la tour');
+});
