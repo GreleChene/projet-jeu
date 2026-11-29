@@ -117,6 +117,36 @@
     }
   }
 
+  /* ---- zone d'écriture sous le tchat du stream (reliée à la salle du Conseil) ---- */
+  const chatBar = el('form', { class: 'shud-chat', autocomplete: 'off' },
+    el('input', { type: 'text', maxlength: GD.CHAT.MAX_LEN, placeholder: '🏛️ Écrire dans la salle du Conseil…', 'aria-label': 'Message pour la salle du Conseil' }),
+    el('button', { type: 'submit', title: 'Envoyer' }, '➤'));
+  let chatBusy = false;
+  chatBar.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const inp = chatBar.querySelector('input'), text = inp.value.trim();
+    if (!text || chatBusy) return;
+    chatBusy = true;
+    socket.emit('chat:send', text, (r) => {
+      chatBusy = false;
+      if (r && r.error) { toast(r.error); return; }
+      inp.value = '';
+    });
+    setTimeout(() => { chatBusy = false; }, 4000); // pas d'accusé (connexion perdue) : on peut réessayer
+  });
+  chatBar.addEventListener('keydown', (e) => { if (e.key === 'Escape') chatBar.querySelector('input').blur(); });
+  // calée juste sous le panneau du tchat dessiné sur le stream (même largeur, suit le redimensionnement)
+  function placeChat() {
+    const B = window.StreamChatBox, cv = document.getElementById('view');
+    if (!me || !cv || (B && !B.on)) { chatBar.remove(); return; }
+    if (!chatBar.isConnected) document.body.append(chatBar);
+    const r = cv.getBoundingClientRect(), k = r.width / GD.WORLD.W, b = B || { x: 14, y: 130, w: 440, bottom: 130 };
+    chatBar.style.left = Math.round(r.left + b.x * k) + 'px';
+    chatBar.style.top = Math.round(r.top + (b.bottom + 6) * k) + 'px';
+    chatBar.style.width = Math.max(220, Math.round(b.w * k)) + 'px';
+  }
+  setInterval(placeChat, 120);
+
   socket.on('state', (s) => { live = s; render(); });
   // le profil (IA) : au chargement, puis de temps en temps (changé depuis la page joueur)
   async function loadMe() { try { me = (await api('/api/me', 'GET')).user; render(true); } catch (e) { me = null; render(); } }

@@ -42,6 +42,12 @@
     .shud-vote .ct { min-width: 20px; text-align: center; background: #15111c; border-radius: 999px; padding: 0 6px; }
     .shud-toast { position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%); white-space: nowrap; background: #221b2d; border: 2px solid #f2c14e; border-radius: 10px; padding: 4px 10px; opacity: 0; transition: opacity .2s; pointer-events: none; }
     .shud-toast.on { opacity: 1; }
+    /* zone d'écriture sous le tchat du stream (reliée à la salle du Conseil) */
+    .shud-chat { position: fixed; z-index: 5; display: flex; gap: 6px; padding: 5px; background: rgba(34, 27, 45, .88); border: 2px solid #120c0a; border-radius: 10px; box-shadow: inset 0 0 0 1.5px #4a3b5e; box-sizing: border-box; }
+    .shud-chat input { flex: 1; min-width: 0; font: 700 13px 'Nunito', system-ui, sans-serif; color: #f3ead7; background: #15111c; border: 2px solid #120c0a; border-radius: 7px; padding: 5px 8px; outline: none; }
+    .shud-chat input:focus { border-color: #f2c14e; }
+    .shud-chat input::placeholder { color: #a596b8; }
+    .shud-chat button { font: 900 14px 'Nunito', system-ui, sans-serif; color: #120c0a; background: #f2c14e; border: 2px solid #120c0a; border-radius: 7px; padding: 0 10px; cursor: pointer; }
     .shud { max-height: calc(100vh - 16px); overflow-y: auto; }
     /* petits écrans (téléphone) : panneau plus compact, calé en haut à droite, défilant si besoin */
     @media (max-width: 700px), (max-height: 560px) {

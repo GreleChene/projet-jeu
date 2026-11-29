@@ -961,11 +961,13 @@
 
   // La salle du Conseil : les derniers messages du tchat du site, à gauche sous la réserve de l'équipe
   function drawChat(s) {
+    const W = 440, x0 = 14, y0 = 130, LH = 20, PAD = 18;
+    // position du panneau (en pixels du stream) pour la zone d'écriture du panneau « Mon héros » (streamhud.js)
+    window.StreamChatBox = { on: s.sc !== 0, x: x0, y: y0, w: W, bottom: y0 };
     if (s.sc === 0 || !chatMsgs.length) return;
     const now = Date.now(), SHOW = GD.CHAT.STREAM_SHOW * 1000;
     const items = chatMsgs.filter((m) => now - m.rt < SHOW);
     if (!items.length) return;
-    const W = 440, x0 = 14, y0 = 130, LH = 20, PAD = 18;
     ctx.font = `800 15px ${FONT_B}`;
     const rows = items.map((m) => {
       const name = (m.a ? '⭐ ' : '') + m.p + ' ';
@@ -974,6 +976,7 @@
     });
     const h = 40 + rows.reduce((t, r) => t + r.lines.length * LH + 6, 0);
     panel(x0, y0, W, h, 0.8);
+    window.StreamChatBox.bottom = y0 + h;
     text('🏛️ La salle du Conseil', x0 + PAD, y0 + 28, 14, P.ui.gold, 'left', 'b');
     let y = y0 + 52;
     for (const r of rows) {
