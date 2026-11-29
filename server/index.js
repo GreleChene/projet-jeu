@@ -708,6 +708,7 @@ app.post('/api/admin/game/:action', admin, (req, res) => {
       num('maxHeroes', 1, 500); num('maxAliveMobs', 20, 600); num('voteEvery', 1, 20); num('joinWindow', 0, 7200); num('prepTime', 5, 600);
       if (b.autoNext !== undefined) s.autoNext = !!b.autoNext;
       if (b.autoRestart !== undefined) s.autoRestart = !!b.autoRestart;
+      if (b.streamChat !== undefined) s.streamChat = !!b.streamChat;
       if (b.dailyStart !== undefined) s.dailyStart = !!b.dailyStart;
       if (b.dailyTime !== undefined && /^([01]\d|2[0-3]):[0-5]\d$/.test(String(b.dailyTime))) s.dailyTime = String(b.dailyTime);
       if (b.autoEvery !== undefined && GD.AUTO_EVERY.includes(Number(b.autoEvery))) s.autoEvery = Number(b.autoEvery);
@@ -855,6 +856,9 @@ io.on('connection', (socket) => {
   // L'écran du stream (OBS) est public, en lecture seule
   socket.on('watch', () => {
     socket.join('stream');
+    // le stream affiche aussi les derniers messages de la salle du Conseil
+    socket.join('chat');
+    socket.emit('chat:hist', chat.history().slice(-GD.CHAT.STREAM));
     socket.emit('roster', game.rosterPayload());
   });
 

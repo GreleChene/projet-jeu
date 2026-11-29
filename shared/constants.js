@@ -686,7 +686,8 @@
   /* ------------------------------------------------------------------ */
   /* La salle du Conseil (tchat du site)                                 */
   /* ------------------------------------------------------------------ */
-  const CHAT = { MAX_LEN: 200, KEEP: 150, RATE: 0.5, BURST: 3, MUTE_HOURS: 24 };
+  // STREAM : messages affichés sur le stream (les plus récents), STREAM_SHOW : secondes avant qu'un message s'efface du stream
+  const CHAT = { MAX_LEN: 200, KEEP: 150, RATE: 0.5, BURST: 3, MUTE_HOURS: 24, STREAM: 6, STREAM_SHOW: 75 };
 
   /* ------------------------------------------------------------------ */
   /* Personnalisation du visage (5 choix par trait)                      */

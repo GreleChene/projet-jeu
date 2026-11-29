@@ -101,6 +101,11 @@
   socket.on('connect', () => socket.emit('watch'));
   socket.on('roster', (r) => { roster = new Map(r.heroes.map((h) => [h.n, h])); });
   socket.on('snap', onSnap);
+  // La salle du Conseil (tchat du site) : derniers messages, effacés du stream au bout de CHAT.STREAM_SHOW secondes
+  let chatMsgs = [];
+  socket.on('chat:hist', (l) => { chatMsgs = (Array.isArray(l) ? l : []).slice(-GD.CHAT.STREAM).map((m) => ({ ...m, rt: Math.min(Date.now(), m.at) })); });
+  socket.on('chat:msg', (m) => { chatMsgs.push({ ...m, rt: Date.now() }); if (chatMsgs.length > GD.CHAT.STREAM) chatMsgs.shift(); });
+  socket.on('chat:del', (id) => { chatMsgs = chatMsgs.filter((m) => m.id !== id); });
 
   function sync(map, list, mk) {
     const seen = new Set();
@@ -849,6 +854,7 @@
       text(String(lvl), ux + 22, 104, 12, P.ui.gold, 'left', 'b');
       ux += 36;
     }
+    drawChat(s);
     // journal
     let fy = 30;
     for (const f of feed.slice(-6)) {
@@ -930,6 +936,53 @@
       if (announce.sub) text(announce.sub, 0, 40, 24, '#ffffff', 'center', 'b');
       ctx.restore();
     }
+  }
+
+  // découpe un texte en lignes (la première ligne est plus courte : elle suit le pseudo) ; « … » si c'est trop long
+  function wrapText(str, firstW, restW, maxLines) {
+    const words = String(str).split(' '), lines = [];
+    let cur = '';
+    const width = () => (lines.length ? restW : firstW);
+    for (let w of words) {
+      while (ctx.measureText(cur ? cur + ' ' + w : w).width > width()) {
+        if (cur) { lines.push(cur); cur = ''; continue; }
+        // mot seul plus long que la ligne : coupé à sa largeur
+        let k = w.length - 1;
+        while (k > 1 && ctx.measureText(w.slice(0, k)).width > width()) k--;
+        lines.push(w.slice(0, k)); w = w.slice(k);
+      }
+      cur = cur ? cur + ' ' + w : w;
+    }
+    if (cur) lines.push(cur);
+    if (lines.length > maxLines) { lines.length = maxLines; lines[maxLines - 1] = lines[maxLines - 1].replace(/.?.?$/, '…'); }
+    return lines;
+  }
+
+  // La salle du Conseil : les derniers messages du tchat du site, à gauche sous la réserve de l'équipe
+  function drawChat(s) {
+    if (s.sc === 0 || !chatMsgs.length) return;
+    const now = Date.now(), SHOW = GD.CHAT.STREAM_SHOW * 1000;
+    const items = chatMsgs.filter((m) => now - m.rt < SHOW);
+    if (!items.length) return;
+    const W = 440, x0 = 14, y0 = 130, LH = 20, PAD = 18;
+    ctx.font = `800 15px ${FONT_B}`;
+    const rows = items.map((m) => {
+      const name = (m.a ? '⭐ ' : '') + m.p + ' ';
+      const nw = ctx.measureText(name).width;
+      return { m, name, nw, lines: wrapText(m.x, W - PAD * 2 - nw, W - PAD * 2, 3), a: Math.min(1, (SHOW - (now - m.rt)) / 3000) };
+    });
+    const h = 40 + rows.reduce((t, r) => t + r.lines.length * LH + 6, 0);
+    panel(x0, y0, W, h, 0.8);
+    text('🏛️ La salle du Conseil', x0 + PAD, y0 + 28, 14, P.ui.gold, 'left', 'b');
+    let y = y0 + 52;
+    for (const r of rows) {
+      ctx.globalAlpha = Math.max(0, r.a);
+      const cls = GD.CLASSES[r.m.c];
+      text(r.name, x0 + PAD, y, 15, r.m.a ? P.ui.gold : (cls && cls.color) || '#ffffff', 'left', 'b');
+      r.lines.forEach((l, i) => text(l, x0 + PAD + (i ? 0 : r.nw), y + i * LH, 15, '#ffffff', 'left', 'b'));
+      y += r.lines.length * LH + 6;
+    }
+    ctx.globalAlpha = 1;
   }
 
   // Vote d'équipe : bandeau compact en bas de l'écran, ouvert pendant toute la manche

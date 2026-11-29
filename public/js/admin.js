@@ -123,6 +123,7 @@
     ['maxAliveMobs', 'Monstres simultanés max', 'number', 10],
     ['autoNext', 'Enchaîner les manches automatiquement', 'checkbox'],
     ['autoRestart', 'Relancer une partie quand l’écran de fin est validé', 'checkbox'],
+    ['streamChat', 'Afficher la salle du Conseil (tchat) sur le stream', 'checkbox'],
     ['endDelay', 'Retour à l’attente après l’écran de fin (min, 0 = validation de l’admin)', 'number', 1],
     ['dailyStart', 'Lancer automatiquement des parties', 'checkbox'],
     ['dailyTime', 'Heure de référence des lancements automatiques (heure de Paris)', 'time'],

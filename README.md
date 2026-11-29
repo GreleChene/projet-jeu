@@ -224,6 +224,7 @@ Un **tower defense solo** : une carte de **24 × 14 cases générée au hasard �
 ### La salle du Conseil (onglet 🏛️)
 
 - **Tchat du site** pour tous les joueurs connectés, en temps réel, aussi **dans l'onglet ⚔️ Bataille** (panneau compact sous « La bataille », bouton « Agrandir ↗ » vers l'onglet) pour discuter pendant la partie : pseudo (couleur de sa classe), titre équipé, heure (Paris) ; les messages de l'admin sont signalés ⭐ et surlignés.
+- **Sur le stream** aussi : les 6 derniers messages s'affichent en haut à gauche, sous la réserve de l'équipe (pseudo à la couleur de la classe, ⭐ admin), et chacun s'efface au bout de 75 s ; un message supprimé disparaît aussi du stream. L'admin peut masquer ce panneau (réglage « Afficher la salle du Conseil (tchat) sur le stream »).
 - Les **150 derniers messages** sont gardés (ils survivent au redémarrage du serveur) et s'affichent à l'ouverture ; une **pastille** sur l'onglet compte les messages non lus.
 - Messages de **200 caractères** au plus, affichés comme du texte ; **débit limité** (une rafale de 3, puis un message toutes les 2 s) et pas deux fois le même message de suite.
 - **Modération** : l'admin, depuis l'onglet, peut **supprimer** un message (🗑️) ou **rendre muet** son auteur pendant 24 h (🔇). Un compte banni ne peut pas écrire.
