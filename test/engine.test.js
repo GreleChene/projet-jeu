@@ -75,9 +75,10 @@ test('la tour a 200 PV ; premier vote = spécialisation de la tour, puis 4 choix
   assert.ok(g.run.vote, 'le vote reste ouvert pendant l’entracte');
   g.startWave(3);
   assert.strictEqual(g.run.towerSpec, 'defense', 'spécialisation appliquée au début de la manche suivante');
+  g.run.res = { pierre: 9999, bois: 9999, baies: 9999 };
   g.setWave(4);
   const o = g.run.vote.options;
-  assert.ok(!o.includes('save'), 'plus de choix « Économiser »');
+  assert.ok(!o.includes('save'), 'pas de choix « Économiser » quand l’équipe peut payer');
   assert.strictEqual(o.length, 3, '3 choix');
   assert.ok(o[2] === 'pact' || o[2] === 'nature', '3e choix : Pacte de sang ou Vitalité de la nature');
   for (const id of o.slice(0, 2)) assert.strictEqual(GD.UPGRADES[id].tower, 'defense', 'seulement des améliorations de la tour choisie');
@@ -90,6 +91,17 @@ test('la tour a 200 PV ; premier vote = spécialisation de la tour, puis 4 choix
     assert.strictEqual(g.run.vote.options[2], 'revive');
     assert.ok(!g.run.vote.options.includes('pact'));
   }
+  // pas assez de ressources pour les améliorations de la tour : « Économiser » est proposé en plus, et ne coûte rien
+  g.run.res = { pierre: 0, bois: 0, baies: 0 };
+  g.openVote();
+  assert.ok(g.run.vote.options.includes('save'), '« Économiser » proposé quand rien n’est abordable');
+  assert.strictEqual(g.run.vote.options.length, 4);
+  assert.ok(g.castVote('chat:y', 'save', true), 'on peut voter « Économiser »');
+  g.closeVote();
+  assert.deepStrictEqual(g.run.res, { pierre: 0, bois: 0, baies: 0 }, 'rien n’est dépensé');
+  assert.strictEqual(g.run.upgrades.save, 1);
+  g.run.res = { pierre: 9999, bois: 9999, baies: 9999 };
+  g.openVote();
   // personne ne vote : un choix au hasard est appliqué
   g.run.res = { pierre: 9999, bois: 9999, baies: 9999 };
   g.run.vote.options = ['df_wall_n', 'df_wall_s', 'pact'];

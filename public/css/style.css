@@ -562,3 +562,28 @@ header.top { position: relative; }
 .hdr-plan { color: var(--gold); white-space: nowrap; }
 .hdr-plan:empty { display: none; }
 @media (max-width: 760px) { .hdr-plan { white-space: normal; font-size: .78rem; } }
+
+/* IA en direct (onglet Bataille) */
+.live-ai { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 6px 10px; }
+.live-ai-row { display: flex; flex-direction: column; gap: 2px; margin: 0; }
+.live-ai-row select { width: 100%; }
+
+/* La salle du Conseil (tchat) */
+.conseil { display: flex; flex-direction: column; gap: 10px; }
+.chat-log { height: min(62vh, 560px); overflow-y: auto; background: var(--panel2); border: 2px solid var(--outline); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 3px; }
+.cs-day { text-align: center; margin: 8px 0 4px; }
+.cs-day::first-letter { text-transform: uppercase; }
+.cs-msg { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 4px 8px; border-radius: 8px; line-height: 1.35; }
+.cs-msg:hover { background: rgba(255, 255, 255, .04); }
+.cs-msg.mine { background: rgba(143, 107, 217, .12); }
+.cs-msg.admin { background: rgba(242, 193, 78, .12); border-left: 3px solid var(--gold); }
+.cs-time { min-width: 3em; }
+.cs-who b { font-weight: 800; }
+.cs-text { flex: 1 1 240px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.cs-mod { display: none; gap: 4px; margin-left: auto; }
+.cs-msg:hover .cs-mod, .cs-msg:focus-within .cs-mod { display: inline-flex; }
+.cs-mod button { padding: 1px 6px; }
+.chat-send { display: flex; gap: 8px; align-items: center; }
+.chat-send input { flex: 1; margin: 0; }
+.chat-count.warn { color: var(--danger); }
+@media (max-width: 760px) { .chat-log { height: 58vh; } .chat-count { display: none; } .cs-mod { display: inline-flex; } }

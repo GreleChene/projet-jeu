@@ -123,15 +123,19 @@
     ['maxAliveMobs', 'Monstres simultanés max', 'number', 10],
     ['autoNext', 'Enchaîner les manches automatiquement', 'checkbox'],
     ['autoRestart', 'Relancer une partie quand l’écran de fin est validé', 'checkbox'],
-    ['dailyStart', 'Lancer automatiquement une partie tous les jours', 'checkbox'],
-    ['dailyTime', 'Heure du lancement automatique (heure de Paris)', 'time']
+    ['endDelay', 'Retour à l’attente après l’écran de fin (min, 0 = validation de l’admin)', 'number', 1],
+    ['dailyStart', 'Lancer automatiquement des parties', 'checkbox'],
+    ['dailyTime', 'Heure de référence des lancements automatiques (heure de Paris)', 'time'],
+    ['autoEvery', 'Puis toutes les… (heures)', 'select', GD.AUTO_EVERY]
   ];
   function renderSettings(s) {
     $('#settings').replaceChildren(...SETTINGS.map(([k, label, type, step]) => el('div', {},
       el('label', { for: 'set_' + k }, label),
       type === 'checkbox'
         ? el('input', { id: 'set_' + k, type, checked: !!s[k], style: 'width:auto' })
-        : el('input', { id: 'set_' + k, type, step, value: s[k] }))));
+        : type === 'select'
+          ? el('select', { id: 'set_' + k }, ...step.map((v) => el('option', { value: v, selected: Number(s[k]) === v }, v === 24 ? '24 h (une fois par jour)' : `${v} h`)))
+          : el('input', { id: 'set_' + k, type, step, value: s[k] }))));
   }
   async function saveSettings() {
     const body = {};

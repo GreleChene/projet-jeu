@@ -649,9 +649,44 @@
   const AI_OPTIONS = {
     stance: { offensive: 'Offensive (chasse partout)', balanced: 'Équilibrée', defensive: 'Défensive (près de la tour)', home: 'Garde de son habitation (reste près d’elle)', harvest: 'Priorité à la récolte (sans se mettre en danger)' },
     target: { nearest: 'Le plus proche', weakest: 'Le plus faible', strongest: 'Le plus fort (élites, boss)', tower: 'Ceux qui attaquent la tour' },
-    ult: { asap: 'Dès qu’il est prêt', smart: 'Au bon moment (groupe / urgence)', boss: 'Garder pour les boss' }
+    ult: { asap: 'Dès qu’il est prêt', smart: 'Au bon moment (groupe / urgence)', boss: 'Garder pour les boss' },
+    // côté de la carte (par rapport à la tour) que le héros surveille : il y attend et y chasse en priorité
+    zone: { libre: 'Toute la carte', nord: 'Garder le nord', sud: 'Garder le sud', est: 'Garder l’est', ouest: 'Garder l’ouest' }
   };
-  const DEFAULT_AI = { stance: 'balanced', target: 'nearest', ult: 'smart' };
+  const DEFAULT_AI = { stance: 'balanced', target: 'nearest', ult: 'smart', zone: 'libre' };
+  // secteur d'un point par rapport à la tour (quart de la carte, en tenant compte de sa forme allongée)
+  function sectorOf(x, y) {
+    const nx = (x - WORLD.CX) / WORLD.W, ny = (y - WORLD.CY) / WORLD.H;
+    return Math.abs(nx) >= Math.abs(ny) ? (nx >= 0 ? 'est' : 'ouest') : ny >= 0 ? 'sud' : 'nord';
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Lancements automatiques de la défense de tour                       */
+  /* ------------------------------------------------------------------ */
+  // intervalles possibles (heures) : un diviseur de 24 pour que les horaires restent les mêmes chaque jour
+  const AUTO_EVERY = [1, 2, 3, 4, 6, 8, 12, 24];
+  // horaires de la journée (en minutes depuis minuit, heure de Paris), à partir de l'heure de référence « HH:MM »
+  function autoSlots(at, every) {
+    const m = /^(\d\d):(\d\d)$/.exec(at || '');
+    if (!m) return [];
+    const step = (AUTO_EVERY.includes(Number(every)) ? Number(every) : 24) * 60, base = (Number(m[1]) * 60 + Number(m[2])) % step;
+    const out = [];
+    for (let t = base; t < 1440; t += step) out.push(t);
+    return out;
+  }
+  // prochain horaire à partir de « minutes » (minutes depuis minuit) : { at: minutes, tomorrow }
+  function nextAutoSlot(at, every, minutes) {
+    const slots = autoSlots(at, every);
+    if (!slots.length) return null;
+    const t = slots.find((x) => x > minutes);
+    return t === undefined ? { at: slots[0], tomorrow: true } : { at: t, tomorrow: false };
+  }
+  const hhmm = (t) => `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+
+  /* ------------------------------------------------------------------ */
+  /* La salle du Conseil (tchat du site)                                 */
+  /* ------------------------------------------------------------------ */
+  const CHAT = { MAX_LEN: 200, KEEP: 150, RATE: 0.5, BURST: 3, MUTE_HOURS: 24 };
 
   /* ------------------------------------------------------------------ */
   /* Personnalisation du visage (5 choix par trait)                      */
@@ -822,7 +857,9 @@
     revive: { name: 'Résurrection', icon: '💖', desc: 'Réanime un héros mort au hasard à 60% de ses PV', cost: 40, growth: 1.3, max: 999, revive: true },
     pact: { name: 'Pacte de sang', icon: '💀', desc: 'Manche suivante : ennemis +50% PV et nombre, récompenses ×2', cost: 0, growth: 1, max: 999, challenge: true },
     // proposée au hasard dans les votes quand la carte a été bien récoltée
-    nature: { name: 'Vitalité de la nature', icon: '🌱', desc: 'Les points de récolte de la carte récupèrent 30 % de leurs ressources', cost: 0, growth: 1, max: 999, nature: true }
+    nature: { name: 'Vitalité de la nature', icon: '🌱', desc: 'Les points de récolte de la carte récupèrent 30 % de leurs ressources', cost: 0, growth: 1, max: 999, nature: true },
+    // proposée quand l'équipe ne peut payer aucune des deux améliorations de la tour
+    save: { name: 'Économiser', icon: '🪙', desc: 'Ne rien acheter cette fois : les ressources restent de côté pour une prochaine amélioration', cost: 0, growth: 1, max: 999, save: true }
   };
 
   /* ------------------------------------------------------------------ */
@@ -850,7 +887,7 @@
   // (tour de mage : deux ressources à peu près équilibrées). Résurrection : des baies.
   function upgradeResCost(id, lvl) {
     const u = UPGRADES[id];
-    if (!u || u.challenge || u.nature || u.towerSpec || !u.cost) return {};
+    if (!u || u.challenge || u.nature || u.save || u.towerSpec || !u.cost) return {};
     const v = Math.round(u.cost * Math.pow(u.growth, lvl || 0));
     if (u.revive) return { baies: v };
     const k = Object.keys(UPGRADES).filter((x) => UPGRADES[x].tower === u.tower).indexOf(id);
@@ -1588,8 +1625,10 @@
   achSeries('bastion', 'bastionPlans', '📜', (n) => `Gagne ${n} plans au Bastion`, [[10, 'Collection de plans', 'Ingénieur'], [40, 'Bibliothèque d’ingénieur', 'Grand ingénieur']]);
   achSeries('bastion', 'bastionSynergy', '🔗', (n) => `Fais fonctionner ${n} synergies en même temps au Bastion`, [[12, 'Tout est lié', 'Urbaniste']]);
   // divers
+  achSeries('divers', 'chatMsgs', '💬', (n) => (n === 1 ? 'Envoie un message dans la salle du Conseil' : `Envoie ${nfmt(n)} messages dans la salle du Conseil`),
+    [[1, 'Première parole', 'Conseiller'], [100, 'Orateur', 'Orateur du Conseil'], [1000, 'Voix du Conseil', 'Grand orateur']]);
   achSeries('divers', 'twitch', '📺', () => 'Lie ton compte Twitch', [[1, 'Connecté', 'Viewer fidèle']]);
   achSeries('divers', 'achCount', '🏅', (n) => `Débloque ${n} succès`, [[10, 'Chasseur de succès', 'Chasseur de succès'], [50, 'Complétionniste', 'Complétionniste']]);
 
-  return { BASTION, bastionCost, bastionCostText, bastionXp, bastionPlanZone, bastionPlanName, bastionPlanKeys, ACH_CATS, ACHIEVEMENTS, miniCostText, isTrophyCost, miniGrelons, PETS, petPower, petMaxHp, petStage, petName, petSprite, petFxText, MINI, miniStats, miniUpgradeCost, miniUpgradeIds, miniJackpotMul, miniDecor, RESOURCES, RES_IDS, TOWER_RES, HARVEST, upgradeResCost, canPay, costText, TOWER_SPECS, WALLS, passiveLines, summonEffects, SUMMON_EVERY, SUMMON_RESPAWN, SUMMON_SECOND_RANK, POST_ULT, SUMMONS, SUMMON_CAP, SUMMON_CAP_MAX, SUMMON_RANK_POWER, requiredRank, summonRanks, summonText, ultUnlocked, SKILL_MODS, bonusText, isConsumable, setSize, BUILDING_VARIANTS, MODES, DIFFICULTIES, equivalentWave, eraFor, HOUSE_RESPEC_REFUND, houseSpent, HOUSE_UPGRADES, HOUSE_SPECIALS, houseCost, houseOf, houseHp, houseHeal, houseSpecial, placeBuilding, SKILLS, SKILL_TREE, INITIATION, startedBranch, SKILL_MAX_RANK, skillsOfFamily, skillPoints, skillBonus, BUILDINGS, buildingPos, BALANCE, NET, WORLD, PALETTE, CLASSES, BASE_CLASSES, CLASS_IDS, specsOf, PROGRESSION, ATTRIBUTES, ATTR_IDS, emptyAttrs, computeStats, familyOf, SLOTS, SLOT_NAMES, RARITIES, rollRarity, GLACONS, recycleValue, SETS, TEMPLATES, STAT_NAMES, canUse, itemStats, itemName, gearFor, setBonuses, itemLook, WEAPON_METAL, AI_OPTIONS, DEFAULT_AI, LOOK_OPTIONS, DEFAULT_LOOK, randomLook, sanitizeLook, MOBS, MOB_IDS, BOSS_WAVES, UPGRADES, ERAS, eraOfWave };
+  return { BASTION, bastionCost, bastionCostText, bastionXp, bastionPlanZone, bastionPlanName, bastionPlanKeys, ACH_CATS, ACHIEVEMENTS, miniCostText, isTrophyCost, miniGrelons, PETS, petPower, petMaxHp, petStage, petName, petSprite, petFxText, MINI, miniStats, miniUpgradeCost, miniUpgradeIds, miniJackpotMul, miniDecor, RESOURCES, RES_IDS, TOWER_RES, HARVEST, upgradeResCost, canPay, costText, TOWER_SPECS, WALLS, passiveLines, summonEffects, SUMMON_EVERY, SUMMON_RESPAWN, SUMMON_SECOND_RANK, POST_ULT, SUMMONS, SUMMON_CAP, SUMMON_CAP_MAX, SUMMON_RANK_POWER, requiredRank, summonRanks, summonText, ultUnlocked, SKILL_MODS, bonusText, isConsumable, setSize, BUILDING_VARIANTS, MODES, DIFFICULTIES, equivalentWave, eraFor, HOUSE_RESPEC_REFUND, houseSpent, HOUSE_UPGRADES, HOUSE_SPECIALS, houseCost, houseOf, houseHp, houseHeal, houseSpecial, placeBuilding, SKILLS, SKILL_TREE, INITIATION, startedBranch, SKILL_MAX_RANK, skillsOfFamily, skillPoints, skillBonus, BUILDINGS, buildingPos, BALANCE, NET, WORLD, PALETTE, CLASSES, BASE_CLASSES, CLASS_IDS, specsOf, PROGRESSION, ATTRIBUTES, ATTR_IDS, emptyAttrs, computeStats, familyOf, SLOTS, SLOT_NAMES, RARITIES, rollRarity, GLACONS, recycleValue, SETS, TEMPLATES, STAT_NAMES, canUse, itemStats, itemName, gearFor, setBonuses, itemLook, WEAPON_METAL, AI_OPTIONS, DEFAULT_AI, sectorOf, AUTO_EVERY, autoSlots, nextAutoSlot, hhmm, CHAT, LOOK_OPTIONS, DEFAULT_LOOK, randomLook, sanitizeLook, MOBS, MOB_IDS, BOSS_WAVES, UPGRADES, ERAS, eraOfWave };
 });

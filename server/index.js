@@ -44,6 +44,9 @@ const ADMIN_DEFAULT_PASSWORD = process.env.ADMIN_PASSWORD || 'Malachene';
   }
 }
 const isAdmin = (u) => !!u && u.pseudoLower === ADMIN_PSEUDO && u.role === 'admin';
+// La salle du Conseil (tchat du site) : chaque message compte pour les succès
+const { createChat, ChatError } = require('./chat');
+const chat = createChat({ db, AC, isAdmin, titleOf: ach.titleOf, onPost: (u) => { ach.add(u, 'chatMsgs'); ach.check(u); } });
 
 const app = express();
 const server = http.createServer(app);
@@ -188,6 +191,7 @@ app.put('/api/me/ai', auth, (req, res) => {
   if (b.stance in O.stance) ai.stance = b.stance;
   if (b.target in O.target) ai.target = b.target;
   if (b.ult in O.ult) ai.ult = b.ult;
+  if (b.zone in O.zone) ai.zone = b.zone;
   req.user.ai = ai;
   afterProfileChange(req.user);
   res.json({ user: publicUser(req.user) });
@@ -706,6 +710,8 @@ app.post('/api/admin/game/:action', admin, (req, res) => {
       if (b.autoRestart !== undefined) s.autoRestart = !!b.autoRestart;
       if (b.dailyStart !== undefined) s.dailyStart = !!b.dailyStart;
       if (b.dailyTime !== undefined && /^([01]\d|2[0-3]):[0-5]\d$/.test(String(b.dailyTime))) s.dailyTime = String(b.dailyTime);
+      if (b.autoEvery !== undefined && GD.AUTO_EVERY.includes(Number(b.autoEvery))) s.autoEvery = Number(b.autoEvery);
+      num('endDelay', 0, 120);
       game.saveSettings();
       break;
     }
@@ -714,8 +720,9 @@ app.post('/api/admin/game/:action', admin, (req, res) => {
   res.json({ ok: true, run: game.publicRunInfo(), settings: game.settings });
 });
 
-// Lancement automatique : une partie de défense de tour tous les jours à l'heure choisie (heure de Paris, quel que soit
-// le fuseau du serveur). Pendant 30 min après l'heure, tant qu'aucune partie n'est en cours ; une seule fois par jour.
+// Lancements automatiques : une partie de défense de tour à l'heure de référence puis toutes les autoEvery heures (heure
+// de Paris, quel que soit le fuseau du serveur). Pendant 30 min après chaque horaire (moins si les horaires sont rapprochés),
+// tant qu'aucune partie n'est en cours ; une seule fois par horaire.
 const PARIS = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
 function parisNow(d = new Date()) {
   const p = Object.fromEntries(PARIS.formatToParts(d).map((x) => [x.type, x.value]));
@@ -723,14 +730,21 @@ function parisNow(d = new Date()) {
 }
 function dailyCheck(now = new Date()) {
   const s = game.settings;
-  if (!s.dailyStart || !/^\d\d:\d\d$/.test(s.dailyTime || '')) return false;
-  const { day, minutes } = parisNow(now), [h, m] = s.dailyTime.split(':').map(Number), at = h * 60 + m;
-  if (s.lastDaily === day || minutes < at || minutes > at + 30) return false;
+  const slots = s.dailyStart ? GD.autoSlots(s.dailyTime, s.autoEvery) : [];
+  if (!slots.length) return false;
+  const { minutes } = parisNow(now);
+  // horaire le plus récent (éventuellement la veille) et minutes écoulées depuis
+  let late = Infinity, slot = 0;
+  for (const t of slots) { const d = (minutes - t + 1440) % 1440; if (d < late) { late = d; slot = t; } }
+  const every = GD.AUTO_EVERY.includes(Number(s.autoEvery)) ? Number(s.autoEvery) : 24;
+  if (late > Math.min(30, every * 30)) return false;
+  const key = `${parisNow(new Date(now.getTime() - late * 60e3)).day} ${GD.hhmm(slot)}`;
+  if (s.lastDaily === key) return false;
   if (!['lobby', 'gameover', 'victory'].includes(game.phase)) return false; // une partie est déjà en cours
-  s.lastDaily = day;
+  s.lastDaily = key;
   game.saveSettings();
   game.startRun(1, { mode: 'classic', difficulty: 'normal' });
-  console.log(`Lancement automatique de la défense de tour (${s.dailyTime}, heure de Paris).`);
+  console.log(`Lancement automatique de la défense de tour (${GD.hhmm(slot)}, heure de Paris).`);
   return true;
 }
 setInterval(() => { try { dailyCheck(); } catch (e) { console.warn('Lancement automatique :', e.message); } }, 20e3).unref();
@@ -857,6 +871,39 @@ io.on('connection', (socket) => {
     if (typeof ack === 'function') ack(h && !h.error ? { ok: true } : { error: (h && h.error) || 'Impossible de rejoindre.' });
   });
   socket.on('vote', (opt) => { if (okRate()) game.castVote(socket.data.userId, String(opt)); });
+
+  // La salle du Conseil (tchat)
+  socket.join('chat');
+  socket.emit('chat:hist', chat.history());
+  const reply = (ack, v) => { if (typeof ack === 'function') ack(v); };
+  socket.on('chat:send', (text, ack) => {
+    const user = db.userById(socket.data.userId);
+    try {
+      if (typeof text !== 'string' || text.length > 2000) throw new ChatError('Message trop long.');
+      const m = chat.post(user, text);
+      io.to('chat').emit('chat:msg', m);
+      reply(ack, { ok: true });
+    } catch (e) {
+      if (!(e instanceof ChatError)) { console.error('Tchat :', e); return reply(ack, { error: 'Erreur du tchat.' }); }
+      reply(ack, { error: e.message });
+    }
+  });
+  // modération (admin) : { id, action: 'del' | 'mute' | 'unmute' }
+  socket.on('chat:mod', (b, ack) => {
+    const user = db.userById(socket.data.userId);
+    if (!isAdmin(user) || !b || typeof b.id !== 'string') return reply(ack, { error: 'Réservé à l’admin.' });
+    if (b.action === 'del') {
+      if (chat.remove(b.id)) io.to('chat').emit('chat:del', b.id);
+      return reply(ack, { ok: true });
+    }
+    if (b.action === 'mute' || b.action === 'unmute') {
+      const target = chat.mute(b.id, b.action === 'mute' ? GD.CHAT.MUTE_HOURS : 0);
+      if (!target) return reply(ack, { error: 'Impossible.' });
+      if (b.action === 'mute') notify(target.id, `🔇 L’admin t’a réduit au silence dans la salle du Conseil pour ${GD.CHAT.MUTE_HOURS} h.`);
+      return reply(ack, { ok: true, pseudo: target.pseudo });
+    }
+    reply(ack, { error: 'Action inconnue.' });
+  });
 });
 
 // récompenses de fin de partie : notification au joueur

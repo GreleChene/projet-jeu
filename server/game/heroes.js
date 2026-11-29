@@ -11,6 +11,8 @@ const { WORLD, CLASSES, MOBS } = GD;
 const md = (h, k) => (h.mods && h.mods[k]) || 0;
 // Plafond d'invocations du héros : 6, jusqu'à 9 avec la compétence d'après-ultime
 const summonCap = (h) => Math.min(GD.SUMMON_CAP_MAX, GD.SUMMON_CAP + md(h, 'summonCap'));
+// angle (vers l'extérieur de la tour) du secteur gardé par l'IA « Garder le nord / sud / est / ouest »
+const SECTOR_ANGLE = { est: 0, sud: Math.PI / 2, ouest: Math.PI, nord: -Math.PI / 2 };
 
 module.exports = {
   summonCap(h) { return summonCap(h); },
@@ -102,14 +104,17 @@ module.exports = {
     }
     // promenade libre sur la carte : un point au hasard, une courte pause, puis un autre
     // (plus loin de la tour pour une posture offensive, plus près pour une posture défensive)
-    const W = h.wander;
+    const W = h.wander, zone = SECTOR_ANGLE[h.ai.zone];
+    if (W && zone !== undefined && W.zone !== h.ai.zone) W.done = true; // secteur changé en pleine partie
     if (!W || W.done) {
       const R = st === 'defensive' ? 300 : st === 'offensive' ? 900 : 560;
-      const a = Math.random() * Math.PI * 2, r = R * (0.25 + 0.75 * Math.sqrt(Math.random()));
+      // secteur gardé : un point dans son quart de carte, à bonne distance de la tour
+      const a = zone !== undefined ? zone + (Math.random() - 0.5) * Math.PI * 0.45 : Math.random() * Math.PI * 2;
+      const r = R * (zone !== undefined ? 0.45 + 0.55 * Math.sqrt(Math.random()) : 0.25 + 0.75 * Math.sqrt(Math.random()));
       h.wander = {
         x: U.clamp(WORLD.CX + Math.cos(a) * r * 1.35, 60, WORLD.W - 60),
         y: U.clamp(WORLD.CY + Math.sin(a) * r * 0.85, 80, WORLD.H - 50),
-        wait: U.rand(0.6, 2.5), done: false
+        wait: U.rand(0.6, 2.5), done: false, zone: h.ai.zone
       };
       return;
     }
@@ -325,6 +330,9 @@ module.exports = {
     // garde de son habitation : seulement les ennemis proches d'elle
     const home = st === 'home' ? this.buildingOfHero(h) || { x: WORLD.CX, y: WORLD.CY } : null;
     const homeR = 230 + h.range;
+    // secteur gardé (nord, sud, est, ouest) : les monstres des autres côtés ne sont visés que s'ils sont tout près
+    const zone = !home && h.ai.zone && h.ai.zone !== 'libre' ? h.ai.zone : null;
+    const near = 120 + Math.min(h.range, 80); // autodéfense : seulement les monstres tout proches (même pour un héros à distance)
     let best = null, bs = Infinity;
     for (const m of this.mobs) {
       if (m.hp <= 0) continue;
@@ -333,6 +341,7 @@ module.exports = {
       if (m.x < -10 || m.y < -10 || m.x > WORLD.W + 10 || m.y > WORLD.H + 10) continue;
       const dh = Math.sqrt((m.x - h.x) ** 2 + (m.y - h.y) ** 2);
       const dTower = Math.sqrt(dt2);
+      if (zone && dh > near && GD.sectorOf(m.x, m.y) !== zone) continue;
       if (home) { if ((m.x - home.x) ** 2 + (m.y - home.y) ** 2 > homeR * homeR) continue; }
       else if (st === 'harvest') { if (dh > hunt) continue; } // se défend seulement
       else if (dh > hunt && dTower > defR) continue;

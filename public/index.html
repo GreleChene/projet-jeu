@@ -45,7 +45,7 @@
       <button class="small" id="logout">Déconnexion</button>
     </header>
     <div class="wrap">
-      <div class="lock-banner hidden" id="lockBanner">🔒 Ton héros est en bataille : sa classe, ses statistiques, ses compétences, son équipement et son habitation sont <b>figés jusqu’à la fin de la partie</b>. Tes changements s’appliqueront à la prochaine bataille. Les récompenses (XP, Grêlons, glaçons) sont versées à la fin de la partie.</div>
+      <div class="lock-banner hidden" id="lockBanner">🔒 Ton héros est en bataille : sa classe, ses statistiques, ses compétences, son équipement et son habitation sont <b>figés jusqu’à la fin de la partie</b> (ces changements s’appliqueront à la prochaine bataille). L’<b>IA</b> et l’apparence restent modifiables en pleine bataille. Les récompenses (XP, Grêlons, glaçons) sont versées à la fin de la partie.</div>
       <!-- Vote d’équipe : visible quel que soit l’onglet ouvert -->
       <div class="panel hidden" id="voteBox">
         <div class="row"><h2 style="margin:0">🗳️ Vote de l’équipe</h2><span class="spacer"></span><span class="chip" id="voteTimer"></span></div>
@@ -63,6 +63,7 @@
         <button data-tab="house">🏠 Amélioration de bâtiment</button>
         <button data-tab="gear">🎨 Personnalisation</button>
         <button data-tab="ai">🧠 IA</button>
+        <button data-tab="conseil">🏛️ La salle du Conseil <span class="badge hidden" id="chatBadge"></span></button>
         <button data-tab="ach">🏅 Succès <span class="badge hidden" id="achBadge"></span></button>
         <button data-tab="ladder">🏆 Classement</button>
         <button data-tab="rules">📜 Règles</button>
@@ -93,6 +94,8 @@
                 <div class="stat"><b id="sXp">0</b><span class="small muted">XP en attente</span></div>
                 <div class="stat"><b id="sGold">0</b><span class="small muted">Grêlons en attente</span></div>
               </div>
+              <h3 style="margin:14px 0 6px">🧠 IA en direct <span class="tiny muted">(appliquée tout de suite)</span></h3>
+              <div class="live-ai" id="liveAI"></div>
             </div>
           </div>
           <div class="panel">
@@ -253,6 +256,19 @@
         </div>
       </div>
 
+      <!-- La salle du Conseil (tchat) -->
+      <div data-view="conseil" class="hidden">
+        <div class="panel conseil">
+          <div class="row"><h2 style="margin:0">🏛️ La salle du Conseil</h2><span class="spacer"></span><span class="tiny muted">Sois courtois : l’admin peut supprimer les messages et rendre muet.</span></div>
+          <div class="chat-log" id="chatLog" aria-live="polite"></div>
+          <div class="chat-send">
+            <input id="chatInput" type="text" autocomplete="off" placeholder="Prends la parole devant le Conseil…">
+            <span class="tiny muted chat-count" id="chatCount"></span>
+            <button class="primary" id="chatSend">Envoyer</button>
+          </div>
+        </div>
+      </div>
+
       <!-- Mini-jeux (expéditions solo) -->
       <div data-view="mini" class="hidden"><div id="miniRoot"><div class="panel">Chargement…</div></div></div>
       <div data-view="bastion" class="hidden"><div id="bastionRoot"><div class="panel">Chargement…</div></div></div>
@@ -315,6 +331,7 @@
   <script src="/js/audio.js"></script>
   <script src="/js/common.js"></script>
   <script src="/js/player.js"></script>
+  <script src="/js/conseil.js"></script>
   <script src="/js/minidecor.js"></script>
   <script src="/js/mini.js"></script>
   <script src="/js/bastionart.js"></script>

@@ -26,8 +26,10 @@ const DEFAULT_SETTINGS = {
   intermission: 4, // secondes d'entracte entre deux manches (les votes ont lieu pendant les manches)
   autoNext: true, // enchaîne les manches automatiquement
   autoRestart: false, // relance une partie après une défaite
-  dailyStart: true, // lance une partie de défense de tour tous les jours à dailyTime (heure de Paris)
-  dailyTime: '23:00',
+  dailyStart: true, // lance automatiquement une partie de défense de tour (heure de Paris)…
+  dailyTime: '23:00', // … à cette heure de référence…
+  autoEvery: 2, // … puis toutes les N heures (diviseur de 24 : 2 h → 23 h, 1 h, 3 h… ; 24 = une fois par jour)
+  endDelay: 5, // minutes d'affichage de l'écran de fin avant le retour à l'attente (0 = jusqu'à la validation de l'admin)
   joinWindow: 180, // secondes pendant lesquelles on peut rejoindre après le lancement (0 = toute la partie)
   prepTime: 15, // secondes de préparation avant la 1re manche
   maxHeroes: 200,
@@ -179,7 +181,7 @@ class Game {
   // Test (admin) : donne une amélioration gratuitement (ou la spécialisation de la tour)
   forceUpgrade(id) {
     const u = UPGRADES[id];
-    if (!u || u.challenge || u.revive || this.run.upgrades[id] >= u.max) return false;
+    if (!u || u.challenge || u.revive || u.save || this.run.upgrades[id] >= u.max) return false;
     if (u.tower && !this.run.towerSpec) this.run.towerSpec = u.tower;
     this.applyUpgrade(id, true);
     return true;
@@ -200,9 +202,16 @@ class Game {
     this.resetRun();
   }
 
+  // fin de partie : l'écran de fin reste affiché endDelay minutes, puis retour à l'attente (ou relance)
+  scheduleEnd() {
+    const m = Number(this.settings.endDelay) || 0;
+    this.run.endAt = m > 0 ? Date.now() + m * 60e3 : null;
+  }
+
   gameOver() {
     this.phase = 'gameover';
     this.run.timer = 25;
+    this.scheduleEnd();
     this.announce('La tour est tombée…', `Manche atteinte : ${this.run.wave}`);
     this.finishRun(false);
   }
@@ -210,6 +219,7 @@ class Game {
   victory() {
     this.phase = 'victory';
     this.run.timer = 60;
+    this.scheduleEnd();
     this.announce('VICTOIRE !', 'Les trois fléaux sont vaincus !');
     this.finishRun(true);
   }
@@ -661,6 +671,8 @@ class Game {
       // 3e choix : Résurrection s'il y a un mort, sinon parfois Vitalité de la nature, sinon Pacte de sang
       const dead = [...this.heroes.values()].some((h) => !h.alive);
       opts.push(dead ? 'revive' : this.natureNeeded() && Math.random() < GD.HARVEST.NATURE_CHANCE ? 'nature' : 'pact');
+      // pas assez de ressources pour améliorer la tour : on peut aussi choisir d'économiser
+      if (!opts.slice(0, 2).some((id) => this.canAfford(id))) opts.push('save');
     }
     r.vote = { options: opts, votes: new Map(), endsAt: null }; // se termine avec la manche
   }
@@ -722,6 +734,11 @@ class Game {
       r.upgrades.nature++;
       this.announce('🌱 Vitalité de la nature !', 'Les points de récolte repoussent');
       this.pushFeed('🌱 La nature reprend vie : les points de récolte repoussent.');
+      return;
+    }
+    if (id === 'save') {
+      r.upgrades.save++;
+      this.pushFeed('🪙 L’équipe économise : les ressources restent de côté pour la prochaine amélioration.');
       return;
     }
     if (id === 'pact') {
@@ -825,8 +842,9 @@ class Game {
         break;
       case 'gameover':
       case 'victory':
-        // l'écran de fin reste affiché jusqu'à ce qu'un admin le valide (endRunAck)
+        // l'écran de fin reste affiché jusqu'à ce qu'un admin le valide (endRunAck), ou endDelay minutes au plus
         this.updateZones(dt);
+        if (r.endAt && Date.now() >= r.endAt) this.endRunAck();
         break;
     }
   }
@@ -1380,6 +1398,7 @@ class Game {
       // habitations : [index du type, x, y, PV %, nids des occupants]
       era: GD.eraFor(r.mode, Math.max(1, r.wave)).name, mi: this.modeInfo(),
       bd: r.buildings.map((b) => [BUILDING_INDEX[b.family], Math.round(b.x), Math.round(b.y), Math.ceil((100 * b.hp) / b.max), b.owners.map((id) => (this.heroes.get(id) || {}).nid), b.variant || 0]),
+      fe: (this.phase === 'gameover' || this.phase === 'victory') && r.endAt ? Math.max(0, Math.ceil((r.endAt - Date.now()) / 1000)) : 0,
       jn: this.canJoin() ? (Number.isFinite(r.joinUntil) ? Math.ceil((r.joinUntil - Date.now()) / 1000) : -1) : 0,
       bosses, h: heroes,
       res: (this.phase === 'gameover' || this.phase === 'victory') && r.results ? r.results.slice(0, 12).map((x) => [x.name, x.cls, x.kills, x.xp, x.gold, x.glacons, x.levels, GD.RES_IDS.map((k) => (x.harvest || {})[k] || 0)]) : undefined, m: mobs, a: allies, p: proj, z: zones, e: ev
@@ -1404,7 +1423,9 @@ class Game {
       canJoin: this.canJoin(), joinEndsAt: Number.isFinite(r.joinUntil) ? r.joinUntil : null,
       voting: !!r.vote, nextVote: this.nextVoteWave(), voteEvery: this.voteEvery(),
       pact: r.pactActive ? 'active' : r.pactNext ? 'next' : null, era: GD.eraFor(r.mode, Math.max(1, r.wave)).name, ...this.modeInfo(),
-      daily: this.settings.dailyStart ? this.settings.dailyTime : null // lancement automatique quotidien (heure de Paris)
+      // lancements automatiques (heure de Paris) : heure de référence et intervalle en heures
+      daily: this.settings.dailyStart ? { at: this.settings.dailyTime, every: this.settings.autoEvery } : null,
+      endsIn: (this.phase === 'gameover' || this.phase === 'victory') && r.endAt ? Math.max(0, Math.ceil((r.endAt - Date.now()) / 1000)) : null
     };
   }
 

@@ -842,7 +842,7 @@
     });
     text('Réserve de l’équipe', 34, 70, 12, P.ui.muted, 'left', 'b');
     let ux = 34;
-    const ups = Object.entries(s.up).filter(([id, lvl]) => lvl && id !== 'pact' && id !== 'revive' && id !== 'nature' && UPGRADES[id])
+    const ups = Object.entries(s.up).filter(([id, lvl]) => lvl && id !== 'pact' && id !== 'revive' && id !== 'nature' && id !== 'save' && UPGRADES[id])
       .sort((a, b) => (UPGRADES[b[0]].towerSpec ? 1 : 0) - (UPGRADES[a[0]].towerSpec ? 1 : 0)).slice(0, 7);
     for (const [id, lvl] of ups) {
       ctx.font = `18px ${FONT_B}`; ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; ctx.fillText(UPGRADES[id].icon, ux, 102);
@@ -891,6 +891,7 @@
       const top = res.length ? WORLD.CY - 190 : WORLD.CY - 20;
       text(s.ph === 'victory' ? 'VICTOIRE !' : 'LA TOUR EST TOMBÉE', WORLD.CX, top, 72, s.ph === 'victory' ? P.ui.gold : P.ui.danger, 'center');
       text(`Manche atteinte : ${s.w}`, WORLD.CX, top + 50, 26, P.ui.text, 'center', 'b');
+      if (s.fe > 0) text(`Retour à l’attente dans ${Math.floor(s.fe / 60)}:${String(s.fe % 60).padStart(2, '0')}`, WORLD.CX, WORLD.H - 30, 18, P.ui.muted, 'center', 'b');
       // récapitulatif des récompenses de chaque héros
       if (res.length) {
         const W = 1180, RH = 32, x0 = WORLD.CX - W / 2, y0 = top + 80;
@@ -955,7 +956,7 @@
       ctx.font = `22px ${FONT_B}`; ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.fillText(icon, x + 20, y0 + 30);
       text(name, x + 38, y0 + 22, 14, '#ffffff', 'left', 'b');
       text(`!${i + 1}`, x + w - 8, y0 + 20, 14, '#bf94ff', 'right', 'b');
-      text(paid ? GD.costText(cost) : o === 'pact' ? 'Récompenses ×2' : o === 'nature' ? 'Repousse de 30 %' : 'Gratuit', x + 38, y0 + 39, 11, paid ? P.ui.gold : P.ui.muted, 'left', 'b');
+      text(paid ? GD.costText(cost) : o === 'pact' ? 'Récompenses ×2' : o === 'nature' ? 'Repousse de 30 %' : o === 'save' ? 'On garde tout' : 'Gratuit', x + 38, y0 + 39, 11, paid ? P.ui.gold : P.ui.muted, 'left', 'b');
       const n = s.vote.c[o] || 0;
       bar(x + 8, y0 + 48, w - 50, 7, n / total, o === 'pact' ? P.ui.danger : P.ui.accent);
       text(`${n}`, x + w - 10, y0 + 56, 12, P.ui.text, 'right', 'b');

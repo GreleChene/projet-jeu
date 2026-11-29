@@ -109,6 +109,7 @@
         { title: r.won ? '🏆 Récompenses de la victoire' : '🎁 Récompenses de la partie', ok: 'Super !', noCancel: true });
     });
     socket.on('connect_error', () => {});
+    if (window.Conseil) window.Conseil.attach(socket);
   }
 
   /* ============================== Onglets ============================== */
@@ -121,6 +122,7 @@
     if (b.dataset.tab === 'market') loadMarket();
     if (b.dataset.tab === 'mini' && window.MiniGames) window.MiniGames.open();
     if (b.dataset.tab === 'bastion' && window.BastionGame) window.BastionGame.open();
+    if (b.dataset.tab === 'conseil' && window.Conseil) window.Conseil.opened();
   }));
 
   function renderAll() {
@@ -154,15 +156,16 @@
   function renderPlan(r) {
     const chip = $('#hdrPlan');
     if (!chip || !r) return;
-    const t = r.daily ? r.daily.replace(':', ' h ').replace(' h 00', ' h') : null;
+    const D = r.daily && typeof r.daily === 'object' ? r.daily : typeof r.daily === 'string' ? { at: r.daily, every: 24 } : null;
+    const [h, m] = PARIS_HM.format(new Date()).split(':').map(Number);
+    const next = D ? GD.nextAutoSlot(D.at, D.every, h * 60 + m) : null;
+    const fmt = (t) => GD.hhmm(t).replace(':', ' h ').replace(' h 00', ' h');
+    const every = D && Number(D.every) < 24 ? ` · toutes les ${D.every} h` : '';
     let txt;
     if (r.phase === 'intermission' || r.phase === 'wave') txt = `⚔️ Bataille en cours${r.wave ? ` · manche ${r.wave}` : ''}${r.canJoin ? ' · inscriptions ouvertes' : ''}`;
-    else if (!t) txt = '🗓️ Bataille lancée par l’admin';
-    else {
-      const [h, m] = PARIS_HM.format(new Date()).split(':').map(Number), [dh, dm] = r.daily.split(':').map(Number);
-      const today = h * 60 + m < dh * 60 + dm;
-      txt = `🗓️ Prochaine bataille : ${today ? (dh >= 18 ? 'ce soir' : 'aujourd’hui') : 'demain'} à ${t}`;
-    }
+    else if (!next) txt = '🗓️ Bataille lancée par l’admin';
+    else txt = `🗓️ Prochaine bataille : ${next.tomorrow ? 'demain' : next.at >= 18 * 60 ? 'ce soir' : 'aujourd’hui'} à ${fmt(next.at)}${every}`;
+    if ((r.phase === 'gameover' || r.phase === 'victory') && r.endsIn != null) txt = `🏁 Fin de partie dans ${Math.ceil(r.endsIn / 60)} min · ` + txt.replace('🗓️ ', '');
     chip.textContent = txt;
   }
 
@@ -215,6 +218,7 @@
       for (const s of h.status) if (SN[s]) st.push(SN[s]);
       if (h.building) st.push(h.building.hp > 0 ? `🏠 ${h.building.name}${h.building.shared > 1 ? ` (partagée à ${h.building.shared})` : ''} : ${h.building.hp}/${h.building.max} PV${h.resting ? ' (repos, soin en cours)' : ''}` : `🔥 ${h.building.name} détruite : plus de soin entre les manches`);
       $('#heroStatus').textContent = st.join(' · ') || `Dégâts ${h.dmg} · Armure ${h.armor}%`;
+      renderLiveAI();
       $('#sKills').textContent = h.kills; $('#sXp').textContent = h.xp; $('#sGold').textContent = h.gold + (h.glacons ? ` · ${h.glacons} 🧊` : '');
     }
     // vote d'équipe
@@ -1034,7 +1038,10 @@
     $('#rules').replaceChildren(
       sec('🏰 Le but du jeu', el('p', {}, 'Une tour se dresse au centre de l’écran. Des vagues de monstres arrivent de tous les bords : si la tour (200 PV au départ) tombe, la partie est perdue. Il y a 100 manches à survivre.'),
         el('p', {}, 'Quand tu rejoins une bataille, la classe, les statistiques, les compétences, l’équipement et l’habitation de ton héros sont figés jusqu’à la fin de la partie (l’apparence et l’IA restent modifiables). Toutes les récompenses de la partie (XP, Grêlons, glaçons) sont versées à la fin de la partie, ou quand ton héros la quitte.'),
-        el('p', {}, 'Ton héros se bat tout seul grâce à son IA. Toi, tu choisis sa classe, ses statistiques, son équipement et son comportement depuis ce site, et tu votes avec l’équipe.')),
+        el('p', {}, 'Ton héros se bat tout seul grâce à son IA. Toi, tu choisis sa classe, ses statistiques, son équipement et son comportement depuis ce site, et tu votes avec l’équipe.'),
+        el('p', {}, 'IA : posture, cible prioritaire, usage de l’ultime et côté à garder (toute la carte, ou « Garder le nord / le sud / l’est / l’ouest » : ton héros se poste dans ce quart de la carte et n’y chasse que les monstres de ce côté, sauf pour se défendre). Tu peux la changer à tout moment, même en pleine bataille (onglet 🧠 IA ou « IA en direct » dans l’onglet Bataille).'),
+        el('p', {}, 'Des batailles se lancent automatiquement à heures fixes (le planning est affiché en haut de la page). Après une défaite ou une victoire, l’écran de fin reste affiché 5 minutes, puis on attend la bataille suivante.'),
+        el('p', {}, '🏛️ La salle du Conseil est le tchat du site : sois courtois, l’admin peut supprimer les messages et rendre muet.')),
       sec('⚡ Modes et difficultés', ul([
         `Classique : ${GD.MODES.classic.waves} manches.`,
         `Partie rapide : ${GD.MODES.quick.waves} manches, vote d’équipe à chaque manche, une seule zone dangereuse à la fois ; récompenses ×${GD.MODES.quick.rewards}.`,
@@ -1090,20 +1097,34 @@
         `Une reconversion remet les améliorations d’habitation à zéro et rembourse ${Math.round(GD.HOUSE_RESPEC_REFUND * 100)} % des Grêlons dépensés.`,
         'Onglet « Amélioration de bâtiment » : PV, puissance de soin (moyenne des occupants si partagée) et une amélioration spéciale par classe : ' + Object.entries(GD.HOUSE_SPECIALS).map(([f, sp]) => `${sp.icon} ${sp.name} (${GD.CLASSES[f].name})`).join(', ') + '.'])),
       sec('🗳️ Votes d’équipe', el('p', {}, `Toutes les ${voteEvery} manches, pendant la manche, les héros (et le chat Twitch) votent pour dépenser les ressources de l’équipe (🪨 pierre, 🪵 bois, 🫐 baies, récoltées sur la carte). Le vote reste ouvert pendant l’entracte ; l’option la plus votée est appliquée au début de la manche suivante :`),
-        el('p', {}, 'Le premier vote choisit la spécialisation de la tour (gratuit). Ensuite, chaque vote propose 2 de ses 8 améliorations, le Pacte de sang et « Économiser » (+ la Résurrection s’il y a un mort).'),
+        el('p', {}, 'Le premier vote choisit la spécialisation de la tour (gratuit). Ensuite, chaque vote propose 2 de ses 8 améliorations et le Pacte de sang (remplacé par la Résurrection s’il y a un mort). Si l’équipe ne peut payer aucune des deux améliorations, « Économiser » est aussi proposé.'),
         ...Object.entries(GD.TOWER_SPECS).map(([k, T]) => el('div', {}, el('b', { style: `color:${T.color}` }, `${T.icon} ${T.name}`), ` — ${T.desc}`,
           ul(Object.values(GD.UPGRADES).filter((u) => u.tower === k).map((u) => `${u.icon} ${u.name} : ${u.desc} (${u.max} niv.)`)))),
-        ul([`${GD.UPGRADES.pact.icon} ${GD.UPGRADES.pact.name} : ${GD.UPGRADES.pact.desc}`, `${GD.UPGRADES.nature.icon} ${GD.UPGRADES.nature.name} (proposée au hasard quand la carte a été récoltée) : ${GD.UPGRADES.nature.desc}`, `${GD.UPGRADES.revive.icon} ${GD.UPGRADES.revive.name} : ${GD.UPGRADES.revive.desc} (coûte des baies)`])),
+        ul([`${GD.UPGRADES.pact.icon} ${GD.UPGRADES.pact.name} : ${GD.UPGRADES.pact.desc}`, `${GD.UPGRADES.nature.icon} ${GD.UPGRADES.nature.name} (proposée au hasard quand la carte a été récoltée) : ${GD.UPGRADES.nature.desc}`, `${GD.UPGRADES.revive.icon} ${GD.UPGRADES.revive.name} : ${GD.UPGRADES.revive.desc} (coûte des baies)`, `${GD.UPGRADES.save.icon} ${GD.UPGRADES.save.name} (quand l’équipe ne peut rien payer) : ${GD.UPGRADES.save.desc}`])),
       // pas de détails sur l'évolution du terrain ni sur les boss : c'est une surprise pour les joueurs
       sec('🌍 Le monde', el('p', {}, 'Le monde autour de la tour ne restera pas longtemps paisible… À vous de découvrir ce qui vous attend.'))
     );
   }
 
   /* ============================== IA ============================== */
-  const AI_TITLES = { stance: '🗺️ Posture', target: '🎯 Cible prioritaire', ult: '✨ Utilisation de l’ultime' };
+  const AI_TITLES = { stance: '🗺️ Posture', zone: '🧭 Côté à garder', target: '🎯 Cible prioritaire', ult: '✨ Utilisation de l’ultime' };
+  // IA en direct (onglet Bataille, pendant une partie) : menus compacts, reconstruits seulement si l'IA change
+  let liveAISig = '';
+  function renderLiveAI() {
+    const box = $('#liveAI');
+    if (!box || !me) return;
+    const sig = JSON.stringify(me.ai);
+    if (sig === liveAISig && box.childElementCount) return;
+    liveAISig = sig;
+    const O = GD.AI_OPTIONS;
+    box.replaceChildren(...Object.keys(AI_TITLES).filter((k) => O[k]).map((key) => el('label', { class: 'live-ai-row' },
+      el('span', { class: 'small' }, AI_TITLES[key]),
+      el('select', { onchange: (e) => saveAI(key, e.target.value) }, ...Object.entries(O[key]).map(([val, label]) =>
+        el('option', { value: val, selected: String(me.ai[key]) === String(val) }, label))))));
+  }
   function renderAI() {
     const O = GD.AI_OPTIONS;
-    $('#aiForm').replaceChildren(...Object.keys(O).map((key) => el('div', {},
+    $('#aiForm').replaceChildren(...Object.keys(AI_TITLES).filter((k) => O[k]).map((key) => el('div', {},
       el('h3', {}, AI_TITLES[key]),
       el('div', { class: 'radio-group' }, ...Object.entries(O[key]).map(([val, label]) => el('label', {},
         el('input', { type: 'radio', name: 'ai_' + key, value: val, checked: String(me.ai[key]) === String(val), onchange: () => saveAI(key, val) }), label)))
@@ -1113,6 +1134,7 @@
     try {
       setUser((await api('/api/me/ai', { method: 'PUT', body: { [key]: val } })).user);
       $('#aiNotice').textContent = 'IA mise à jour ✓';
+      if ($('[data-view="ai"]').classList.contains('hidden')) toast('🧠 IA mise à jour ✓');
       setTimeout(() => ($('#aiNotice').textContent = ''), 1500);
     } catch (e) { toast(e.message); }
   }
