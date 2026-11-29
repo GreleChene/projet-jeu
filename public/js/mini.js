@@ -411,11 +411,10 @@
       (P.eggs || []).length ? el('div', { class: 'pet-grid' }, ...P.eggs.map((e) => {
         const M2 = M.MODES[e.mode], dec = M2 ? M2.decors[e.tier] || M2.decors[0] : null, ready = e.readyIn <= 0, cv = eggCanvas(e);
         cv.dataset.ready = ready ? '1' : '0';
-        const E = PT.MYSTERY_EGG, rar = (i) => GD.RARITIES[i].name;
         return el('div', { class: 'pet-card egg' + (e.mystery ? ' mystery' : '') },
           cv,
           el('div', { class: 'pet-name' }, el('b', {}, e.mystery ? '✨ Œuf mystère' : 'Œuf mystérieux')),
-          e.mystery ? el('div', { class: 'small muted' }, `🏅 Récompense de succès · toutes les zones · ${rar(E.rarity)} ${Math.round((1 - E.topChance) * 100)} % / ${rar(E.top)} ${Math.round(E.topChance * 100)} %`)
+          e.mystery ? el('div', { class: 'small muted' }, '🏅 Récompense de succès · un familier de n’importe quelle zone, avec des probabilités de rareté démultipliées')
             : el('div', { class: 'small muted' }, `${M2.icon} ${M2.name} — ${dec.name}`),
           el('div', { class: 'small', 'data-egg-timer': e.id }, ready ? 'Prêt à éclore !' : `Éclosion dans ${fmtMs(e.readyIn)}`),
           el('button', { class: 'primary', 'data-egg-btn': e.id, disabled: !ready || busy, onclick: () => hatchEgg(e.id) }, '🐣 Faire éclore'));
