@@ -165,3 +165,36 @@ test('familiers : potion de familier — butin rare des élites et des gardiens,
   assert.ok(!p.ko && p.hp === GD.petMaxHp('k_loup', 0));
   assert.strictEqual(u.mini.trophies.fiole, 0);
 });
+
+test('œuf mystère (succès du 4e palier) : toutes les zones, Légendaire 90 % / Mystique 10 %, prêt tout de suite, pas de doublon inutile', () => {
+  const E = GD.PETS.MYSTERY_EGG;
+  const top = GD.ACHIEVEMENTS.filter((a) => a.reward.egg);
+  assert.ok(top.length >= 5 && top.every((a) => a.reward.gold === 2400), 'succès du 4e palier : 2 400 Grêlons + un œuf mystère');
+  const zones = new Set();
+  let mythic = 0;
+  for (let i = 0; i < 400; i++) {
+    const u = user();
+    const egg = pets.addMysteryEgg(u);
+    assert.strictEqual(pets.publicState(u).eggs[0].readyIn, 0, 'prêt à éclore tout de suite');
+    const h = pets.hatchEgg(u, egg.id);
+    assert.ok(h.mystery && (h.rarity === E.rarity || h.rarity === E.top));
+    if (h.rarity === E.top) mythic++;
+    zones.add(u.pets.list[0].zone);
+  }
+  assert.deepStrictEqual([...zones].sort(), Object.keys(GD.MINI.MODES).sort(), 'des familiers de toutes les zones');
+  assert.ok(mythic > 15 && mythic < 70, `environ 10 % de Mystiques (${mythic} / 400)`);
+  // préférence pour un familier amélioré : avec tous les monstres en Légendaire, un œuf Légendaire n'a rien à améliorer…
+  const u = user();
+  for (const k of pets.eggKinds()) u.pets = pets.ensure(u), u.pets.list.push({ id: k, kind: k, rarity: 4, level: 1, xp: 0, hp: 1 });
+  const h = pets.hatchMystery(u, () => 0.99); // Légendaire
+  assert.strictEqual(h.result, 'duplicate', 'tout est déjà Légendaire : ressources');
+  const h2 = pets.hatchMystery(u, () => 0.01); // Mystique : améliore forcément un familier
+  assert.strictEqual(h2.result, 'upgrade');
+  // récompense de succès : l'œuf arrive dans les familiers
+  const v = user();
+  v.ach = { c: {}, done: { level_100: Date.now() }, got: {} };
+  const ach = require('../server/achievements');
+  const r = ach.claim(v, 'level_100');
+  assert.strictEqual(r.egg, 1);
+  assert.strictEqual(v.pets.eggs.filter((e) => e.mystery).length, 1);
+});

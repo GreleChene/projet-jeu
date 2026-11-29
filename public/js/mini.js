@@ -338,7 +338,7 @@
     return c;
   }
   // Œuf (couleur selon le mini-jeu) ; il tremble quand il est prêt à éclore
-  const EGG_COL = { mine: ['#d8d2c4', '#8a8f96'], foret: ['#e8f0d8', '#5aa04a'], champ: ['#efe6f5', '#7a4fd6'] };
+  const EGG_COL = { mine: ['#d8d2c4', '#8a8f96'], foret: ['#e8f0d8', '#5aa04a'], champ: ['#efe6f5', '#7a4fd6'], mystere: ['#ffd86b', '#2fd6e0'] };
   function eggCanvas(e) {
     const c = el('canvas', { class: 'pet-thumb', width: 96, height: 72, 'data-egg': e.id });
     const [base, spot] = EGG_COL[e.mode] || EGG_COL.mine;
@@ -409,12 +409,14 @@
       el('p', { class: 'small muted' }, `Jusqu’à ${PT.ACTIVE_MAX} familiers t’accompagnent en expédition : ils te suivent et se battent seuls (l’écureuil et le mulot récoltent les points proches, l’ours porte des cases de sac en plus). Les monstres ont ${Math.round(PT.HIT_CHANCE * 100)} % de chances de les viser. Leurs PV ne remontent qu’avec le temps (${Math.round(PT.REGEN_PER_HOUR * 100)} % par heure) ; un familier K.-O. se repose jusqu’à ${Math.round(PT.REST_PCT * 100)} % de ses PV. Une 🧴 potion de familier (butin rare : ${Math.round(M.DROPS.petPotion.elite * 100)} % des élites, ${Math.round(M.DROPS.petPotion.boss * 100)} % des gardiens) le soigne entièrement, même K.-O. Ils gagnent de l’XP à chaque expédition et évoluent (en apparence) aux niveaux ${PT.EVOLVE.join(' et ')}.`),
       (P.eggs || []).length ? el('h3', { class: 'mini-sub' }, '🥚 Œufs en incubation') : '',
       (P.eggs || []).length ? el('div', { class: 'pet-grid' }, ...P.eggs.map((e) => {
-        const M2 = M.MODES[e.mode], dec = M2.decors[e.tier] || M2.decors[0], ready = e.readyIn <= 0, cv = eggCanvas(e);
+        const M2 = M.MODES[e.mode], dec = M2 ? M2.decors[e.tier] || M2.decors[0] : null, ready = e.readyIn <= 0, cv = eggCanvas(e);
         cv.dataset.ready = ready ? '1' : '0';
-        return el('div', { class: 'pet-card egg' },
+        const E = PT.MYSTERY_EGG, rar = (i) => GD.RARITIES[i].name;
+        return el('div', { class: 'pet-card egg' + (e.mystery ? ' mystery' : '') },
           cv,
-          el('div', { class: 'pet-name' }, el('b', {}, 'Œuf mystérieux')),
-          el('div', { class: 'small muted' }, `${M2.icon} ${M2.name} — ${dec.name}`),
+          el('div', { class: 'pet-name' }, el('b', {}, e.mystery ? '✨ Œuf mystère' : 'Œuf mystérieux')),
+          e.mystery ? el('div', { class: 'small muted' }, `🏅 Récompense de succès · toutes les zones · ${rar(E.rarity)} ${Math.round((1 - E.topChance) * 100)} % / ${rar(E.top)} ${Math.round(E.topChance * 100)} %`)
+            : el('div', { class: 'small muted' }, `${M2.icon} ${M2.name} — ${dec.name}`),
           el('div', { class: 'small', 'data-egg-timer': e.id }, ready ? 'Prêt à éclore !' : `Éclosion dans ${fmtMs(e.readyIn)}`),
           el('button', { class: 'primary', 'data-egg-btn': e.id, disabled: !ready || busy, onclick: () => hatchEgg(e.id) }, '🐣 Faire éclore'));
       })) : '',
@@ -443,7 +445,7 @@
       : h.result === 'upgrade' ? `Ton ${GD.petName(h.kind)} devient ${R.name} !`
         : `Tu as déjà ce familier : il est converti en ${h.amount} ${GD.RESOURCES[h.res].icon} ${GD.RESOURCES[h.res].name.toLowerCase()}.`;
     ask(el('div', { style: 'text-align:center' }, c, el('div', { style: `color:${R.color};font-weight:700` }, `${GD.petName(h.kind)} · ${R.name}`), el('div', {}, txt)),
-      { title: '🥚 L’œuf éclot !', ok: 'Super !', noCancel: true });
+      { title: h.mystery ? '✨ L’œuf mystère éclot !' : '🥚 L’œuf éclot !', ok: 'Super !', noCancel: true });
   }
 
   /* ============================== Expédition ============================== */

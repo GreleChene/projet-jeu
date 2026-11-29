@@ -86,10 +86,30 @@ function setMain(u, id) {
 // Œuf : un monstre de la zone (mini-jeu + décor), rareté au hasard. Doublon : meilleure rareté gardée,
 // sinon converti en ressources de la zone (selon la rareté, 30 au plus).
 function hatch(u, mode, tier, rnd = Math.random) {
-  const P = ensure(u);
   const pool = GD.MINI.MODES[mode].mobs[Math.min(2, tier || 0)].filter((k) => PETS.KINDS[k]);
   const kind = pool[Math.floor(rnd() * pool.length)];
-  const rarity = GD.rollRarity(rnd);
+  return giveHatched(u, kind, GD.rollRarity(rnd), mode);
+}
+
+// zone (mini-jeu) d'un monstre : chaque monstre n'existe que dans une zone
+const modeOfKind = (kind) => Object.keys(GD.MINI.MODES).find((m) => GD.MINI.MODES[m].mobs.some((l) => l.includes(kind))) || null;
+// tous les monstres qui peuvent sortir d'un œuf, toutes zones confondues
+const eggKinds = () => [...new Set(Object.values(GD.MINI.MODES).flatMap((M) => M.mobs.flat()))].filter((k) => PETS.KINDS[k]);
+
+// Œuf mystère : un monstre de n'importe quelle zone, Légendaire (90 %) ou Mystique (10 %) ; de préférence un familier
+// qu'il améliore (pas encore possédé, ou de rareté plus faible), pour ne pas finir en ressources
+function hatchMystery(u, rnd = Math.random) {
+  const P = ensure(u), E = PETS.MYSTERY_EGG;
+  const rarity = rnd() < E.topChance ? E.top : E.rarity;
+  const all = eggKinds(), better = all.filter((k) => { const own = P.list.find((p) => p.kind === k); return !own || own.rarity < rarity; });
+  const pool = better.length ? better : all;
+  const kind = pool[Math.floor(rnd() * pool.length)];
+  return { ...giveHatched(u, kind, rarity, modeOfKind(kind)), mystery: true };
+}
+
+// nouveau familier, ou meilleure rareté pour celui qu'on a déjà, sinon ressources de sa zone
+function giveHatched(u, kind, rarity, mode) {
+  const P = ensure(u);
   const own = P.list.find((p) => p.kind === kind);
   const out = { kind, rarity, mode };
   if (!own) { const p = newPet(kind, rarity, mode); P.list.push(p); out.pet = p.id; out.result = 'new'; return out; }
@@ -99,6 +119,7 @@ function hatch(u, mode, tier, rnd = Math.random) {
     out.pet = own.id; out.result = 'upgrade'; return out;
   }
   const res = GD.MINI.MODES[mode].res, n = PETS.DUP_RES[rarity];
+  u.mini ||= {}; u.mini.res ||= { pierre: 0, bois: 0, baies: 0 };
   u.mini.res[res] = (u.mini.res[res] || 0) + n;
   out.result = 'duplicate'; out.res = res; out.amount = n;
   return out;
@@ -112,6 +133,14 @@ function addEgg(u, mode, tier, now = Date.now(), delay = PETS.INCUBATION_MIN * 6
   return egg;
 }
 
+// Œuf mystère (récompense de succès) : prêt à éclore tout de suite
+function addMysteryEgg(u, now = Date.now()) {
+  const P = ensure(u, now);
+  const egg = { id: 'e' + now.toString(36) + Math.floor(Math.random() * 1e6).toString(36), mode: 'mystere', mystery: true, tier: 0, at: now, hatchAt: now };
+  P.eggs.push(egg);
+  return egg;
+}
+
 // Éclosion d'un œuf prêt
 function hatchEgg(u, id, rnd = Math.random, now = Date.now()) {
   const P = ensure(u, now);
@@ -121,7 +150,7 @@ function hatchEgg(u, id, rnd = Math.random, now = Date.now()) {
   P.eggs = P.eggs.filter((e) => e !== egg);
   u.mini ||= {}; u.mini.res ||= { pierre: 0, bois: 0, baies: 0 };
   ach.add(u, 'eggs');
-  return hatch(u, egg.mode, egg.tier, rnd);
+  return egg.mystery ? hatchMystery(u, rnd) : hatch(u, egg.mode, egg.tier, rnd);
 }
 
 // Potion de familier (butin rare des élites et des gardiens) : soigne entièrement un familier, même K.-O.
@@ -184,4 +213,4 @@ function streamLook(u) {
   return p && p.level >= PETS.MAIN_LEVEL ? [GD.petSprite(p.kind), GD.petStage(p.level)] : null;
 }
 
-module.exports = { PetError, ensure, buy, setActive, setMain, heal, hatch, addEgg, hatchEgg, forRun, afterRun, publicState, streamLook };
+module.exports = { PetError, ensure, buy, setActive, setMain, heal, hatch, hatchMystery, eggKinds, addEgg, addMysteryEgg, hatchEgg, forRun, afterRun, publicState, streamLook };

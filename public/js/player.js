@@ -1076,7 +1076,7 @@
       sec('🏅 Succès et titres', ul([
         `${GD.ACHIEVEMENTS.length} succès en ${Object.keys(GD.ACH_CATS).length} catégories : ${Object.values(GD.ACH_CATS).map((c) => `${c.icon} ${c.name.toLowerCase()}`).join(', ')}.`,
         'Chaque succès débloque un titre (par exemple « Mangeur de glaçons » pour 500 glaçons ouverts). Équipe-le dans l’onglet Succès : il s’affiche au-dessus de ton héros sur le stream, dans le classement et en haut de ta page.',
-        'Chaque succès rapporte aussi une récompense à récupérer : des Grêlons selon le palier (40, 100, 250, 600), et des glaçons pour les paliers élevés et les succès difficiles. Un nouveau succès s’affiche en haut de la page et en tête de l’onglet Succès, en surbrillance, jusqu’à ce que tu récupères sa récompense.',
+        'Chaque succès rapporte aussi une récompense à récupérer selon son palier : 75 Grêlons ; 300 Grêlons + 1 glaçon ; 600 Grêlons + 2 glaçons ; 2 400 Grêlons + 1 œuf mystère (un familier de n’importe quelle zone, Légendaire à 90 %, Mystique à 10 %). Les succès difficiles dès le premier palier valent plus. Un nouveau succès s’affiche en haut de la page et en tête de l’onglet Succès, en surbrillance, jusqu’à ce que tu récupères sa récompense.',
         'Certains succès restent secrets tant que tu ne les as pas débloqués.'])),
       sec('🧊 Glaçons', ul([
         `Tu gagnes ${G.PER_WAVE} glaçon pour chaque manche passée avec ton héros en jeu.`,
@@ -1197,8 +1197,9 @@
     const got = S.got || {};
     return GD.ACHIEVEMENTS.filter((a) => S.done[a.id] && !got[a.id]).sort((a, b) => S.done[b.id] - S.done[a.id]);
   }
-  const sumRewards = (list) => list.reduce((t, a) => ({ gold: t.gold + (a.reward.gold || 0), glacons: t.glacons + (a.reward.glacons || 0) }), { gold: 0, glacons: 0 });
-  const rewardChip = (r, extra) => el('span', { class: 'ach-reward' + (extra ? ' ' + extra : '') }, '🎁 ', r.gold ? [hail(), ` ${r.gold}`] : '', r.glacons ? `${r.gold ? ' + ' : ''}🧊 ${r.glacons}` : '');
+  const sumRewards = (list) => list.reduce((t, a) => ({ gold: t.gold + (a.reward.gold || 0), glacons: t.glacons + (a.reward.glacons || 0), egg: t.egg + (a.reward.egg || 0) }), { gold: 0, glacons: 0, egg: 0 });
+  const rewardChip = (r, extra) => el('span', { class: 'ach-reward' + (extra ? ' ' + extra : ''), title: r.egg ? 'Œuf mystère : un familier de n’importe quelle zone, Légendaire (90 %) ou Mystique (10 %), prêt à éclore (onglet Mini-jeux)' : '' },
+    '🎁 ', r.gold ? [hail(), ` ${r.gold}`] : '', r.glacons ? `${r.gold ? ' + ' : ''}🧊 ${r.glacons}` : '', r.egg ? ` + ✨🥚${r.egg > 1 ? ' ×' + r.egg : ''}` : '');
   let claiming = false;
   async function claimAch(id) {
     if (claiming) return;
@@ -1206,7 +1207,7 @@
     try {
       const d = await api('/api/me/ach/claim', { body: { id } });
       if (window.GameAudio) window.GameAudio.sfx('open');
-      toast(`🎁 ${d.reward.n > 1 ? `${d.reward.n} récompenses récupérées` : 'Récompense récupérée'} : +${GD.achRewardText(d.reward)} !`);
+      toast(`🎁 ${d.reward.n > 1 ? `${d.reward.n} récompenses récupérées` : 'Récompense récupérée'} : +${GD.achRewardText(d.reward)} !${d.reward.egg ? ' L’œuf mystère t’attend dans les familiers (onglet Mini-jeux) : il peut éclore tout de suite.' : ''}`);
       setUser(d.user);
     } catch (e) { toast(e.message); } finally { claiming = false; }
   }

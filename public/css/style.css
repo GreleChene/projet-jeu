@@ -609,3 +609,4 @@ header.top { position: relative; }
 .ach-banner-icon { font-size: 2rem; animation: float 1.8s ease-in-out infinite; }
 .ach-banner-text { min-width: 0; flex: 1 1 260px; }
 .ach-banner-text b { color: var(--gold); }
+.pet-card.egg.mystery { border-color: #ff9f1a; box-shadow: inset 0 0 0 1.5px #2fd6e0, 0 0 16px rgba(255,159,26,.45); }
