@@ -695,7 +695,7 @@
   const LOOK_OPTIONS = {
     hairStyle: ['Courte', 'En pics', 'Longue', 'Crête', 'Chignon'],
     eyes: ['Ronds', 'Brillants', 'Endormis', 'Féroces', 'Grands'],
-    nose: ['Petit', 'Pointu', 'Rond', 'Retroussé', 'Discret'],
+    nose: ['Petit', 'Pointu', 'Rond', 'Retroussé', 'Crochu'],
     mouth: ['Sourire', 'Neutre', 'Étonnée', 'Rieuse', 'Croc']
   };
   const DEFAULT_LOOK = { cape: 0, skin: 1, hair: 0, hairStyle: 0, eyes: 0, nose: 0, mouth: 0 };
@@ -1230,7 +1230,7 @@
   /* Unités : distances en cases, durées en secondes.                                                */
   /* ------------------------------------------------------------------ */
   const BASTION = {
-    PRICE: 50,              // Grêlons pour lancer une partie
+    PRICE: 25,              // Grêlons pour lancer une partie
     REFUND_WAVE: 30,        // atteindre la manche 30 (survivre aux 29 premières) rembourse les Grêlons
     WIN_WAVE: 30,           // survivre à la manche 30 : victoire (zone suivante débloquée), puis mode infini au choix
     PATH: { grow: [26, 40], min: 34, max: 62 }, // longueur du chemin (en cases) : tracé sinueux, puis le plus court vers une porte de la tour

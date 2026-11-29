@@ -659,7 +659,8 @@
         el('span', { class: 'muted' }, statsText(it)),
         t.consumable ? el('div', { class: 'muted' }, 'Objet à usage unique')
           : el('div', { class: 'muted' }, `Set ${GD.SETS[t.set].name}${t.families ? ' (' + t.families.map((f) => GD.CLASSES[f].name).join(', ') + ')' : ' (toutes classes)'}${usable ? '' : ' · pas pour ta classe'}`),
-        ...(opts.lines || []).map((l) => el('div', { class: 'small' }, l))),
+        ...(opts.lines || []).map((l) => el('div', { class: 'small' }, l)),
+        opts.compare && !opts.worn ? diffEl(it) : ''),
       opts.buttons ? el('div', { class: 'btns' }, ...opts.buttons) : '');
   }
   const hail = () => el('span', { class: 'hail', 'aria-hidden': 'true' });
@@ -692,6 +693,36 @@
     return Object.entries(st).map(([k, v]) => `+${Math.round(v * 100)}% ${GD.STAT_NAMES[k]}`).join(' · ');
   }
   function bonusLine(b) { return Object.entries(b).map(([k, v]) => GD.bonusText(k, v)).join(', '); }
+
+  // Comparaison : ce que change le fait d'équiper cet objet (à la place de la pièce portée au même emplacement),
+  // bonus de set compris. null si l'objet n'est pas équipable ; { free } si l'emplacement est vide.
+  function gearDiff(it) {
+    const t = GD.TEMPLATES[it.t];
+    if (!t || t.consumable || !GD.canUse(it.t, me.cls)) return null;
+    const cur = myGear(), next = { ...cur, [t.slot]: { t: it.t, r: it.r } };
+    const base = { cls: me.cls, level: me.level, attrs: me.attrs, skills: me.skills };
+    const a = GD.computeStats({ ...base, gear: cur }), b = GD.computeStats({ ...base, gear: next });
+    const fr = (v, d) => `${v > 0 ? '+' : '−'}${String(Math.round(Math.abs(v) * d) / d).replace('.', ',')}`; // +1,5 / −3
+    const pct = (v) => `${fr(v, 10)} %`, num = (v, d) => fr(v, d || 1);
+    const rows = [
+      ['❤️ PV', b.maxHp - a.maxHp, (v) => num(v)],
+      ['⚔️ dégâts', b.dmg - a.dmg, (v) => num(v, 10)],
+      ['🛡️ défense', (b.armor - a.armor) * 100, pct],
+      ['💥 critique', (b.crit - a.crit) * 100, pct],
+      ['⚡ vit. d’attaque', (a.cd / b.cd - 1) * 100, pct],
+      ['👟 vitesse', b.speed - a.speed, (v) => num(v)],
+      ['✨ ultime', (b.ultRate / a.ultRate - 1) * 100, pct]
+    ].filter(([, v]) => Math.abs(v) >= 0.05).map(([label, v, f]) => ({ label, v, txt: `${f(v)} ${label}` }));
+    return { free: !cur[t.slot], rows };
+  }
+  function diffEl(it) {
+    const d = gearDiff(it);
+    if (!d) return '';
+    return el('div', { class: 'gear-diff' },
+      d.free ? el('span', { class: 'gd-free', title: 'Emplacement libre : s’équipe sans rien remplacer' }, '🆕 Libre') : '',
+      d.rows.length ? d.rows.map((r) => el('span', { class: r.v > 0 ? 'up' : 'down' }, r.txt))
+        : el('span', { class: 'muted' }, '= aucun changement de stats'));
+  }
 
   function renderGold() {
     $('#hdrGold').replaceChildren(hail(), `${me.gold} Grêlons`);
@@ -737,16 +768,27 @@
     // inventaire
     const inv = me.inventory.slice().sort((a, b) => b.r - a.r || (b.at || 0) - (a.at || 0));
     $('#invCount').textContent = `${inv.length} objet(s)`;
-    $('#invTabs').replaceChildren(...['all', ...GD.SLOTS, 'consumable'].map((s) => el('button', { class: 'small' + (s === invFilter ? ' active' : ''), onclick: () => { invFilter = s; renderEquip(); } },
-      s === 'all' ? 'Tout' : s === 'consumable' ? '📜 Parchemins' : `${SLOT_ICONS[s]} ${GD.SLOT_NAMES[s]}`)));
+    $('#invTabs').replaceChildren(...['all', 'libre', 'mieux', ...GD.SLOTS, 'consumable'].map((s) => el('button', { class: 'small' + (s === invFilter ? ' active' : ''), onclick: () => { invFilter = s; renderEquip(); } },
+      s === 'all' ? 'Tout' : s === 'libre' ? '🆕 Sans remplacer' : s === 'mieux' ? '⬆️ Améliorations' : s === 'consumable' ? '📜 Parchemins' : `${SLOT_ICONS[s]} ${GD.SLOT_NAMES[s]}`)));
     const worn = wornUids();
-    const list = inv.filter((it) => invFilter === 'all' || GD.TEMPLATES[it.t].slot === invFilter);
+    // « Sans remplacer » : équipables sur un emplacement vide ; « Améliorations » : plus de gains que de pertes
+    const keep = (it) => {
+      if (invFilter === 'all') return true;
+      if (invFilter === 'libre' || invFilter === 'mieux') {
+        if (worn.has(it.uid) || (me.locked || {})[it.uid]) return false;
+        const d = gearDiff(it);
+        if (!d) return false;
+        return invFilter === 'libre' ? d.free : d.rows.some((r) => r.v > 0) && !d.rows.some((r) => r.v < 0);
+      }
+      return GD.TEMPLATES[it.t].slot === invFilter;
+    };
+    const list = inv.filter(keep);
     $('#invList').replaceChildren(...(list.length ? list.map((it) => {
       const t = GD.TEMPLATES[it.t], usable = GD.canUse(it.t, me.cls), isWorn = worn.has(it.uid);
       const lock = (me.locked || {})[it.uid];
       const val = GD.recycleValue(it.r);
       return itemCard(it, {
-        worn: isWorn,
+        worn: isWorn, compare: !lock,
         lines: lock ? [LOCK_LABEL[lock]] : [],
         buttons: lock ? [el('button', { class: 'small', onclick: () => goMarket() }, 'Voir')] : [
           t.consumable ? el('button', { class: 'small primary', disabled: !me.skillLost, title: me.skillLost ? '' : 'Aucun point de compétence perdu', onclick: () => useItem(it) }, 'Utiliser')
@@ -755,7 +797,7 @@
           isWorn ? '' : el('button', { class: 'small', title: `Recycler contre ${val} Grêlons`, onclick: () => recycle(it) }, '♻️ ', hail(), String(val)),
           isWorn ? '' : el('button', { class: 'small', onclick: () => goMarket(it.uid) }, '🏪')]
       });
-    }) : [el('p', { class: 'muted' }, 'Aucun objet. Brise un glaçon pour en obtenir !')]));
+    }) : [el('p', { class: 'muted' }, invFilter === 'libre' ? 'Aucun objet à mettre sur un emplacement vide.' : invFilter === 'mieux' ? 'Aucun objet meilleur que ceux que tu portes.' : 'Aucun objet. Brise un glaçon pour en obtenir !')]));
   }
 
   async function equip(uid, slot) {
@@ -848,7 +890,8 @@
       itemCanvas(item, 120, 130, 2.3),
       el('h3', { style: 'margin:.2em 0' }, GD.itemName(item, me.cls)),
       el('div', { class: 'small muted' }, t.consumable ? 'Objet à usage unique · à utiliser depuis l’inventaire' : `${GD.SLOT_NAMES[t.slot]} · Set ${GD.SETS[t.set].name}`),
-      el('div', { class: 'small', style: 'margin:6px 0 12px' }, statsText(item)),
+      el('div', { class: 'small', style: 'margin:6px 0 6px' }, statsText(item)),
+      el('div', { style: 'margin:0 0 12px;display:flex;justify-content:center' }, diffEl(item)),
       el('div', { class: 'row', style: 'justify-content:center' },
         usableNow ? el('button', { class: 'primary', onclick: async () => { await equip(item.uid); closeIce(); } }, 'Équiper') : '',
         me.glacons ? el('button', { onclick: () => { opening = false; openIce(lastFast); } }, `🧊 Encore (${me.glacons})`) : '',
@@ -1079,7 +1122,7 @@
         'Chaque succès rapporte aussi une récompense à récupérer selon son palier : 75 Grêlons ; 300 Grêlons + 1 glaçon ; 600 Grêlons + 2 glaçons ; 2 400 Grêlons + 1 œuf mystère (un familier de n’importe quelle zone, avec des probabilités de rareté démultipliées). Les succès difficiles dès le premier palier valent plus. Un nouveau succès s’affiche en haut de la page et en tête de l’onglet Succès, en surbrillance, jusqu’à ce que tu récupères sa récompense.',
         'Certains succès restent secrets tant que tu ne les as pas débloqués.'])),
       sec('🧊 Glaçons', ul([
-        `Tu gagnes ${G.PER_WAVE} glaçon pour chaque manche passée avec ton héros en jeu.`,
+        `En défense de tour, tu gagnes ${G.PER_BOSS} glaçon pour chaque boss vaincu avec ton héros en jeu, et ${GD.PROGRESSION.GLACONS_PER_LEVEL} glaçon à chaque niveau gagné (partout dans le jeu).`,
         ['Un glaçon s’achète ', hail(), `${G.PRICE} Grêlons.`],
         `Chaque glaçon contient 1 objet (arme ou armure) : ${Math.round(G.UNIVERSAL_CHANCE * 100)}% une pièce d’un set universel, ${Math.round((1 - G.UNIVERSAL_CHANCE - G.OTHER_CLASS_CHANCE) * 100)}% une pièce du set de ta famille de classes, ${Math.round(G.OTHER_CLASS_CHANCE * 100)}% une pièce du set d’une autre classe (à échanger ou vendre sur la place marchande). Un habitant n’a pas encore de set : ses ${Math.round((1 - G.UNIVERSAL_CHANCE - G.OTHER_CLASS_CHANCE) * 100)}% vont aux pièces universelles. Un glaçon sur ${Math.round(1 / G.SCROLL_CHANCE)} environ contient à la place un 📜 Parchemin de mémoire, qui rend 1 point de compétence perdu en reconversion (vendable et échangeable).`,
         ['Recycler un objet rapporte des Grêlons : plus l’objet est rare, plus il en rapporte, au maximum le prix d’un glaçon (', hail(), `${G.PRICE}).`]])),

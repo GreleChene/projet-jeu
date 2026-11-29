@@ -275,10 +275,11 @@
     }
     // ---- nez (bord droit du visage)
     const N = L.nose, ny = Y + 10;
-    if (N === 0) G.px(19, ny, skD);
+    if (N === 0) { G.px(20, ny, skin); G.px(20, ny + 1, skD); } // petit : une seule bosse, ombrée dessous
     else if (N === 1) { G.px(20, ny - 1, skin); G.px(20, ny, skin); G.px(21, ny, skD); }
     else if (N === 2) { G.rect(19, ny - 1, 2, 2, skin); G.px(20, ny, skD); G.px(19, ny + 1, skD); }
     else if (N === 3) { G.px(20, ny - 1, skin); G.px(19, ny, skD); }
+    else { G.px(20, ny - 2, skin); G.rect(20, ny - 1, 2, 1, skin); G.px(21, ny, skin); G.px(22, ny, skD); G.px(21, ny + 1, skD); } // crochu : arête bombée, pointe recourbée vers le bas
     // ---- bouche
     const M = o.attack > 0.2 && L.mouth !== 2 ? 2 : L.mouth, my = Y + 11;
     if (M === 0) { G.px(14, my, dark); G.rect(15, my + 1, 2, 1, dark); G.px(17, my, dark); }

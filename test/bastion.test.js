@@ -181,7 +181,7 @@ test('bastion : composition des vagues (gardien toutes les 10 manches, types qui
   assert.ok(!BS.waveSpec('foret', 30, 3).some((s) => s.role === 'volant'), 'pas de volant dans la forêt');
 });
 
-test('bastion (serveur) : 50 Grêlons, zones dans l’ordre, actions renvoyées sans doublon, vague rejouée, fin trop rapide refusée, capacité impossible signalée', () => {
+test('bastion (serveur) : prix en Grêlons, zones dans l’ordre, actions renvoyées sans doublon, vague rejouée, fin trop rapide refusée, capacité impossible signalée', () => {
   const u = user(120), T = 1e12;
   assert.deepStrictEqual(Object.keys(B.ZONES), ['champ', 'foret', 'mine'], 'Clairière, puis Forêt, puis Caverne');
   assert.ok(B.ZONES.champ.hp < B.ZONES.foret.hp && B.ZONES.foret.hp < B.ZONES.mine.hp, 'chaque zone plus difficile que la précédente');
