@@ -188,7 +188,8 @@ test('bastion (serveur) : prix en Grêlons, zones dans l’ordre, actions renvoy
   assert.throws(() => bastion.start(u, 'foret', { now: T }), /Clairière/, 'forêt verrouillée');
   assert.throws(() => bastion.start(u, 'mine', { now: T }), /Forêt/, 'caverne verrouillée');
   const run = bastion.start(u, 'champ', { now: T, rnd: () => 0.25 });
-  assert.strictEqual(u.gold, 70);
+  assert.strictEqual(u.gold, 120 - B.PRICE, 'prix payé au lancement');
+  assert.strictEqual(B.PRICE, 25);
   assert.throws(() => bastion.start(u, 'champ', { now: T }), /déjà en cours/);
   const page = BS.clone(run.G);
   const ops = spotsNearPath(page).slice(0, 2).map(([c, r]) => ['b', 'archers', c, r]);
