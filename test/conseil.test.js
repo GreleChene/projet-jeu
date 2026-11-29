@@ -145,3 +145,57 @@ test('IA « Ceux qui attaquent la tour » : garde sa cible jusqu’à sa mort, m
   assert.strictEqual(h.target, other, 'nouvelle cible après la mort');
   assert.strictEqual(h.targetLock, false, 'pas de verrou sur un monstre qui n’attaque pas la tour');
 });
+
+test('recrues des parties automatiques : arbre de compétences valide tiré au hasard, Paysan sous le niveau 7', () => {
+  const PR = GD.PROGRESSION;
+  for (const level of [1, 2, 6, 7, 12, 25, 30, 45, 100]) {
+    for (let k = 0; k < 30; k++) {
+      const { cls, skills } = Game.randomTree(level);
+      const spent = Object.values(skills).reduce((a, b) => a + b, 0);
+      assert.ok(spent <= Math.floor(level / PR.SKILL_EVERY), `niv. ${level} : points dépensés`);
+      if (level < PR.CLASS_LEVEL) assert.strictEqual(cls, 'habitant', `niv. ${level} : Paysan`);
+      else assert.notStrictEqual(cls, 'habitant', `niv. ${level} : une classe`);
+      for (const [id, rank] of Object.entries(skills)) {
+        const n = GD.SKILLS[id];
+        assert.ok(rank <= n.max);
+        if (n.ult) assert.ok(level >= PR.ULT_LEVEL, 'ultime au niveau 30');
+        if (n.requires) assert.ok((skills[n.requires] || 0) >= GD.requiredRank(n.requires), `${id} : nœud précédent`);
+        if (!n.core && GD.CLASSES[cls].tier) assert.strictEqual(n.base, GD.familyOf(cls), 'une seule branche');
+      }
+    }
+  }
+});
+
+test('partie automatique : rapide, 5 min ; annulée sans joueur ; sinon recrues du niveau du plus faible, sans armure', () => {
+  const users = {};
+  const mk = (id, level) => (users[id] = { id, pseudo: id, cls: 'habitant', level, xp: 0, gold: 0, glacons: 0, look: GD.randomLook(), ai: { ...GD.DEFAULT_AI }, attrs: GD.emptyAttrs(), skills: {}, house: {}, inventory: [], equip: {}, stats: { kills: 0, bossKills: 0, deaths: 0, runs: 0, bestWave: 0 } });
+  const db = { data: { settings: {} }, markDirty() {}, userById: (id) => users[id] || null, syncAttrPoints() {}, gearOf() { return {}; } };
+  const g = new Game(db, { to: () => ({ emit() {} }), sockets: { sockets: new Map() } });
+  const auto = () => g.startRun(1, { mode: 'quick', difficulty: 'normal', auto: true, prep: g.settings.autoWait, join: g.settings.autoWait });
+  // personne : annulée au bout de la préparation
+  auto();
+  assert.strictEqual(g.run.mode, 'quick');
+  assert.ok(g.run.timer >= 299 && g.publicRunInfo().joinEndsAt - Date.now() > 295e3, '5 min de préparation et d’inscriptions');
+  g.run.timer = 0.01; g.tick(0.05);
+  assert.strictEqual(g.phase, 'lobby', 'annulée');
+  // deux joueurs (niveaux 2 et 9) : 3 recrues Paysannes de niveau 2, sans armure
+  auto();
+  g.joinUser(mk('a', 9)); g.joinUser(mk('b', 2));
+  g.run.timer = 0.01; g.tick(0.05);
+  assert.strictEqual(g.phase, 'wave');
+  const bots = [...g.heroes.values()].filter((h) => h.autoBot);
+  assert.strictEqual(bots.length, 3);
+  for (const h of bots) {
+    assert.strictEqual(h.level, 2);
+    assert.strictEqual(h.cls, 'habitant', 'niveau 2 : Paysan');
+    assert.ok(Object.values(h.bot.gear).every((x) => !x), 'sans armure');
+  }
+  // fin de partie : les recrues s'en vont
+  g.stopRun();
+  assert.strictEqual([...g.heroes.values()].filter((h) => h.autoBot).length, 0);
+  // 5 joueurs ou plus : aucune recrue
+  auto();
+  for (const id of ['c', 'd', 'e', 'f', 'h']) g.joinUser(mk(id, 12));
+  g.run.timer = 0.01; g.tick(0.05);
+  assert.strictEqual([...g.heroes.values()].filter((h) => h.autoBot).length, 0);
+});

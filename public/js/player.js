@@ -166,7 +166,7 @@
     let txt;
     if (r.phase === 'intermission' || r.phase === 'wave') txt = `⚔️ Bataille en cours${r.wave ? ` · manche ${r.wave}` : ''}${r.canJoin ? ' · inscriptions ouvertes' : ''}`;
     else if (!next) txt = '🗓️ Bataille lancée par l’admin';
-    else txt = `🗓️ Prochaine bataille : ${next.tomorrow ? 'demain' : next.at >= 18 * 60 ? 'ce soir' : 'aujourd’hui'} à ${fmt(next.at)}${every}`;
+    else txt = `🗓️ Prochaine bataille rapide : ${next.tomorrow ? 'demain' : next.at >= 18 * 60 ? 'ce soir' : 'aujourd’hui'} à ${fmt(next.at)}${every}`;
     if ((r.phase === 'gameover' || r.phase === 'victory') && r.endsIn != null) txt = `🏁 Fin de partie dans ${Math.ceil(r.endsIn / 60)} min · ` + txt.replace('🗓️ ', '');
     chip.textContent = txt;
   }
@@ -1042,7 +1042,7 @@
         el('p', {}, 'Quand tu rejoins une bataille, la classe, les statistiques, les compétences, l’équipement et l’habitation de ton héros sont figés jusqu’à la fin de la partie (l’apparence et l’IA restent modifiables). Toutes les récompenses de la partie (XP, Grêlons, glaçons) sont versées à la fin de la partie, ou quand ton héros la quitte.'),
         el('p', {}, 'Ton héros se bat tout seul grâce à son IA. Toi, tu choisis sa classe, ses statistiques, son équipement et son comportement depuis ce site, et tu votes avec l’équipe.'),
         el('p', {}, 'IA : posture, cible prioritaire, usage de l’ultime et côté à garder (toute la carte, ou « Garder le nord / le sud / l’est / l’ouest » : ton héros se poste dans ce quart de la carte et n’y chasse que les monstres de ce côté, sauf pour se défendre). Tu peux la changer à tout moment, même en pleine bataille (onglet 🧠 IA, « IA en direct » dans l’onglet Bataille, ou le panneau « 🎮 Mon héros » de la vue du stream, où tu peux aussi voter).'),
-        el('p', {}, 'Des batailles se lancent automatiquement à heures fixes (le planning est affiché en haut de la page). Après une défaite ou une victoire, l’écran de fin reste affiché 5 minutes, puis on attend la bataille suivante.'),
+        el('p', {}, 'Des batailles rapides se lancent automatiquement à heures fixes (le planning est affiché en haut de la page), avec 5 minutes pour s’inscrire : sans aucun inscrit, la bataille est annulée ; à moins de 5, des recrues (au niveau du joueur le plus faible, sans armure) complètent l’équipe. Après une défaite ou une victoire, l’écran de fin reste affiché 5 minutes, puis on attend la bataille suivante.'),
         el('p', {}, '🏛️ La salle du Conseil est le tchat du site (aussi affiché dans l’onglet Bataille pour discuter pendant la partie) : sois courtois, l’admin peut supprimer les messages et rendre muet.')),
       sec('⚡ Modes et difficultés', ul([
         `Classique : ${GD.MODES.classic.waves} manches.`,

@@ -729,7 +729,7 @@ app.post('/api/admin/game/:action', admin, (req, res) => {
       if (b.dailyStart !== undefined) s.dailyStart = !!b.dailyStart;
       if (b.dailyTime !== undefined && /^([01]\d|2[0-3]):[0-5]\d$/.test(String(b.dailyTime))) s.dailyTime = String(b.dailyTime);
       if (b.autoEvery !== undefined && GD.AUTO_EVERY.includes(Number(b.autoEvery))) s.autoEvery = Number(b.autoEvery);
-      num('endDelay', 0, 120);
+      num('endDelay', 0, 120); num('autoWait', 30, 1800); num('autoMinHeroes', 0, 20);
       game.saveSettings();
       break;
     }
@@ -761,8 +761,9 @@ function dailyCheck(now = new Date()) {
   if (!['lobby', 'gameover', 'victory'].includes(game.phase)) return false; // une partie est déjà en cours
   s.lastDaily = key;
   game.saveSettings();
-  game.startRun(1, { mode: 'classic', difficulty: 'normal' });
-  console.log(`Lancement automatique de la défense de tour (${GD.hhmm(slot)}, heure de Paris).`);
+  // partie rapide ; préparation et inscriptions autoWait secondes ; recrues ou annulation au début de la 1re manche
+  game.startRun(1, { mode: 'quick', difficulty: 'normal', auto: true, prep: s.autoWait, join: s.autoWait });
+  console.log(`Lancement automatique d’une partie rapide (${GD.hhmm(slot)}, heure de Paris).`);
   return true;
 }
 setInterval(() => { try { dailyCheck(); } catch (e) { console.warn('Lancement automatique :', e.message); } }, 20e3).unref();

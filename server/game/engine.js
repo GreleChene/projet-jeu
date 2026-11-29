@@ -20,6 +20,33 @@ const HAZARD_KINDS = ['ice', 'toxic', 'lava'];
 const BUILDING_INDEX = Object.fromEntries(GD.BUILDINGS.map((b, i) => [b.family, i]));
 
 
+// Arbre de compétences tiré au hasard pour une recrue de niveau donné, en respectant les règles de l'arbre (comme /api/me/skill) :
+// sous le niveau CLASS_LEVEL, Paysan ; sinon une branche de classe au hasard, puis chaque point sur une compétence permise au hasard.
+function randomTree(level, rnd = Math.random) {
+  const PR = PROGRESSION, sk = {}, ids = Object.keys(GD.SKILLS), pick = (l) => l[Math.floor(rnd() * l.length)];
+  let cls = 'habitant', pts = Math.floor(level / PR.SKILL_EVERY);
+  if (level >= PR.CLASS_LEVEL && pts > 0) { cls = pick(GD.BASE_CLASSES); sk[`init_${cls}`] = 1; pts--; }
+  while (pts > 0) {
+    const cur = CLASSES[cls], base = GD.familyOf(cls), started = GD.startedBranch(sk);
+    const legal = ids.filter((id) => {
+      const n = GD.SKILLS[id];
+      if ((sk[id] || 0) >= n.max) return false;
+      if (n.init) { if (cur.tier === 0 || n.base !== base) return false; }
+      else if (!n.core) {
+        if (cur.tier === 0 || n.base !== base || (started && started !== n.spec)) return false;
+        if (n.step === 1 && (sk[`init_${n.base}`] || 0) < GD.SKILL_MAX_RANK) return false;
+        if (n.ult && level < PR.ULT_LEVEL) return false;
+      }
+      return !(n.requires && (sk[n.requires] || 0) < GD.requiredRank(n.requires));
+    });
+    if (!legal.length) break;
+    const id = pick(legal), n = GD.SKILLS[id];
+    sk[id] = (sk[id] || 0) + 1; pts--;
+    if (n.spec && CLASSES[cls].tier === 1) cls = n.spec; // entrée dans la sous-branche : spécialisation
+  }
+  return { cls, skills: sk };
+}
+
 const DEFAULT_SETTINGS = {
   voteEvery: 2, // vote des viewers toutes les N manches
   difficulty: 1, // multiplicateur global
@@ -31,6 +58,8 @@ const DEFAULT_SETTINGS = {
   autoEvery: 2, // … puis toutes les N heures (diviseur de 24 : 2 h → 23 h, 1 h, 3 h… ; 24 = une fois par jour)
   streamChat: true, // affiche les derniers messages de la salle du Conseil sur le stream
   streamMusic: true, // musique sur le stream (par zone : douce à l'entracte, épique en manche, angoissante avec un boss)
+  autoWait: 300, // parties automatiques (rapides) : préparation et inscriptions, en secondes
+  autoMinHeroes: 5, // parties automatiques : des recrues (bots) complètent l'équipe jusqu'à ce nombre de héros
   endDelay: 5, // minutes d'affichage de l'écran de fin avant le retour à l'attente (0 = jusqu'à la validation de l'admin)
   joinWindow: 180, // secondes pendant lesquelles on peut rejoindre après le lancement (0 = toute la partie)
   prepTime: 15, // secondes de préparation avant la 1re manche
@@ -112,7 +141,8 @@ class Game {
 
   // Seuls les héros présents au lancement (ou arrivés pendant la fenêtre d'inscription) participent
   removePlayerHeroes() {
-    for (const h of [...this.heroes.values()]) if (!h.isBot) { this.heroes.delete(h.id); this.allies = this.allies.filter((a) => a.ownerId !== h.id); }
+    // (les recrues des parties automatiques partent avec les joueurs ; les bots ajoutés par l'admin restent)
+    for (const h of [...this.heroes.values()]) if (!h.isBot || h.autoBot) { this.heroes.delete(h.id); this.allies = this.allies.filter((a) => a.ownerId !== h.id); }
     this.rosterVersion++;
   }
 
@@ -174,9 +204,11 @@ class Game {
     this.spawnNodes();
     this.terrainChanged();
     this.phase = 'intermission';
-    this.run.timer = Math.max(5, this.settings.prepTime);
+    // partie automatique : préparation et inscriptions plus longues, recrues ou annulation au début de la 1re manche
+    this.run.auto = !!opts.auto;
+    this.run.timer = Math.max(5, opts.prep || this.settings.prepTime);
     this.paused = false;
-    this.openJoin(this.settings.joinWindow);
+    this.openJoin(opts.join !== undefined ? opts.join : this.settings.joinWindow);
     this.announce('La bataille va commencer !', 'Rejoins la défense : tape !join dans le chat');
   }
 
@@ -291,15 +323,38 @@ class Game {
     return h;
   }
 
+  // Partie automatique, fin de la préparation : annulée sans joueur ; sinon des recrues complètent l'équipe
+  // (niveau du joueur le plus bas, classe et compétences au hasard, sans armure). Renvoie false si la partie est annulée.
+  autoFill() {
+    const players = [...this.heroes.values()].filter((h) => !h.isBot);
+    if (!players.length) {
+      this.stopRun();
+      this.announce('Bataille annulée', 'Aucun joueur inscrit');
+      this.pushFeed('🚫 Aucun joueur inscrit : la bataille automatique est annulée.');
+      return false;
+    }
+    const need = Math.max(0, (this.settings.autoMinHeroes || 0) - this.heroes.size);
+    if (need) {
+      const lvl = Math.max(1, Math.min(...players.map((h) => h.level || 1)));
+      for (let i = 0; i < need; i++) {
+        const tree = randomTree(lvl);
+        const h = this.addBot({ level: lvl, tree, noGear: true, name: `Recrue${this.nid}` });
+        h.autoBot = true;
+      }
+      this.pushFeed(`🤖 ${need} recrue${need > 1 ? 's' : ''} de niveau ${lvl} rejoigne${need > 1 ? 'nt' : ''} la défense.`);
+    }
+    return true;
+  }
+
   addBot(opts = {}) {
     const all = GD.CLASS_IDS.filter((c) => c !== 'habitant');
-    const cls = CLASSES[opts.cls] ? opts.cls : U.pick(all);
+    const cls = opts.tree ? opts.tree.cls : CLASSES[opts.cls] ? opts.cls : U.pick(all);
     const lvl = opts.level ? U.clamp(opts.level | 0, 1, PROGRESSION.MAX_LEVEL) : (CLASSES[cls].tier === 2 ? 8 + ((Math.random() * 12) | 0) : CLASSES[cls].tier === 1 ? 3 + ((Math.random() * 5) | 0) : 1 + ((Math.random() * 3) | 0));
     // équipement : pièces utilisables par la classe, rareté plus haute avec le niveau
     const gear = {};
     for (const slot of GD.SLOTS) {
       const opt = Object.keys(GD.TEMPLATES).filter((k) => GD.TEMPLATES[k].slot === slot && GD.canUse(k, cls));
-      if (!opt.length || Math.random() < 0.15) continue;
+      if (opts.noGear || !opt.length || Math.random() < 0.15) continue; // recrue : sans armure
       let r = GD.rollRarity();
       for (let i = 0; i < Math.floor(lvl / 15); i++) r = Math.max(r, GD.rollRarity());
       gear[slot] = { t: U.pick(opt), r };
@@ -310,7 +365,7 @@ class Game {
       cls, level: lvl,
       look: GD.randomLook(),
       gear,
-      skills: (() => {
+      skills: opts.tree ? opts.tree.skills : (() => {
         // bots : initiation, puis la branche de leur spécialisation (ultime compris)
         const sk = {};
         const c = CLASSES[cls];
@@ -325,7 +380,7 @@ class Game {
         return sk;
       })(),
       attrs: (() => { const a = GD.emptyAttrs(); for (let i = 1; i < lvl; i++) a[U.pick(GD.ATTR_IDS)]++; return a; })(),
-      ai: { stance: U.pick(['offensive', 'balanced', 'defensive', 'harvest']), target: U.pick(['nearest', 'weakest', 'strongest', 'tower']), ult: U.pick(['asap', 'smart', 'boss']) }
+      ai: { stance: U.pick(['offensive', 'balanced', 'defensive', 'harvest']), target: U.pick(['nearest', 'weakest', 'strongest', 'tower']), ult: U.pick(['asap', 'smart', 'boss']), zone: opts.tree ? U.pick(Object.keys(GD.AI_OPTIONS.zone)) : 'libre' }
     };
     this.refreshHero(h);
     h.hp = h.maxHp;
@@ -823,6 +878,7 @@ class Game {
         this.updateProjectiles(dt);
         this.updateZones(dt);
         if (r.timer <= 0) {
+          if (r.wave === 0 && r.auto && !this.autoFill()) break; // partie automatique annulée (personne)
           if (this.settings.autoNext || r.wave === 0) this.startWave(r.wave + 1);
           else r.timer = 0;
         }
@@ -1468,3 +1524,4 @@ class Game {
 
 Object.assign(Game.prototype, require('./heroes'), require('./mobs'));
 module.exports = Game;
+Game.randomTree = randomTree; // pour les tests

@@ -128,7 +128,9 @@
     ['endDelay', 'Retour à l’attente après l’écran de fin (min, 0 = validation de l’admin)', 'number', 1],
     ['dailyStart', 'Lancer automatiquement des parties', 'checkbox'],
     ['dailyTime', 'Heure de référence des lancements automatiques (heure de Paris)', 'time'],
-    ['autoEvery', 'Puis toutes les… (heures)', 'select', GD.AUTO_EVERY]
+    ['autoEvery', 'Puis toutes les… (heures)', 'select', GD.AUTO_EVERY],
+    ['autoWait', 'Parties automatiques (rapides) : préparation et inscriptions (s)', 'number', 30],
+    ['autoMinHeroes', 'Parties automatiques : recrues (bots) jusqu’à N héros (0 = aucune)', 'number', 1]
   ];
   function renderSettings(s) {
     $('#settings').replaceChildren(...SETTINGS.map(([k, label, type, step]) => el('div', {},
