@@ -98,6 +98,7 @@
   fetch('/api/info').then((r) => r.json()).then((d) => { if (d.publicUrl) joinUrl = d.publicUrl.replace(/^https?:\/\//, ''); }).catch(() => {});
 
   const socket = io({ transports: ['websocket', 'polling'] });
+  window.StreamSocket = socket; // aussi utilisé par le panneau « Mon héros » (streamhud.js)
   socket.on('connect', () => socket.emit('watch'));
   socket.on('roster', (r) => { roster = new Map(r.heroes.map((h) => [h.n, h])); });
   socket.on('snap', onSnap);

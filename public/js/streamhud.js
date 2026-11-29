@@ -1,0 +1,116 @@
+/* Panneau « 🎮 Mon héros » de la page du stream : un joueur connecté qui regarde la bataille sur /stream peut
+ * voter (vote d'équipe) et changer le côté que garde son héros sans repasser par la page joueur.
+ * - jamais dans OBS (window.obsstudio), ni avec ?hud=0 dans l'adresse, ni pour un visiteur non connecté ;
+ * - repliable (retenu par le navigateur) ;
+ * - données : l'état du joueur envoyé par le serveur ('state', comme sur la page joueur) sur la connexion du stream
+ *   (window.StreamSocket) ; vote par 'vote', rejoindre par 'join', IA par PUT /api/me/ai. */
+(function () {
+  'use strict';
+  const GD = window.GameData;
+  if (window.obsstudio || /[?&](hud=0|obs=1)\b/.test(location.search)) return;
+  const socket = window.StreamSocket;
+  if (!socket) return;
+
+  let me = null, live = null, open = true, busy = false, sig = '';
+  try { open = localStorage.getItem('streamHud') !== 'ferme'; } catch (e) { /* stockage indisponible */ }
+
+  // petit utilitaire de création d'éléments (texte toujours en texte)
+  function el(tag, attrs, ...kids) {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (k === 'class') e.className = v;
+      else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+      else if (v !== false && v != null) e.setAttribute(k, v === true ? '' : v);
+    }
+    for (const c of kids.flat()) if (c != null && c !== false && c !== '') e.append(c.nodeType ? c : document.createTextNode(String(c)));
+    return e;
+  }
+  const root = el('div', { class: 'shud', id: 'streamHud' });
+  let toastT = null;
+  function toast(t) {
+    const n = root.querySelector('.shud-toast');
+    if (!n) return;
+    n.textContent = t; n.classList.add('on');
+    clearTimeout(toastT); toastT = setTimeout(() => n.classList.remove('on'), 2200);
+  }
+
+  async function api(path, method, body) {
+    const r = await fetch(path, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined, credentials: 'same-origin' });
+    let d = {};
+    try { d = await r.json(); } catch (e) { /* vide */ }
+    if (!r.ok) throw new Error(d.error || 'Erreur ' + r.status);
+    return d;
+  }
+
+  async function setZone(zone) {
+    if (busy || !me || me.ai.zone === zone) return;
+    busy = true;
+    try { me = (await api('/api/me/ai', 'PUT', { zone })).user; toast(`🧭 ${GD.AI_OPTIONS.zone[zone]}`); } catch (e) { toast(e.message); }
+    busy = false; render(true);
+  }
+
+  // boussole du côté à garder : nord en haut, ouest à gauche…
+  function compass() {
+    const cur = (me.ai && me.ai.zone) || 'libre';
+    const b = (zone, label, cls) => el('button', { class: 'shud-dir ' + cls + (cur === zone ? ' on' : ''), title: GD.AI_OPTIONS.zone[zone], disabled: busy, onclick: () => setZone(zone) }, label);
+    return el('div', { class: 'shud-compass' },
+      b('nord', 'N', 'n'), b('ouest', 'O', 'o'), b('libre', '✦', 'c'), b('est', 'E', 'e'), b('sud', 'S', 's'));
+  }
+
+  function render(force) {
+    if (!me) { root.remove(); return; }
+    if (!root.isConnected) document.body.append(root);
+    const r = live && live.run, h = live && live.hero, v = live && live.vote;
+    const s = JSON.stringify([open, me.ai, r && [r.phase, r.canJoin], h && [h.alive], v && [v.options, v.counts, v.mine]]);
+    if (s === sig && !force) { updHp(h); return; }
+    sig = s;
+    const head = el('div', { class: 'shud-head' },
+      el('b', {}, '🎮 ', me.pseudo),
+      el('button', { class: 'shud-fold', title: open ? 'Replier' : 'Déplier', onclick: () => { open = !open; try { localStorage.setItem('streamHud', open ? 'ouvert' : 'ferme'); } catch (e) { /* */ } render(true); } }, open ? '–' : '+'));
+    if (!open) { root.replaceChildren(head, el('div', { class: 'shud-toast' })); root.classList.add('folded'); return; }
+    root.classList.remove('folded');
+    const parts = [head];
+    // héros
+    if (h) {
+      parts.push(el('div', { class: 'shud-hp' }, el('span', {}), el('i', {})));
+    } else if (r && r.canJoin) {
+      parts.push(el('button', { class: 'shud-join', onclick: () => socket.emit('join', (a) => toast(a && a.error ? a.error : '⚔️ Ton héros rejoint la bataille !')) }, '⚔️ Rejoindre la bataille'));
+    } else {
+      parts.push(el('div', { class: 'shud-note' }, r && (r.phase === 'wave' || r.phase === 'intermission') ? 'Ton héros n’est pas dans cette bataille.' : 'Aucune bataille en cours.'));
+    }
+    // côté à garder
+    parts.push(el('div', { class: 'shud-sub' }, '🧭 Côté à garder'), compass(),
+      el('div', { class: 'shud-note' }, GD.AI_OPTIONS.zone[(me.ai && me.ai.zone) || 'libre']));
+    // vote d'équipe
+    if (v && h) {
+      parts.push(el('div', { class: 'shud-sub' }, '🗳️ Vote de l’équipe'));
+      for (const o of v.options) {
+        const up = GD.UPGRADES[o.id];
+        if (!up) continue;
+        const paid = o.cost && Object.keys(o.cost).length > 0, n = (v.counts && v.counts[o.id]) || 0;
+        parts.push(el('button', { class: 'shud-vote' + (v.mine === o.id ? ' on' : '') + (o.id === 'pact' ? ' pact' : ''), disabled: o.afford === false, title: up.desc, onclick: () => { socket.emit('vote', o.id); toast(`🗳️ ${up.name}`); } },
+          el('span', { class: 'ic' }, up.icon),
+          el('span', { class: 'nm' }, up.name, paid ? el('small', {}, GD.costText(o.cost)) : ''),
+          el('span', { class: 'ct' }, String(n))));
+      }
+    }
+    parts.push(el('div', { class: 'shud-toast' }));
+    root.replaceChildren(...parts);
+    updHp(h);
+  }
+  // barre de PV mise à jour sur place (pas de reconstruction du panneau : un clic n'est jamais perdu)
+  function updHp(h) {
+    const bar = root.querySelector('.shud-hp');
+    if (!bar || !h) return;
+    const pct = Math.max(0, Math.min(100, (100 * h.hp) / h.maxHp));
+    bar.firstChild.style.width = pct + '%';
+    bar.firstChild.style.background = h.alive ? (pct > 35 ? '#5cb84a' : '#e2504c') : '#8a8494';
+    bar.lastChild.textContent = h.alive ? `❤️ ${h.hp} / ${h.maxHp}` : '☠️ Mort';
+  }
+
+  socket.on('state', (s) => { live = s; render(); });
+  // le profil (IA) : au chargement, puis de temps en temps (changé depuis la page joueur)
+  async function loadMe() { try { me = (await api('/api/me', 'GET')).user; render(true); } catch (e) { me = null; render(); } }
+  loadMe();
+  setInterval(() => { if (!document.hidden) loadMe(); }, 30e3);
+})();

@@ -15,7 +15,7 @@ npm start
 | Page | URL | Usage |
 |---|---|---|
 | Joueur | `http://localhost:3000/` | inscription (pseudo + mot de passe), classe, statistiques, armures, IA, votes |
-| Stream | `http://localhost:3000/stream` | **source Navigateur OBS en 1920×1080** (publique, en lecture seule) |
+| Stream | `http://localhost:3000/stream` | **source Navigateur OBS en 1920×1080** (publique, en lecture seule) ; un joueur connecté qui l'ouvre dans son navigateur y a un panneau « 🎮 Mon héros » (vote, côté à garder) |
 | Admin | `http://localhost:3000/admin` | lancer, mettre en pause ou arrêter une partie, aller à une manche, accélérer le temps (x1, x2, x3, pour les tests), régler, bots de test (classe et niveau au choix), comptes (donner de l'XP, des Grêlons ou des glaçons) |
 
 **Administration :** au premier démarrage, le compte **`admin`** est créé avec le mot de passe **`Malachene`** (ou celui de la variable d'environnement `ADMIN_PASSWORD`) ; un compte admin qui avait encore l'ancien mot de passe par défaut (`123456`) passe automatiquement au nouveau. C'est le **seul** compte qui a accès à `/admin` et à l'API d'administration ; la page redirige tous les autres vers l'accueil, et personne ne peut s'inscrire sous le pseudo « admin ». Change ce mot de passe dès la mise en ligne (onglet « Compte » de la page joueur, connecté en tant qu'`admin`).
@@ -331,6 +331,7 @@ tools/captures.js   captures d'écran automatiques du stream et de la page joueu
 
 ### Graphismes
 
+- **Panneau « 🎮 Mon héros » sur la vue du stream** : un joueur **connecté** qui ouvre `/stream` dans son navigateur voit, à droite, un petit panneau repliable : PV de son héros (ou « ⚔️ Rejoindre la bataille » si les inscriptions sont ouvertes), une **boussole du côté à garder** (N / O / ✦ toute la carte / E / S, appliqué tout de suite) et les **choix du vote d'équipe** (coût, nombre de votes, son choix surligné). Il n'apparaît **jamais dans OBS** (source Navigateur détectée), ni pour un visiteur non connecté, ni avec `?hud=0` dans l'adresse ; sur téléphone il est plus compact et calé en haut à droite.
 - **Rendu** (`/stream`) : **héros en pixel art** assemblés à la volée (visage personnalisé, équipement selon le style et la rareté, arme de classe, marche et attaque), tour en pierre avec bannières et torches, habitations en vue 3/4, **monstres en pixel art** dessinés pixel par pixel. Les monstres, la tour et les bâtiments sont pré-rendus en cache par étape d'animation, ce qui garde le stream fluide même avec des centaines de monstres.
 - **Vérifier un changement** : `npm run sim:duree` (durée des parties), `npm run sim:economie` (ressources), `npm run sim:minijeux` (expéditions), `npm run sim:bastion` (Bastion), `npm run sim:classes` (équilibrage), `npm run sim:invocations` ; `npm run captures -- stream` ou `npm run captures -- joueur --onglet=hero` produit des captures dans `captures/` (Playwright requis).
 - **Modifier un monstre** : les sprites sont décrits dans `tools/pixelart/` (`gob.py`, `s_beasts.py`, `s_giants.py`, `s_corrupt.py`, `s_inferno.py`, `s_casters.py`). `python3 build.py wolf,golem apercu.png` produit une planche d'aperçu, `python3 export.py` régénère `public/js/sprites.js`. Les variantes de couleur (loup des neiges, golem d'obsidienne…) sont des palettes dans les mêmes fichiers.

@@ -9,6 +9,43 @@
   <style>
     html, body { margin: 0; height: 100%; background: #15111c; overflow: hidden; }
     canvas { position: absolute; inset: 0; margin: auto; display: block; image-rendering: auto; }
+    /* Panneau « Mon héros » (joueur connecté, hors OBS) */
+    .shud { position: fixed; right: 12px; top: 50%; transform: translateY(-50%); width: 230px; z-index: 5; font: 700 13px 'Nunito', system-ui, sans-serif; color: #f3ead7;
+      background: rgba(34, 27, 45, .9); border: 2px solid #120c0a; border-radius: 12px; box-shadow: inset 0 0 0 1.5px #4a3b5e, 0 6px 0 rgba(0,0,0,.3); padding: 8px 10px 10px; }
+    .shud.folded { width: auto; padding: 6px 10px; }
+    .shud-head { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+    .shud-head b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #f2c14e; }
+    .shud button { font: inherit; color: inherit; cursor: pointer; background: #2c2339; border: 2px solid #120c0a; border-radius: 8px; box-shadow: inset 0 0 0 1px #4a3b5e; }
+    .shud button:hover:not(:disabled) { background: #3a2e4c; }
+    .shud button:disabled { opacity: .45; cursor: default; }
+    .shud-fold { width: 26px; height: 24px; padding: 0; line-height: 1; }
+    .shud-sub { margin: 10px 0 5px; color: #a596b8; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+    .shud-note { color: #a596b8; font-size: 12px; margin-top: 6px; text-align: center; }
+    .shud-hp { position: relative; height: 16px; margin-top: 8px; background: #15111c; border: 2px solid #120c0a; border-radius: 6px; overflow: hidden; }
+    .shud-hp span { position: absolute; inset: 0 auto 0 0; }
+    .shud-hp i { position: relative; display: block; text-align: center; font-style: normal; font-size: 11px; line-height: 12px; text-shadow: 0 1px 0 #120c0a; }
+    .shud-join { width: 100%; margin-top: 8px; padding: 6px; background: #f2c14e !important; color: #120c0a !important; }
+    .shud-compass { display: grid; grid-template-columns: repeat(3, 40px); grid-template-rows: repeat(3, 34px); gap: 4px; justify-content: center; }
+    .shud-dir { padding: 0; font-weight: 900; }
+    .shud-dir.n { grid-area: 1 / 2; } .shud-dir.o { grid-area: 2 / 1; } .shud-dir.c { grid-area: 2 / 2; } .shud-dir.e { grid-area: 2 / 3; } .shud-dir.s { grid-area: 3 / 2; }
+    .shud-dir.on, .shud-vote.on { background: #8f6bd9 !important; box-shadow: inset 0 0 0 1px #f2c14e, 0 0 10px rgba(242,193,78,.5); }
+    .shud-vote { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 5px; padding: 5px 8px; text-align: left; }
+    .shud-vote.pact { background: #3a1f2a; }
+    .shud-vote .ic { font-size: 18px; }
+    .shud-vote .nm { flex: 1; min-width: 0; line-height: 1.15; }
+    .shud-vote .nm small { display: block; color: #f2c14e; font-size: 11px; }
+    .shud-vote .ct { min-width: 20px; text-align: center; background: #15111c; border-radius: 999px; padding: 0 6px; }
+    .shud-toast { position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%); white-space: nowrap; background: #221b2d; border: 2px solid #f2c14e; border-radius: 10px; padding: 4px 10px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+    .shud-toast.on { opacity: 1; }
+    .shud { max-height: calc(100vh - 16px); overflow-y: auto; }
+    /* petits écrans (téléphone) : panneau plus compact, calé en haut à droite, défilant si besoin */
+    @media (max-width: 700px), (max-height: 560px) {
+      .shud { top: 8px; transform: none; right: 8px; width: 190px; font-size: 11px; padding: 6px 8px 8px; }
+      .shud-compass { grid-template-columns: repeat(3, 32px); grid-template-rows: repeat(3, 26px); gap: 3px; }
+      .shud-sub { margin: 6px 0 4px; font-size: 10px; }
+      .shud-vote { padding: 3px 6px; margin-top: 3px; } .shud-vote .ic { font-size: 14px; }
+      .shud-toast { bottom: auto; top: calc(100% + 6px); }
+    }
   </style>
 </head>
 <body>
@@ -20,5 +57,7 @@
   <script src="/js/sprites.js"></script>
   <script src="/js/art.js"></script>
   <script src="/js/stream.js"></script>
+  <!-- panneau « Mon héros » (vote, côté à garder) : seulement pour un joueur connecté, jamais dans OBS -->
+  <script src="/js/streamhud.js"></script>
 </body>
 </html>
