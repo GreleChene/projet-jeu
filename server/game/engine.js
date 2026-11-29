@@ -305,6 +305,8 @@ class Game {
 
   /* ============================== Héros ============================== */
   heroCount() { return this.heroes.size; }
+  // héros qui comptent pour la difficulté (nombre, PV et dégâts des monstres…) : les recrues des parties automatiques n'en font pas partie
+  scaleHeroes() { let n = 0; for (const h of this.heroes.values()) if (!h.autoBot) n++; return n; }
 
   // Renvoie le héros, ou { error } si impossible
   joinUser(user) {

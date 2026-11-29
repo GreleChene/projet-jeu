@@ -116,6 +116,8 @@
         : kind === 'elite' ? [...Array.from({ length: D.eliteCommons }, pickC), ...(R() < D.eliteRare ? [T3.rare] : [])]
           : R() < D.normal ? [pickC()] : [];
       if ((kind === 'boss' || kind === 'elite') && R() < D.petPotion[kind]) drops.push('fiole'); // potion de familier (rare)
+      // gardien : ses capacités ; ceux qui invoquaient des monstres ont plus de PV à la place (hpMul)
+      if (kind === 'boss' && M.bosses[tier].hpMul) st.hp = st.max = Math.round(st.hp * M.bosses[tier].hpMul);
       mobs.push({ i: mobs.length, ...st, x: Math.round(p.x), y: Math.round(p.y), drops, abil: kind === 'boss' ? M.bosses[tier].abil : null });
     };
     if (type === 'gardien') add(M.bosses[tier].type, 'boss');

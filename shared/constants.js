@@ -965,7 +965,7 @@
           { name: 'Profondeurs de magma', subs: ['Rivière de lave', 'Forge naine en ruine', 'Salle d’obsidienne', 'Cheminée volcanique', 'Trône du roi nain', 'Gouffre ardent'] }
         ],
         mobs: [['gobelin', 'araignee', 'gelee_caverne'], ['golem_glace', 'esprit_givre', 'araignee_cristal'], ['chien_infernal', 'elementaire', 'sentinelle_obsidienne']], // 3 monstres par zone, chacun dans une seule zone
-        bosses: [{ type: 'araignee_reine', abil: ['volley', 'summon'] }, { type: 'golem_ancien', abil: ['slam', 'charge'] }, { type: 'golem_obsidienne', abil: ['slam', 'summon', 'charge'] }],
+        bosses: [{ type: 'araignee_reine', abil: ['volley'], hpMul: 1.35 }, { type: 'golem_ancien', abil: ['slam', 'charge'] }, { type: 'golem_obsidienne', abil: ['slam', 'charge'], hpMul: 1.35 }],
         trophies: { common: ['os', 'cristal'], rare: 'obsidienne' }
       },
       foret: {
@@ -977,7 +977,7 @@
           { name: 'Bois maudit', subs: ['Arbres morts', 'Toiles d’araignée', 'Feux follets', 'Cimetière oublié', 'Tronc creux', 'Cœur de la forêt'] }
         ],
         mobs: [['loup', 'sanglier', 'renard'], ['loup_neige', 'treant', 'ours_noir'], ['mutant', 'champignon', 'squelette_maudit']],
-        bosses: [{ type: 'loup_alpha', abil: ['charge', 'summon'] }, { type: 'treant_colossal', abil: ['slam', 'summon'] }, { type: 'abomination', abil: ['charge', 'slam'] }],
+        bosses: [{ type: 'loup_alpha', abil: ['charge'], hpMul: 1.35 }, { type: 'treant_colossal', abil: ['slam'], hpMul: 1.35 }, { type: 'abomination', abil: ['charge', 'slam'] }],
         trophies: { common: ['peau', 'croc'], rare: 'crane' }
       },
       champ: {
@@ -989,7 +989,7 @@
           { name: 'Vallée crépusculaire', subs: ['Coucher de soleil', 'Champ de citrouilles', 'Buissons géants', 'Tour en ruine', 'Lucioles', 'Autel des récoltes'] }
         ],
         mobs: [['corbeau', 'gobelin_archer', 'mulot'], ['crapaud', 'rampant', 'lievre'], ['diablotin', 'salamandre', 'feu_follet']],
-        bosses: [{ type: 'crapaud_roi', abil: ['volley', 'summon'] }, { type: 'salamandre_ancienne', abil: ['volley', 'charge'] }, { type: 'phenix_noir', abil: ['volley', 'summon', 'slam'] }],
+        bosses: [{ type: 'crapaud_roi', abil: ['volley'], hpMul: 1.35 }, { type: 'salamandre_ancienne', abil: ['volley', 'charge'] }, { type: 'phenix_noir', abil: ['volley', 'slam'], hpMul: 1.35 }],
         trophies: { common: ['plume', 'ecaille'], rare: 'braise' }
       }
     },

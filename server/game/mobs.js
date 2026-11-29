@@ -31,7 +31,7 @@ module.exports = {
   scaling(w) {
     const B = GD.BALANCE;
     const D = GD.DIFFICULTIES[this.run.difficulty] || GD.DIFFICULTIES.normal;
-    const n = Math.max(1, this.heroes.size);
+    const n = Math.max(1, this.scaleHeroes()); // (sans les recrues)
     const diff = this.settings.difficulty;
     const pact = this.run.pactActive ? 1.5 : 1;
     const curve = 1 + B.WAVE_HP_LINEAR * (w - 1) + B.WAVE_HP_QUAD * (w - 1) ** 2;
@@ -61,7 +61,7 @@ module.exports = {
     r.queue = [];
     for (let i = 0; i < total; i++) r.queue.push({ type: U.pick(pool), elite: Math.random() < eliteChance });
     // les manches durent plus longtemps quand il y a plus de joueurs (et plus de monstres)
-    const heroes = Math.max(1, this.heroes.size);
+    const heroes = Math.max(1, this.scaleHeroes());
     const duration = Math.min(B.WAVE_DURATION_MAX, B.WAVE_DURATION_BASE + pw * B.WAVE_DURATION_PER_WAVE + Math.pow(Math.max(0, heroes - 1), B.HERO_SCALE_EXP) * B.WAVE_DURATION_PER_HERO);
     r.packInterval = 2.2;
     r.packSize = Math.max(1, Math.ceil(total / (duration / r.packInterval)));
@@ -75,7 +75,7 @@ module.exports = {
       r.uprooted = true;
       this.terrainChanged();
       const quick = this.run.mode === 'quick';
-      const max = Math.min(trees.length, quick ? 4 + this.heroes.size * 2 : 12 + this.heroes.size * 3, 70);
+      const max = Math.min(trees.length, quick ? 4 + this.scaleHeroes() * 2 : 12 + this.scaleHeroes() * 3, 70);
       U.shuffle(trees);
       for (let i = 0; i < trees.length; i++) {
         if (i < max) this.spawnMob('treant', trees[i].x, trees[i].y, {});
@@ -321,7 +321,7 @@ module.exports = {
       case 'summon': {
         if (this.mobs.length > this.settings.maxAliveMobs) return;
         // invocations proportionnées à la taille de l'équipe (petit groupe = moins de renforts)
-        const hn = this.heroes.size;
+        const hn = this.scaleHeroes();
         const n = Math.max(1, Math.round(ab.count * Math.min(1, Math.max(0.4, hn / 8)))) + Math.floor(hn / 10);
         for (let i = 0; i < n; i++) {
           const a = (i / n) * Math.PI * 2;

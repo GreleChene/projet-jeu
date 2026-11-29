@@ -199,3 +199,16 @@ test('partie automatique : rapide, 5 min ; annulée sans joueur ; sinon recrues 
   g.run.timer = 0.01; g.tick(0.05);
   assert.strictEqual([...g.heroes.values()].filter((h) => h.autoBot).length, 0);
 });
+
+test('recrues : ne rendent pas la partie plus difficile ; gardiens des mini-jeux : plus d’invocations', () => {
+  const g = makeGame();
+  g.startRun(1, { mode: 'quick' });
+  g.addBot({ level: 5 });
+  const alone = JSON.stringify(g.scaling(10));
+  for (let i = 0; i < 4; i++) { const h = g.addBot({ level: 5, tree: Game.randomTree(5), noGear: true }); h.autoBot = true; }
+  assert.strictEqual(g.scaleHeroes(), 1);
+  assert.strictEqual(JSON.stringify(g.scaling(10)), alone, 'mêmes PV, dégâts et nombre de monstres qu’avec le seul vrai héros');
+  g.addBot({ level: 5 });
+  assert.notStrictEqual(JSON.stringify(g.scaling(10)), alone, 'un vrai héros en plus, lui, compte');
+  for (const [mode, M] of Object.entries(GD.MINI.MODES)) for (const b of M.bosses) assert.ok(!b.abil.includes('summon'), `${mode} : ${b.type} n’invoque plus`);
+});

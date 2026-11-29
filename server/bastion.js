@@ -78,7 +78,7 @@ function start(u, zone, opts = {}) {
   if ((u.gold || 0) < B.PRICE) fail(`Il faut ${B.PRICE} Grêlons pour lancer une partie`);
   u.gold -= B.PRICE;
   const seed = Math.floor(rnd() * 2147483647) >>> 0;
-  S.run = { v: 2, zone, G: BS.newGame(zone, seed, S.unlocked), nops: 0, abil: [], launchAt: 0, startedAt: now, xp: 0, found: [], eggs: 0, refunded: false, paid: B.PRICE, log: [], over: null, next: null };
+  S.run = { v: 2, zone, G: BS.newGame(zone, seed, S.unlocked), nops: 0, abil: [], launchAt: 0, startedAt: now, xp: 0, found: [], eggs: 0, refunded: false, log: [], over: null, next: null };
   return S.run;
 }
 
@@ -159,9 +159,8 @@ function afterWave(u, S, run, opts = {}) {
     }
   }
   if (!run.refunded && w >= B.REFUND_WAVE - 1) {
-    const paid = run.paid || B.PRICE; // prix payé au lancement (le prix a pu changer depuis)
-    u.gold = (u.gold || 0) + paid; run.refunded = true;
-    log(run, `Manche ${B.REFUND_WAVE} atteinte : les ${paid} Grêlons sont remboursés 🌨️`);
+    u.gold = (u.gold || 0) + B.PRICE; run.refunded = true;
+    log(run, `Manche ${B.REFUND_WAVE} atteinte : les ${B.PRICE} Grêlons sont remboursés 🌨️`);
   }
   if (G.phase === 'won') {
     const first = !(S.wins[run.zone] > 0);
