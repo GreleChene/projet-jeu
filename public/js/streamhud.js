@@ -61,7 +61,7 @@
     if (!me) { root.remove(); return; }
     if (!root.isConnected) document.body.append(root);
     const r = live && live.run, h = live && live.hero, v = live && live.vote;
-    const s = JSON.stringify([open, me.ai, r && [r.phase, r.canJoin], h && [h.alive], v && [v.options, v.counts, v.mine]]);
+    const s = JSON.stringify([open, me.ai, r && [r.phase, r.canJoin], h && [h.alive, h.hasUlt, h.ultName], v && [v.options, v.counts, v.mine]]);
     if (s === sig && !force) { updHp(h); return; }
     sig = s;
     const head = el('div', { class: 'shud-head' },
@@ -73,6 +73,8 @@
     // héros
     if (h) {
       parts.push(el('div', { class: 'shud-hp' }, el('span', {}), el('i', {})));
+      // ultime : seulement s'il est débloqué
+      if (h.hasUlt) parts.push(el('div', { class: 'shud-hp shud-ult' }, el('span', {}), el('i', {})));
     } else if (r && r.canJoin) {
       parts.push(el('button', { class: 'shud-join', onclick: () => socket.emit('join', (a) => toast(a && a.error ? a.error : '⚔️ Ton héros rejoint la bataille !')) }, '⚔️ Rejoindre la bataille'));
     } else {
@@ -106,6 +108,13 @@
     bar.firstChild.style.width = pct + '%';
     bar.firstChild.style.background = h.alive ? (pct > 35 ? '#5cb84a' : '#e2504c') : '#8a8494';
     bar.lastChild.textContent = h.alive ? `❤️ ${h.hp} / ${h.maxHp}` : '☠️ Mort';
+    const ult = root.querySelector('.shud-ult');
+    if (ult) {
+      const u = Math.max(0, Math.min(1, h.ult || 0)), ready = u >= 1;
+      ult.firstChild.style.width = Math.round(u * 100) + '%';
+      ult.classList.toggle('ready', ready);
+      ult.lastChild.textContent = `✨ ${h.ultName || 'Ultime'}${ready ? ' — PRÊT !' : ` ${Math.floor(u * 100)} %`}`;
+    }
   }
 
   socket.on('state', (s) => { live = s; render(); });

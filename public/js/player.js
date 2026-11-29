@@ -210,7 +210,7 @@
       $('#hpLabel').textContent = `${h.hp} / ${h.maxHp}`;
       $('#ultWrap').classList.toggle('hidden', !h.hasUlt);
       $('#ultBar').style.width = `${h.ult * 100}%`;
-      $('#ultName').textContent = GD.CLASSES[me.cls].ultName ? `— ${GD.CLASSES[me.cls].ultName}${h.ult >= 1 ? ' (PRÊT)' : ''}` : '';
+      $('#ultName').textContent = h.ultName ? `— ${h.ultName}${h.ult >= 1 ? ' (PRÊT)' : ''}` : '';
       const st = [];
       if (!h.alive) st.push('☠️ Mort — seul un vote « Résurrection » de l’équipe peut te relever (tu gagnes quand même les récompenses jusqu’à la fin)');
       if (h.zombie) st.push('🧟 Zombie (perd 1% PV/s)');
