@@ -17,6 +17,7 @@ function ensure(u) {
   u.ach ||= {};
   u.ach.c ||= {};
   u.ach.done ||= {};
+  u.ach.got ||= {}; // récompenses récupérées (date)
   return u.ach;
 }
 
@@ -88,6 +89,25 @@ function check(u, opts = {}) {
   return out;
 }
 
+// Récompense d'un succès débloqué (Grêlons, glaçons), une seule fois ; ids : un succès ou 'tous'
+function claim(u, id) {
+  const A = ensure(u);
+  const ids = id === 'tous' ? Object.keys(A.done).filter((k) => BY_ID[k] && !A.got[k]) : [id];
+  if (!ids.length) throw new AchError('Aucune récompense à récupérer');
+  const total = { gold: 0, glacons: 0, n: 0 };
+  for (const k of ids) {
+    const a = BY_ID[k];
+    if (!a) throw new AchError('Succès inconnu');
+    if (!A.done[k]) throw new AchError('Ce succès n’est pas encore débloqué');
+    if (A.got[k]) throw new AchError('Récompense déjà récupérée');
+    A.got[k] = Date.now();
+    total.gold += a.reward.gold || 0; total.glacons += a.reward.glacons || 0; total.n++;
+  }
+  u.gold = (u.gold || 0) + total.gold;
+  u.glacons = (u.glacons || 0) + total.glacons;
+  return total;
+}
+
 // Titre équipé (id d'un succès débloqué, ou null pour aucun)
 function setTitle(u, id) {
   if (!id) { u.title = null; return null; }
@@ -102,10 +122,10 @@ const titleOf = (u) => (u && u.title && BY_ID[u.title] && u.ach && u.ach.done &&
 // État envoyé à la page joueur : valeurs des statistiques, succès débloqués, titre équipé
 function publicState(u) {
   ensure(u);
-  return { v: Object.fromEntries(STATS.map((s) => [s, value(u, s)])), done: u.ach.done, title: titleOf(u) ? u.title : null };
+  return { v: Object.fromEntries(STATS.map((s) => [s, value(u, s)])), done: u.ach.done, got: u.ach.got, title: titleOf(u) ? u.title : null };
 }
 
 module.exports = {
-  AchError, ensure, value, add, setMax, check, setTitle, titleOf, publicState, BY_ID,
+  AchError, ensure, value, add, setMax, check, claim, setTitle, titleOf, publicState, BY_ID,
   set onUnlock(f) { onUnlock = f; }, get onUnlock() { return onUnlock; }
 };

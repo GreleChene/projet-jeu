@@ -113,3 +113,28 @@ test('succès : mini-jeux (expéditions, élites, parades, roulades, ressources 
   ach.check(u);
   assert.ok(u.ach.done.eggs_1 && u.ach.done.pets_1);
 });
+
+test('succès : chaque succès a une récompense, récupérée une seule fois (un par un ou tous)', () => {
+  for (const a of GD.ACHIEVEMENTS) assert.ok(a.reward && (a.reward.gold > 0 || a.reward.glacons > 0), `${a.id} : récompense`);
+  const tiers = GD.ACHIEVEMENTS.filter((a) => a.stat === 'kills').map((a) => a.reward.gold);
+  assert.deepStrictEqual(tiers, [...tiers].sort((x, y) => x - y), 'les paliers rapportent de plus en plus');
+  const u = user();
+  u.glacons = 0;
+  assert.throws(() => ach.claim(u, 'level_7'), ach.AchError, 'pas encore débloqué');
+  assert.throws(() => ach.claim(u, 'tous'), ach.AchError, 'rien à récupérer');
+  u.level = 30;
+  ach.check(u, { silent: true });
+  assert.ok(u.ach.done.level_7 && u.ach.done.level_30);
+  const r = ach.claim(u, 'level_7');
+  assert.strictEqual(u.gold, GD.ACHIEVEMENTS.find((a) => a.id === 'level_7').reward.gold);
+  assert.strictEqual(r.n, 1);
+  assert.throws(() => ach.claim(u, 'level_7'), /déjà/, 'une seule fois');
+  assert.throws(() => ach.claim(u, 'inconnu'), ach.AchError);
+  const before = u.gold, rest = Object.keys(u.ach.done).filter((k) => !u.ach.got[k]);
+  const all = ach.claim(u, 'tous');
+  assert.strictEqual(all.n, rest.length);
+  assert.strictEqual(u.gold, before + all.gold);
+  assert.ok(u.glacons >= 1, 'les paliers supérieurs donnent des glaçons');
+  assert.deepStrictEqual(Object.keys(ach.publicState(u).got).sort(), Object.keys(u.ach.done).sort());
+  assert.throws(() => ach.claim(u, 'tous'), ach.AchError);
+});

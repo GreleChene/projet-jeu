@@ -46,7 +46,11 @@ const ADMIN_DEFAULT_PASSWORD = process.env.ADMIN_PASSWORD || 'Malachene';
 const isAdmin = (u) => !!u && u.pseudoLower === ADMIN_PSEUDO && u.role === 'admin';
 // La salle du Conseil (tchat du site) : chaque message compte pour les succès
 const { createChat, ChatError } = require('./chat');
-const chat = createChat({ db, AC, isAdmin, titleOf: ach.titleOf, onPost: (u) => { ach.add(u, 'chatMsgs'); ach.check(u); } });
+const chat = createChat({ db, AC, isAdmin, titleOf: ach.titleOf, onPost: (u, m) => {
+  const A = ach.ensure(u);
+  if (m.at - (A.chatAt || 0) < 60e3) return; // un message par minute au plus compte pour les succès (pas de récompense au spam)
+  A.chatAt = m.at; ach.add(u, 'chatMsgs'); ach.check(u);
+} });
 
 const app = express();
 const server = http.createServer(app);
@@ -162,6 +166,18 @@ function afterProfileChange(u) {
   const h = game.heroes.get(u.id);
   if (h) game.refreshHero(h);
 }
+
+// Récompense d'un succès (ou de tous : id = 'tous')
+app.post('/api/me/ach/claim', auth, (req, res) => {
+  const id = String((req.body || {}).id || '');
+  let reward;
+  try { reward = ach.claim(req.user, id); } catch (e) {
+    if (e instanceof ach.AchError) return res.status(400).json({ error: e.message });
+    throw e;
+  }
+  db.markDirty();
+  res.json({ user: publicUser(req.user), reward });
+});
 
 // Titre (succès débloqué) affiché au-dessus du héros sur le stream, dans le classement et en haut de la page
 app.post('/api/me/title', auth, (req, res) => {
@@ -917,7 +933,7 @@ game.onPayout = (u, r) => notify(u.id, `🎁 Fin de partie : +${r.xp} XP, +${r.g
 // récapitulatif détaillé de fin de partie sur la page joueur
 AC.onFlag = (u, f) => { console.warn(`[anti-triche] ${u.pseudo} : ${f.name} — ${f.detail}`); db.markDirty(); };
 ach.onUnlock = (u, a) => {
-  notify(u.id, `🏅 Succès débloqué : ${a.name} — titre « ${a.title} » à équiper dans l’onglet Succès !`);
+  notify(u.id, `🏅 Succès débloqué : ${a.name} — 🎁 ${GD.achRewardText(a.reward)} à récupérer et titre « ${a.title} » dans l’onglet Succès !`);
   game.pushFeed(`🏅 ${u.pseudo} débloque le succès « ${a.name} » !`);
 };
 game.onRunEnd = (userId, r) => { for (const s of io.sockets.sockets.values()) if (s.data.userId === userId) s.emit('runEnd', r); };

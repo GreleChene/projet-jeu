@@ -1076,6 +1076,7 @@
       sec('🏅 Succès et titres', ul([
         `${GD.ACHIEVEMENTS.length} succès en ${Object.keys(GD.ACH_CATS).length} catégories : ${Object.values(GD.ACH_CATS).map((c) => `${c.icon} ${c.name.toLowerCase()}`).join(', ')}.`,
         'Chaque succès débloque un titre (par exemple « Mangeur de glaçons » pour 500 glaçons ouverts). Équipe-le dans l’onglet Succès : il s’affiche au-dessus de ton héros sur le stream, dans le classement et en haut de ta page.',
+        'Chaque succès rapporte aussi une récompense à récupérer : des Grêlons selon le palier (40, 100, 250, 600), et des glaçons pour les paliers élevés et les succès difficiles. Un nouveau succès s’affiche en haut de la page et en tête de l’onglet Succès, en surbrillance, jusqu’à ce que tu récupères sa récompense.',
         'Certains succès restent secrets tant que tu ne les as pas débloqués.'])),
       sec('🧊 Glaçons', ul([
         `Tu gagnes ${G.PER_WAVE} glaçon pour chaque manche passée avec ton héros en jeu.`,
@@ -1189,29 +1190,67 @@
   async function setTitle(id) {
     try { setUser((await api('/api/me/title', { body: { id } })).user); toast(id ? 'Titre équipé ✓' : 'Titre retiré'); } catch (e) { toast(e.message); }
   }
+  // succès débloqués dont la récompense n'est pas encore récupérée (les plus récents d'abord)
+  function achUnclaimed() {
+    const S = me && me.ach;
+    if (!S) return [];
+    const got = S.got || {};
+    return GD.ACHIEVEMENTS.filter((a) => S.done[a.id] && !got[a.id]).sort((a, b) => S.done[b.id] - S.done[a.id]);
+  }
+  const sumRewards = (list) => list.reduce((t, a) => ({ gold: t.gold + (a.reward.gold || 0), glacons: t.glacons + (a.reward.glacons || 0) }), { gold: 0, glacons: 0 });
+  const rewardChip = (r, extra) => el('span', { class: 'ach-reward' + (extra ? ' ' + extra : '') }, '🎁 ', r.gold ? [hail(), ` ${r.gold}`] : '', r.glacons ? `${r.gold ? ' + ' : ''}🧊 ${r.glacons}` : '');
+  let claiming = false;
+  async function claimAch(id) {
+    if (claiming) return;
+    claiming = true;
+    try {
+      const d = await api('/api/me/ach/claim', { body: { id } });
+      if (window.GameAudio) window.GameAudio.sfx('open');
+      toast(`🎁 ${d.reward.n > 1 ? `${d.reward.n} récompenses récupérées` : 'Récompense récupérée'} : +${GD.achRewardText(d.reward)} !`);
+      setUser(d.user);
+    } catch (e) { toast(e.message); } finally { claiming = false; }
+  }
+  // bandeau du haut de page : visible tant qu'il reste des récompenses de succès à récupérer
+  function renderAchBanner(list) {
+    const b = $('#achBanner');
+    if (!b) return;
+    b.classList.toggle('hidden', !list.length);
+    if (!list.length) { b.replaceChildren(); return; }
+    const a = list[0], tot = sumRewards(list);
+    b.replaceChildren(
+      el('span', { class: 'ach-banner-icon' }, a.icon),
+      el('div', { class: 'ach-banner-text' },
+        el('b', {}, list.length > 1 ? `🏅 ${list.length} nouveaux succès !` : '🏅 Nouveau succès !'),
+        el('div', { class: 'small' }, list.slice(0, 3).map((x) => x.name).join(' · ') + (list.length > 3 ? ' …' : ''), ' ', rewardChip(tot))),
+      el('span', { class: 'spacer' }),
+      el('button', { class: 'small', onclick: () => $('#tabs [data-tab="ach"]').click() }, 'Voir'),
+      el('button', { class: 'small primary', onclick: () => claimAch('tous') }, list.length > 1 ? '🎁 Tout récupérer' : '🎁 Récupérer'));
+  }
+
   function renderAch() {
     const root = $('#achRoot');
     if (!root || !me || !me.ach) return;
-    const S = me.ach, all = GD.ACHIEVEMENTS, done = S.done || {}, n = Object.keys(done).length;
-    // pastille : succès débloqués pas encore vus (la première fois, tout est considéré comme vu)
-    let known = true;
-    try { known = localStorage.getItem(achSeenKey()) !== null; } catch (e) { /* stockage indisponible */ }
-    if (!known) markAchSeen();
-    const seen = achSeen(), visible = !$('[data-view="ach"]').classList.contains('hidden');
-    const fresh = visible ? 0 : Object.keys(done).filter((id) => !seen.has(id)).length;
-    $('#achBadge').textContent = fresh; $('#achBadge').classList.toggle('hidden', !fresh);
-    if (visible) setTimeout(markAchSeen, 0); // onglet ouvert : les nouveaux succès sont vus (surlignés une fois)
+    const S = me.ach, all = GD.ACHIEVEMENTS, done = S.done || {}, got = S.got || {}, n = Object.keys(done).length;
+    // pastille et bandeau : récompenses à récupérer
+    const fresh = achUnclaimed();
+    $('#achBadge').textContent = fresh.length; $('#achBadge').classList.toggle('hidden', !fresh.length);
+    renderAchBanner(fresh);
     const cur = S.title && all.find((a) => a.id === S.title);
     const card = (a) => {
       const ok = !!done[a.id], hidden = a.hidden && !ok, v = S.v[a.stat] || 0, pct = Math.max(0, Math.min(100, (100 * v) / a.goal));
-      const worn = S.title === a.id;
-      return el('div', { class: 'ach-card' + (ok ? ' done' : '') + (hidden ? ' secret' : '') + (ok && !seen.has(a.id) ? ' fresh' : '') },
+      const worn = S.title === a.id, isNew = ok && !got[a.id];
+      return el('div', { class: 'ach-card' + (ok ? ' done' : '') + (hidden ? ' secret' : '') + (isNew ? ' fresh' : '') },
+        isNew ? el('span', { class: 'ach-new' }, 'NOUVEAU') : '',
         el('div', { class: 'ach-icon' }, hidden ? '❔' : a.icon),
         el('div', { class: 'ach-body' },
           el('b', {}, hidden ? 'Succès secret' : a.name),
           el('div', { class: 'small muted' }, hidden ? '???' : a.desc),
           ok ? el('div', { class: 'tiny muted' }, `✓ Débloqué le ${new Date(done[a.id]).toLocaleDateString('fr-FR')}`)
             : el('div', { class: 'ach-prog' }, el('div', { class: 'bar' }, el('span', { style: `width:${pct}%` })), el('span', { class: 'tiny muted' }, `${fmtN(Math.min(v, a.goal))} / ${fmtN(a.goal)}`)),
+          el('div', { class: 'ach-title-line' },
+            hidden ? rewardChip({ gold: 0, glacons: 0 }, 'locked') : rewardChip(a.reward, ok ? (isNew ? '' : 'got') : 'locked'),
+            isNew ? el('button', { class: 'small primary ach-claim', onclick: () => claimAch(a.id) }, 'Récupérer')
+              : ok ? el('span', { class: 'tiny muted' }, '✓ récupérée') : ''),
           el('div', { class: 'ach-title-line' },
             el('span', { class: 'ach-title' + (ok ? '' : ' locked') }, hidden ? '🏷️ « ??? »' : `🏷️ « ${a.title} »`),
             ok ? el('button', { class: 'small' + (worn ? ' primary' : ''), onclick: () => setTitle(worn ? null : a.id) }, worn ? '✓ Équipé' : 'Équiper') : '')));
@@ -1227,8 +1266,13 @@
           el('span', { class: 'spacer' }),
           el('div', {}, el('span', { class: 'small muted' }, 'Titre affiché : '), cur ? el('b', { class: 'ach-title' }, `« ${cur.title} »`) : el('span', { class: 'muted' }, 'aucun'),
             cur ? el('button', { class: 'small', style: 'margin-left:8px', onclick: () => setTitle(null) }, 'Retirer') : '')),
-        el('p', { class: 'small muted' }, 'Chaque succès débloque un titre. Le titre équipé s’affiche au-dessus de ton héros sur le stream, dans le classement et en haut de ta page.'),
+        el('p', { class: 'small muted' }, 'Chaque succès rapporte une récompense (Grêlons, et des glaçons pour les plus difficiles) et débloque un titre. Le titre équipé s’affiche au-dessus de ton héros sur le stream, dans le classement et en haut de ta page.'),
         el('div', { class: 'row' }, filterBtn('tous', 'Tous'), filterBtn('faits', '✓ Débloqués'), filterBtn('afaire', 'À débloquer'))),
+      // nouveaux succès : en haut, en surbrillance, jusqu'à ce que la récompense soit récupérée
+      fresh.length ? el('div', { class: 'panel ach-fresh-panel' },
+        el('div', { class: 'row' }, el('h3', { class: 'ach-cat', style: 'margin:0' }, `🎉 Nouveaux succès (${fresh.length})`), el('span', { class: 'spacer' }),
+          rewardChip(sumRewards(fresh)), el('button', { class: 'primary', onclick: () => claimAch('tous') }, fresh.length > 1 ? '🎁 Tout récupérer' : '🎁 Récupérer')),
+        el('div', { class: 'ach-grid', style: 'margin-top:10px' }, ...fresh.map(card))) : '',
       ...Object.entries(GD.ACH_CATS).map(([cat, C]) => {
         const list = all.filter((a) => a.cat === cat), got = list.filter((a) => done[a.id]).length, shown = list.filter(keep);
         if (!shown.length) return '';
