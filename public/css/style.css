@@ -587,3 +587,10 @@ header.top { position: relative; }
 .chat-send input { flex: 1; margin: 0; }
 .chat-count.warn { color: var(--danger); }
 @media (max-width: 760px) { .chat-log { height: 58vh; } .chat-count { display: none; } .cs-mod { display: inline-flex; } }
+
+/* Tchat compact dans l'onglet Bataille (colonne de droite, sous « La bataille ») */
+.battle-side { display: flex; flex-direction: column; min-width: 0; }
+.battle-side > .panel { margin-bottom: 16px; }
+.battle-chat { display: flex; flex-direction: column; gap: 10px; flex: 1; }
+.battle-chat .chat-log { height: auto; min-height: 240px; max-height: 420px; flex: 1; }
+@media (max-width: 760px) { .battle-chat .chat-log { min-height: 200px; max-height: 50vh; } }

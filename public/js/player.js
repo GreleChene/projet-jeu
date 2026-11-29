@@ -111,6 +111,8 @@
     socket.on('connect_error', () => {});
     if (window.Conseil) window.Conseil.attach(socket);
   }
+  // tchat de l'onglet Bataille : « Agrandir » ouvre l'onglet de la salle du Conseil
+  $('#bChatBig').addEventListener('click', () => $('#tabs [data-tab="conseil"]').click());
 
   /* ============================== Onglets ============================== */
   $$('#tabs [data-tab]').forEach((b) => b.addEventListener('click', () => {
@@ -122,7 +124,7 @@
     if (b.dataset.tab === 'market') loadMarket();
     if (b.dataset.tab === 'mini' && window.MiniGames) window.MiniGames.open();
     if (b.dataset.tab === 'bastion' && window.BastionGame) window.BastionGame.open();
-    if (b.dataset.tab === 'conseil' && window.Conseil) window.Conseil.opened();
+    if ((b.dataset.tab === 'conseil' || b.dataset.tab === 'battle') && window.Conseil) window.Conseil.opened(b.dataset.tab);
   }));
 
   function renderAll() {
@@ -1041,7 +1043,7 @@
         el('p', {}, 'Ton héros se bat tout seul grâce à son IA. Toi, tu choisis sa classe, ses statistiques, son équipement et son comportement depuis ce site, et tu votes avec l’équipe.'),
         el('p', {}, 'IA : posture, cible prioritaire, usage de l’ultime et côté à garder (toute la carte, ou « Garder le nord / le sud / l’est / l’ouest » : ton héros se poste dans ce quart de la carte et n’y chasse que les monstres de ce côté, sauf pour se défendre). Tu peux la changer à tout moment, même en pleine bataille (onglet 🧠 IA ou « IA en direct » dans l’onglet Bataille).'),
         el('p', {}, 'Des batailles se lancent automatiquement à heures fixes (le planning est affiché en haut de la page). Après une défaite ou une victoire, l’écran de fin reste affiché 5 minutes, puis on attend la bataille suivante.'),
-        el('p', {}, '🏛️ La salle du Conseil est le tchat du site : sois courtois, l’admin peut supprimer les messages et rendre muet.')),
+        el('p', {}, '🏛️ La salle du Conseil est le tchat du site (aussi affiché dans l’onglet Bataille pour discuter pendant la partie) : sois courtois, l’admin peut supprimer les messages et rendre muet.')),
       sec('⚡ Modes et difficultés', ul([
         `Classique : ${GD.MODES.classic.waves} manches.`,
         `Partie rapide : ${GD.MODES.quick.waves} manches, vote d’équipe à chaque manche, une seule zone dangereuse à la fois ; récompenses ×${GD.MODES.quick.rewards}.`,

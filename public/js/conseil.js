@@ -1,14 +1,22 @@
-/* La salle du Conseil : tchat du site (onglet 🏛️).
+/* La salle du Conseil : tchat du site, affiché à deux endroits qui partagent les mêmes messages :
+ * - l'onglet 🏛️ (grande vue) ;
+ * - un panneau compact dans l'onglet ⚔️ Bataille, pour discuter pendant la partie.
  * Messages reçus par Socket.IO (chat:hist à la connexion, chat:msg, chat:del), envoyés par chat:send (accusé de réception).
- * Pastille de messages non lus sur l'onglet ; l'admin peut supprimer un message ou rendre son auteur muet (chat:mod).
- * Le texte est toujours affiché comme du texte (jamais comme du HTML). */
+ * Pastille de messages non lus sur l'onglet quand aucune des deux vues n'est ouverte ; l'admin peut supprimer un message
+ * ou rendre son auteur muet (chat:mod). Le texte est toujours affiché comme du texte (jamais comme du HTML). */
 (function () {
   'use strict';
   const GD = window.GameData;
   const { $, el, toast, ask } = window.UI;
   let socket = null, msgs = [], unread = 0, sending = false;
   const me = () => (window.PlayerApp && window.PlayerApp.me()) || null;
-  const visible = () => { const v = $('[data-view="conseil"]'); return !!v && !v.classList.contains('hidden'); };
+  // les vues du tchat : onglet (view) dans lequel elles se trouvent et leurs éléments
+  const VIEWS = [
+    { view: 'conseil', log: '#chatLog', input: '#chatInput', send: '#chatSend', count: '#chatCount' },
+    { view: 'battle', log: '#bChatLog', input: '#bChatInput', send: '#bChatSend', count: null, compact: true }
+  ];
+  const shown = (V) => { const v = $(`[data-view="${V.view}"]`); return !!v && !v.classList.contains('hidden'); };
+  const visible = () => VIEWS.some((V) => shown(V) && $(V.log));
   const isAdminMe = () => { const u = me(); return !!(u && u.role === 'admin'); };
 
   const TIME = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' });
@@ -37,8 +45,8 @@
       mod);
   }
 
-  function render(scroll) {
-    const box = $('#chatLog');
+  function renderView(V, scroll) {
+    const box = $(V.log);
     if (!box) return;
     const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
     const out = [];
@@ -48,10 +56,11 @@
       if (k !== day) { day = k; out.push(el('div', { class: 'cs-day tiny muted' }, DAY.format(new Date(m.at)))); }
       out.push(line(m));
     }
-    if (!msgs.length) out.push(el('p', { class: 'muted small', style: 'text-align:center;margin:30px 0' }, 'La salle est silencieuse… Sois le premier à prendre la parole !'));
+    if (!msgs.length) out.push(el('p', { class: 'muted small', style: `text-align:center;margin:${V.compact ? 16 : 30}px 0` }, 'La salle est silencieuse… Sois le premier à prendre la parole !'));
     box.replaceChildren(...out);
     if (scroll || atBottom) box.scrollTop = box.scrollHeight;
   }
+  function render(scroll) { for (const V of VIEWS) renderView(V, scroll); }
 
   function moderate(m, action) {
     const go = () => socket.emit('chat:mod', { id: m.id, action }, (r) => {
@@ -62,34 +71,36 @@
     else go();
   }
 
-  function send() {
-    const inp = $('#chatInput');
+  function send(V) {
+    const inp = $(V.input);
     const text = inp.value.trim();
     if (!text || sending || !socket) return;
     sending = true;
     socket.emit('chat:send', text, (r) => {
       sending = false;
       if (r && r.error) { toast(r.error); return; }
-      inp.value = ''; counter();
+      inp.value = ''; counter(V);
       inp.focus();
     });
     setTimeout(() => { sending = false; }, 4000); // pas d'accusé (connexion perdue) : on peut réessayer
   }
 
-  function counter() {
-    const inp = $('#chatInput'), c = $('#chatCount');
+  function counter(V) {
+    const inp = $(V.input), c = V.count && $(V.count);
     if (inp && c) { const n = [...inp.value].length; c.textContent = `${n} / ${GD.CHAT.MAX_LEN}`; c.classList.toggle('warn', n > GD.CHAT.MAX_LEN - 20); }
   }
 
   function init() {
-    const inp = $('#chatInput');
-    if (!inp || inp.dataset.ready) return;
-    inp.dataset.ready = '1';
-    inp.setAttribute('maxlength', GD.CHAT.MAX_LEN);
-    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
-    inp.addEventListener('input', counter);
-    $('#chatSend').addEventListener('click', send);
-    counter();
+    for (const V of VIEWS) {
+      const inp = $(V.input);
+      if (!inp || inp.dataset.ready) continue;
+      inp.dataset.ready = '1';
+      inp.setAttribute('maxlength', GD.CHAT.MAX_LEN);
+      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(V); } });
+      inp.addEventListener('input', () => counter(V));
+      $(V.send).addEventListener('click', () => send(V));
+      counter(V);
+    }
   }
 
   // appelé par player.js quand la connexion Socket.IO est créée
@@ -107,13 +118,13 @@
     socket.on('chat:del', (id) => { msgs = msgs.filter((m) => m.id !== id); render(); });
   }
 
-  // onglet ouvert : messages lus, défilement en bas
-  function opened() {
+  // un onglet qui contient le tchat est ouvert : messages lus, défilement en bas (focus seulement dans l'onglet du Conseil)
+  function opened(tab) {
     init();
     unread = 0; badge();
     render(true);
     const inp = $('#chatInput');
-    if (inp && window.matchMedia('(pointer: fine)').matches) inp.focus();
+    if (tab !== 'battle' && inp && window.matchMedia('(pointer: fine)').matches) inp.focus();
   }
 
   window.Conseil = { attach, opened };

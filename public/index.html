@@ -98,10 +98,21 @@
               <div class="live-ai" id="liveAI"></div>
             </div>
           </div>
-          <div class="panel">
-            <h2>La bataille</h2>
-            <div id="runInfo"></div>
-            <p style="margin-top:14px"><a href="/stream" target="_blank" rel="noopener">📺 Ouvrir la vue du stream</a></p>
+          <div class="battle-side">
+            <div class="panel">
+              <h2>La bataille</h2>
+              <div id="runInfo"></div>
+              <p style="margin-top:14px"><a href="/stream" target="_blank" rel="noopener">📺 Ouvrir la vue du stream</a></p>
+            </div>
+            <!-- La salle du Conseil, version compacte : discuter pendant la bataille -->
+            <div class="panel battle-chat">
+              <div class="row"><h2 style="margin:0">🏛️ La salle du Conseil</h2><span class="spacer"></span><button class="small" id="bChatBig" title="Ouvrir l’onglet du tchat">Agrandir ↗</button></div>
+              <div class="chat-log" id="bChatLog" aria-live="polite"></div>
+              <div class="chat-send">
+                <input id="bChatInput" type="text" autocomplete="off" placeholder="Parle à l’équipe…">
+                <button class="primary" id="bChatSend">Envoyer</button>
+              </div>
+            </div>
           </div>
         </div>
       </div>
