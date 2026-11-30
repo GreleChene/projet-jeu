@@ -290,8 +290,14 @@
     });
     return el('div', { class: 'panel', id: 'bsPlans' },
       el('div', { class: 'row' }, el('h2', { style: 'margin:0' }, '📜 Plans'), el('span', { class: 'spacer' }), el('span', { class: 'chip' }, `📜 ${S.unlocked.length} / ${GD.bastionPlanKeys().length} trouvés`)),
-      el('p', { class: 'small muted' }, `Chaque zone a ses plans : ses gardiens (manches 10, 20, 30…) en lâchent un, tiré au hasard parmi ceux que tu n’as pas encore — jamais de doublon (${B.PLANS.final} pour le gardien de la manche ${B.WIN_WAVE}, ${B.PLANS.firstWin} de plus à la première victoire dans la zone). Un plan débloque un bâtiment ou une spécialisation pour toutes tes parties, même celle en cours ; la spécialisation d’un bâtiment à plan ne tombe qu’une fois son plan trouvé. Les bâtiments « De base » sont disponibles dès le départ : seules leurs spécialisations sont à trouver.`),
-      tabs, el('div', { class: 'bs-atelier' }, ...list));
+      el('p', { class: 'small muted' }, `Chaque zone a ses plans : ses gardiens (manches 10, 20, 30…) en lâchent un, tiré au hasard parmi ceux que tu n’as pas encore — jamais de doublon (${B.PLANS.final} pour le gardien de la manche ${B.WIN_WAVE}, ${B.PLANS.firstWin} de plus à la première victoire dans la zone). Chaque gardien a un nombre maximal de plans à donner (toutes parties confondues), et un œuf de familier remplace son plan. Un plan débloque un bâtiment ou une spécialisation pour toutes tes parties, à partir de la suivante ; la spécialisation d’un bâtiment à plan ne tombe qu’une fois son plan trouvé. Les bâtiments « De base » sont disponibles dès le départ : seules leurs spécialisations sont à trouver.`),
+      tabs,
+      // plafond de plans de chaque gardien de la zone (toutes parties confondues)
+      el('div', { class: 'bs-boss-caps small' }, '👑 Plans donnés par les gardiens : ', ...B.ZONES[plansZone].bosses.map((k, i) => {
+        const cap = GD.bastionBossCap(plansZone, i), n = Math.min(cap, (S.bossPlans || {})[`${plansZone}:${i}`] || 0);
+        return el('span', { class: 'chip small' + (n >= cap ? ' muted' : '') }, `${(GD.MOBS[k] || {}).name || k} (manche ${(i + 1) * 10}) ${n}/${cap}`);
+      }), el('span', { class: 'muted' }, ` · 🥚 un œuf (${Math.round(B.EGG_CHANCE * 100)} %) remplace le plan`)),
+      el('div', { class: 'bs-atelier' }, ...list));
   }
   // la collection est affichée à l'accueil, ou par-dessus la carte pendant une partie
   function refreshPlans() { if (V && V.plansOpen) openPlans(); else render(); }

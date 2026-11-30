@@ -219,14 +219,19 @@ test('bastion (serveur) : remboursement à la manche 30, plans de la zone et œu
   // gardien de la manche 10 vaincu (le serveur rejoue la vague : on rend la tour principale solide)
   run.G.wave = 9; run.G.castle.hp = 1e9;
   bastion.launch(u, T);
-  bastion.endWave(u, { now: T + 3600e3, rnd: () => 0 }); // œuf garanti (rnd = 0)
+  bastion.endWave(u, { now: T + 3600e3, rnd: () => 0.5 }); // pas d'œuf : un plan
   assert.strictEqual(run.G.wave, 10);
+  assert.strictEqual((u.pets && u.pets.eggs || []).length, 0, 'pas d’œuf');
   assert.strictEqual(u.bastion.unlocked.length, B.PLANS.boss, 'un plan');
   assert.ok(u.bastion.unlocked.every((k) => pool.includes(k)), 'un plan de la clairière');
   assert.ok(!run.G.unlocked.includes(u.bastion.unlocked[0]), 'pas utilisable dans la partie en cours…');
   assert.ok(run.found.includes(u.bastion.unlocked[0]), '… mais bien trouvé (collection, prochaine partie)');
+  // gardien de la manche 20 : œuf garanti (rnd = 0)… et donc pas de plan
+  run.G.wave = 19; run.G.castle.hp = 1e9;
+  bastion.launch(u, T); bastion.endWave(u, { now: T + 5400e3, rnd: () => 0 });
   assert.strictEqual(u.pets.eggs.length, 1, 'œuf de familier');
   assert.strictEqual(u.pets.eggs[0].mode, 'champ');
+  assert.strictEqual(u.bastion.unlocked.length, B.PLANS.boss, 'un œuf remplace le plan');
   // manche 29 gagnée : la manche 30 est atteinte, les Grêlons sont remboursés
   run.G.wave = 28; run.G.castle.hp = 1e9;
   const gold = u.gold;
@@ -298,4 +303,30 @@ test('bastion (serveur) : plans propres à chaque zone, jamais en double, spéci
   const w = user(); w.id = 'w'; w.pseudo = 'Meilleur'; w.bastion = { best: { champ: 25 }, wins: {} };
   const L = bastion.ladder([u, v, w]);
   assert.deepStrictEqual(L.champ.map((x) => x.pseudo), ['Meilleur', 'Autre']);
+});
+
+test('bastion : plafond de plans par gardien (30 % / 30 % / le reste), un œuf remplace le plan', () => {
+  for (const z of Object.keys(B.ZONES)) {
+    const caps = [0, 1, 2].map((i) => GD.bastionBossCap(z, i));
+    assert.strictEqual(caps.reduce((a, b) => a + b, 0), GD.bastionPlanKeys(z).length, `${z} : les plafonds couvrent tous les plans`);
+    assert.ok(caps[0] < GD.bastionPlanKeys(z).length / 2, `${z} : le premier gardien ne donne pas tout`);
+  }
+  // le premier gardien battu encore et encore : jamais plus que son plafond
+  const u = user(10000), T = 1e12;
+  const cap0 = GD.bastionBossCap('champ', 0);
+  let eggs = 0;
+  for (let g = 0; g < 12; g++) {
+    const run = bastion.start(u, 'champ', { now: T + g * 1e7, rnd: () => 0.5 });
+    run.G.wave = 9; run.G.castle.hp = 1e9;
+    bastion.launch(u, T + g * 1e7);
+    const rolls = [g === 0 ? 0 : 0.99]; // 1re fois : œuf (rnd = 0) ; ensuite : pas d'œuf
+    let i = 0;
+    bastion.endWave(u, { now: T + g * 1e7 + 3600e3, rnd: () => (i < rolls.length ? rolls[i++] : 0.3) });
+    if (g === 0) { eggs = u.pets.eggs.length; assert.strictEqual(u.bastion.unlocked.length, 0, 'œuf : pas de plan'); }
+    bastion.act(u, 'abandon');
+    bastion.act(u, 'close');
+  }
+  assert.strictEqual(eggs, 1);
+  assert.strictEqual(u.bastion.bossPlans['champ:0'], cap0, 'plafond atteint');
+  assert.strictEqual(u.bastion.unlocked.length, cap0, `pas plus de ${cap0} plans du premier gardien`);
 });

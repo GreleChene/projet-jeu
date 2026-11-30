@@ -617,3 +617,6 @@ header.top { position: relative; }
 .gear-diff .down { color: var(--danger); }
 .gear-diff span { white-space: nowrap; }
 .gear-diff .gd-free { color: #1d1626; background: var(--gold); border-radius: 999px; padding: 0 7px; font-size: .7rem; line-height: 1.5; }
+
+/* Bastion : plafond de plans des gardiens */
+.bs-boss-caps { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; margin: 8px 0; }

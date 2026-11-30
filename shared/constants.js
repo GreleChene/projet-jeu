@@ -1526,13 +1526,21 @@
     XP: { base: 15, per: 6 },
     // plans lâchés par les gardiens, tirés au hasard parmi ceux de la zone qui ne sont pas encore trouvés (jamais de doublon) :
     // 1 par gardien, 2 pour celui de la manche 30, +1 à la première victoire dans la zone
-    PLANS: { boss: 1, final: 2, firstWin: 1 },
+    // capShare : part des plans de la zone que chaque gardien (manche 10, 20, 30 — puis à nouveau en mode infini) peut donner
+    // au total, toutes parties confondues ; un œuf de familier remplace le plan de ce gardien-là
+    PLANS: { boss: 1, final: 2, firstWin: 1, capShare: [0.3, 0.3, 0.4] },
     EGG_CHANCE: 0.15
   };
   // Coût d'un bâtiment au niveau lvl (1 à 3), ou de sa spécialisation (lvl 4)
   const bastionCost = (type, lvl) => { const T = BASTION.BUILDINGS[type]; return !T ? null : lvl >= 4 ? { ...T.specCost } : T.cost[lvl - 1] ? { ...T.cost[lvl - 1] } : null; };
   const bastionCostText = (cost) => Object.entries(cost || {}).filter(([, n]) => n > 0).map(([k, n]) => `${BASTION.RES[k].icon} ${n}`).join(' ');
   // XP d'une manche gagnée
+  // Plafond de plans d'un gardien (index dans ZONES[zone].bosses) : 30 % / 30 % / le reste des plans de la zone
+  function bastionBossCap(zone, idx) {
+    const total = bastionPlanKeys(zone).length, sh = BASTION.PLANS.capShare;
+    const firsts = sh.slice(0, -1).map((x) => Math.round(total * x));
+    return idx < firsts.length ? firsts[idx] : Math.max(0, total - firsts.reduce((a, b) => a + b, 0));
+  }
   const bastionXp = (zone, w) => Math.round((BASTION.XP.base + BASTION.XP.per * w) * ((BASTION.ZONES[zone] || {}).xp || 1));
   // Plans : bâtiments (« catapulte ») et spécialisations (« archers/elite ») ; chacun se trouve dans une seule zone
   const bastionPlanZone = (key) => { const T = BASTION.BUILDINGS[String(key).split('/')[0]]; return T ? T.zone : null; };
@@ -1650,5 +1658,5 @@
   const achRewardText = (r) => [r.gold ? `${r.gold} Grêlons` : '', r.glacons ? `${r.glacons} glaçon${r.glacons > 1 ? 's' : ''}` : '',
     r.egg ? `${r.egg} œuf${r.egg > 1 ? 's' : ''} mystère` : ''].filter(Boolean).join(' + ');
 
-  return { BASTION, bastionCost, bastionCostText, bastionXp, bastionPlanZone, bastionPlanName, bastionPlanKeys, ACH_CATS, ACHIEVEMENTS, achRewardText, miniCostText, isTrophyCost, miniGrelons, PETS, petPower, petMaxHp, petStage, petName, petSprite, petFxText, MINI, miniStats, miniUpgradeCost, miniUpgradeIds, miniJackpotMul, miniDecor, RESOURCES, RES_IDS, TOWER_RES, HARVEST, upgradeResCost, canPay, costText, TOWER_SPECS, WALLS, passiveLines, summonEffects, SUMMON_EVERY, SUMMON_RESPAWN, SUMMON_SECOND_RANK, POST_ULT, SUMMONS, SUMMON_CAP, SUMMON_CAP_MAX, SUMMON_RANK_POWER, requiredRank, summonRanks, summonText, ultUnlocked, SKILL_MODS, bonusText, isConsumable, setSize, BUILDING_VARIANTS, MODES, DIFFICULTIES, equivalentWave, eraFor, HOUSE_RESPEC_REFUND, houseSpent, HOUSE_UPGRADES, HOUSE_SPECIALS, houseCost, houseOf, houseHp, houseHeal, houseSpecial, placeBuilding, SKILLS, SKILL_TREE, INITIATION, startedBranch, SKILL_MAX_RANK, skillsOfFamily, skillPoints, skillBonus, BUILDINGS, buildingPos, BALANCE, NET, WORLD, PALETTE, CLASSES, BASE_CLASSES, CLASS_IDS, specsOf, PROGRESSION, ATTRIBUTES, ATTR_IDS, emptyAttrs, computeStats, familyOf, SLOTS, SLOT_NAMES, RARITIES, rollRarity, GLACONS, recycleValue, SETS, TEMPLATES, STAT_NAMES, canUse, itemStats, itemName, gearFor, setBonuses, itemLook, WEAPON_METAL, AI_OPTIONS, DEFAULT_AI, sectorOf, AUTO_EVERY, autoSlots, nextAutoSlot, hhmm, CHAT, LOOK_OPTIONS, DEFAULT_LOOK, randomLook, sanitizeLook, MOBS, MOB_IDS, BOSS_WAVES, UPGRADES, ERAS, eraOfWave };
+  return { BASTION, bastionCost, bastionCostText, bastionXp, bastionPlanZone, bastionPlanName, bastionPlanKeys, ACH_CATS, ACHIEVEMENTS, achRewardText, bastionBossCap, miniCostText, isTrophyCost, miniGrelons, PETS, petPower, petMaxHp, petStage, petName, petSprite, petFxText, MINI, miniStats, miniUpgradeCost, miniUpgradeIds, miniJackpotMul, miniDecor, RESOURCES, RES_IDS, TOWER_RES, HARVEST, upgradeResCost, canPay, costText, TOWER_SPECS, WALLS, passiveLines, summonEffects, SUMMON_EVERY, SUMMON_RESPAWN, SUMMON_SECOND_RANK, POST_ULT, SUMMONS, SUMMON_CAP, SUMMON_CAP_MAX, SUMMON_RANK_POWER, requiredRank, summonRanks, summonText, ultUnlocked, SKILL_MODS, bonusText, isConsumable, setSize, BUILDING_VARIANTS, MODES, DIFFICULTIES, equivalentWave, eraFor, HOUSE_RESPEC_REFUND, houseSpent, HOUSE_UPGRADES, HOUSE_SPECIALS, houseCost, houseOf, houseHp, houseHeal, houseSpecial, placeBuilding, SKILLS, SKILL_TREE, INITIATION, startedBranch, SKILL_MAX_RANK, skillsOfFamily, skillPoints, skillBonus, BUILDINGS, buildingPos, BALANCE, NET, WORLD, PALETTE, CLASSES, BASE_CLASSES, CLASS_IDS, specsOf, PROGRESSION, ATTRIBUTES, ATTR_IDS, emptyAttrs, computeStats, familyOf, SLOTS, SLOT_NAMES, RARITIES, rollRarity, GLACONS, recycleValue, SETS, TEMPLATES, STAT_NAMES, canUse, itemStats, itemName, gearFor, setBonuses, itemLook, WEAPON_METAL, AI_OPTIONS, DEFAULT_AI, sectorOf, AUTO_EVERY, autoSlots, nextAutoSlot, hhmm, CHAT, LOOK_OPTIONS, DEFAULT_LOOK, randomLook, sanitizeLook, MOBS, MOB_IDS, BOSS_WAVES, UPGRADES, ERAS, eraOfWave };
 });

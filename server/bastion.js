@@ -26,7 +26,7 @@ const fail = (msg) => { throw new BastionError(msg); };
 function ensure(u) {
   u.bastion ||= {};
   const S = u.bastion;
-  S.best ||= {}; S.wins ||= {};
+  S.best ||= {}; S.wins ||= {}; S.bossPlans ||= {}; // plans déjà donnés par chaque gardien ('zone:index')
   if (!Array.isArray(S.unlocked)) S.unlocked = [];
   S.unlocked = S.unlocked.filter((k, i, a) => GD.bastionPlanZone(k) && a.indexOf(k) === i);
   S.games ||= 0;
@@ -147,14 +147,20 @@ function afterWave(u, S, run, opts = {}) {
   const w = G.wave, Z = B.ZONES[run.zone];
   run.xp += GD.bastionXp(run.zone, w);
   S.best[run.zone] = Math.max(S.best[run.zone] || 0, w);
-  if (w % 10 === 0) { // gardien vaincu : plans de la zone (jamais en double), et parfois un œuf de familier de la zone
-    const keys = dropPlans(S, run.zone, w === B.WIN_WAVE ? B.PLANS.final : B.PLANS.boss, rnd);
-    if (keys.length) grantPlans(u, S, run, keys);
-    else log(run, `Manche ${w} : gardien vaincu (tous les plans de la zone « ${Z.name} » sont déjà trouvés)`);
+  if (w % 10 === 0) { // gardien vaincu : un œuf de familier (15 %) OU des plans de la zone (jamais en double, plafond par gardien)
+    const idx = (w / 10 - 1) % Z.bosses.length, gk = `${run.zone}:${idx}`, gname = (GD.MOBS[Z.bosses[idx]] || {}).name || 'Le gardien';
     if (rnd() < B.EGG_CHANCE) {
       pets.addEgg(u, run.zone, Math.min(2, Math.floor((w - 1) / 10)), now);
       run.eggs++;
-      log(run, `Manche ${w} : un œuf de familier 🥚 (éclosion dans ${GD.PETS.INCUBATION_MIN} min)`);
+      log(run, `Manche ${w} : un œuf de familier 🥚 (éclosion dans ${GD.PETS.INCUBATION_MIN} min) — pas de plan cette fois`);
+    } else {
+      const cap = GD.bastionBossCap(run.zone, idx), given = S.bossPlans[gk] || 0;
+      const want = Math.min(w === B.WIN_WAVE ? B.PLANS.final : B.PLANS.boss, Math.max(0, cap - given));
+      const keys = want ? dropPlans(S, run.zone, want, rnd) : [];
+      S.bossPlans[gk] = given + keys.length;
+      if (keys.length) grantPlans(u, S, run, keys);
+      else if (given >= cap) log(run, `Manche ${w} : ${gname} a déjà donné tous ses plans (${cap}/${cap})`);
+      else log(run, `Manche ${w} : gardien vaincu (tous les plans de la zone « ${Z.name} » sont déjà trouvés)`);
     }
   }
   if (!run.refunded && w >= B.REFUND_WAVE - 1) {
@@ -215,7 +221,7 @@ function givePlans(u, n) {
 function publicState(u, now = Date.now()) {
   const S = ensure(u), run = S.run;
   return {
-    price: B.PRICE, gold: u.gold || 0, unlocked: S.unlocked, best: S.best, wins: S.wins, games: S.games,
+    price: B.PRICE, gold: u.gold || 0, unlocked: S.unlocked, best: S.best, wins: S.wins, games: S.games, bossPlans: S.bossPlans,
     open: Object.fromEntries(Object.keys(B.ZONES).map((z) => [z, zoneOpen(S, z)])),
     run: run ? { zone: run.zone, G: run.G, nops: run.nops, abil: run.abil, elapsed: run.launchAt ? now - run.launchAt : 0, xp: run.xp, found: run.found || [], eggs: run.eggs, refunded: run.refunded, log: run.log, over: run.over } : null
   };
