@@ -417,7 +417,7 @@ class Game {
 
   resetHeroForRun(h) {
     h.alive = true; h.zombie = false; h.buffs = {}; h.status = {}; h.ult = 0; h.dashing = null; h.chain = null;
-    h.runKills = 0; h.runGold = 0; h.runXp = 0; h.runGlacons = 0; h.runItems = []; h.paid = false; h.runHarvest = 0; h.runHarvestBy = {};
+    h.runKills = 0; h.runGold = 0; h.runXp = 0; h.runGlacons = 0; h.runItems = []; h.paid = false; h.runHarvest = 0; h.runHarvestBy = {}; h.lastHitBy = null;
     const a = Math.random() * Math.PI * 2;
     h.x = WORLD.CX + Math.cos(a) * 110; h.y = WORLD.CY + Math.sin(a) * 80;
     this.refreshHero(h);
@@ -1115,7 +1115,7 @@ class Game {
       kind: o.kind, side: o.side, x: o.x, y: o.y, dmg: o.dmg, speed: o.speed || 500,
       target: o.target || null, pierce: o.pierce || 1, hit: new Set(), life: o.life || 3,
       owner: o.owner || null, onHit: o.onHit || null, explode: o.explode || 0, crit: o.crit || false,
-      tx: o.tx, ty: o.ty, radius: o.radius || 14, extra: o.extra || null
+      tx: o.tx, ty: o.ty, radius: o.radius || 14, extra: o.extra || null, from: o.from || null
     };
     const tx = o.target ? o.target.x : o.tx, ty = o.target ? o.target.y : o.ty;
     const a = o.angle !== undefined ? o.angle : Math.atan2(ty - o.y, tx - o.x);
@@ -1152,6 +1152,7 @@ class Game {
         // touche héros / invocations / tour
         for (const h of this.heroes.values()) {
           if (!h.alive || (h.x - p.x) ** 2 + (h.y - p.y) ** 2 > 18 * 18) continue;
+          if (p.from) h.lastHitBy = p.from;
           this.damageHero(h, p.dmg, p.onHit);
           done = true; break;
         }
@@ -1507,7 +1508,7 @@ class Game {
     return {
       phase: this.phase, paused: this.paused, speed: this.speed, wave: r.wave, cleared: r.cleared, timer: Math.ceil(r.timer),
       tower: { hp: Math.ceil(r.tower.hp), max: r.tower.max }, res: this.resStock(), resEarned: Object.fromEntries(GD.RES_IDS.map((k) => [k, Math.floor(r.resEarned[k])])),
-      upgrades: r.upgrades, towerSpec: r.towerSpec, heroes: this.heroes.size, history: (r.history || []).slice(-3), mobs: this.mobs.length + r.queue.length + r.bossPending.length,
+      upgrades: r.upgrades, towerSpec: r.towerSpec, heroes: this.heroes.size, history: (r.history || []).slice(-3), deaths: (r.deaths || []).slice(-10), mobs: this.mobs.length + r.queue.length + r.bossPending.length,
       canJoin: this.canJoin(), joinEndsAt: Number.isFinite(r.joinUntil) ? r.joinUntil : null,
       voting: !!r.vote, nextVote: this.nextVoteWave(), voteEvery: this.voteEvery(),
       pact: r.pactActive ? 'active' : r.pactNext ? 'next' : null, era: GD.eraFor(r.mode, Math.max(1, r.wave)).name, ...this.modeInfo(),

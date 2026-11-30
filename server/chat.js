@@ -44,6 +44,16 @@ function createChat({ db, AC, isAdmin, titleOf, onPost }) {
     return pub(m);
   }
 
+  // message du jeu (sans auteur) : morts de la défense de tour… ; ne compte pas pour les succès
+  function system(text, now = Date.now()) {
+    const L = list();
+    const m = { id: crypto.randomBytes(6).toString('hex'), sys: true, p: '', x: clean(text), at: now };
+    L.push(m);
+    if (L.length > CHAT.KEEP) L.splice(0, L.length - CHAT.KEEP);
+    db.markDirty();
+    return pub(m);
+  }
+
   // modération (admin) : supprime un message ; renvoie true s'il existait
   function remove(id) {
     const L = list(), i = L.findIndex((m) => m.id === id);
@@ -63,7 +73,7 @@ function createChat({ db, AC, isAdmin, titleOf, onPost }) {
     return u;
   }
 
-  return { history, post, remove, mute, mutedUntil, clean };
+  return { history, post, system, remove, mute, mutedUntil, clean };
 }
 
 module.exports = { createChat, ChatError, clean };

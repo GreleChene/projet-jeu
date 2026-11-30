@@ -189,7 +189,8 @@ test('bastion (serveur) : prix en Grêlons, zones dans l’ordre, actions renvoy
   assert.throws(() => bastion.start(u, 'mine', { now: T }), /Forêt/, 'caverne verrouillée');
   const run = bastion.start(u, 'champ', { now: T, rnd: () => 0.25 });
   assert.strictEqual(u.gold, 120 - B.PRICE, 'prix payé au lancement');
-  assert.strictEqual(B.PRICE, 25);
+  assert.strictEqual(B.PRICE, 50);
+  assert.strictEqual(B.REFUND, 25);
   assert.throws(() => bastion.start(u, 'champ', { now: T }), /déjà en cours/);
   const page = BS.clone(run.G);
   const ops = spotsNearPath(page).slice(0, 2).map(([c, r]) => ['b', 'archers', c, r]);
@@ -236,7 +237,7 @@ test('bastion (serveur) : remboursement à la manche 30, plans de la zone et œu
   run.G.wave = 28; run.G.castle.hp = 1e9;
   const gold = u.gold;
   bastion.launch(u, T); bastion.endWave(u, { now: T + 7200e3, rnd: () => 0.9 });
-  assert.strictEqual(u.gold, gold + B.PRICE);
+  assert.strictEqual(u.gold, gold + B.REFUND);
   assert.ok(run.refunded);
   // manche 30 : victoire (gardien final : 2 plans, première victoire : 1 de plus)
   run.G.castle.hp = 1e9;
@@ -248,7 +249,7 @@ test('bastion (serveur) : remboursement à la manche 30, plans de la zone et œu
   assert.strictEqual(new Set(u.bastion.unlocked).size, u.bastion.unlocked.length, 'aucun doublon');
   assert.ok(u.bastion.unlocked.every((k) => pool.includes(k)));
   assert.deepStrictEqual(run.found, u.bastion.unlocked);
-  assert.strictEqual(u.gold, gold + B.PRICE, 'remboursé une seule fois');
+  assert.strictEqual(u.gold, gold + B.REFUND, 'remboursé une seule fois');
   // mode infini puis fin : XP versée, record, succès
   bastion.act(u, 'continue');
   assert.strictEqual(run.G.phase, 'build');

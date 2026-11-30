@@ -959,6 +959,11 @@ ach.onUnlock = (u, a) => {
   notify(u.id, `🏅 Succès débloqué : ${a.name} — 🎁 ${GD.achRewardText(a.reward)} à récupérer et titre « ${a.title} » dans l’onglet Succès !`);
   game.pushFeed(`🏅 ${u.pseudo} débloque le succès « ${a.name} » !`);
 };
+// morts de la défense de tour : un message du jeu dans la salle du Conseil (historique des morts)
+game.onHeroDeath = (h, d) => {
+  const m = chat.system(`💀 Manche ${d.w} · ${d.n}${d.bot ? ' (bot)' : ''} tombe au combat${d.by ? ` — coup fatal : ${d.by}` : ''}`);
+  io.to('chat').emit('chat:msg', m);
+};
 game.onRunEnd = (userId, r) => {
   PF.logRun(db.userById(userId), game.run || {}, r); // « Mes dernières parties »
   for (const s of io.sockets.sockets.values()) if (s.data.userId === userId) s.emit('runEnd', r);

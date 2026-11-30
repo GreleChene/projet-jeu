@@ -297,6 +297,7 @@
   }
 
   /* ============================== Bataille ============================== */
+  $('#hdrJoin').addEventListener('click', () => { $('#tabs [data-tab="battle"]').click(); $('#joinBtn').click(); });
   $('#joinBtn').addEventListener('click', () => {
     $('#joinError').textContent = '';
     socket.emit('join', (r) => { if (r && r.error) $('#joinError').textContent = r.error; });
@@ -349,7 +350,11 @@
         ...r.history.slice().reverse().filter((x) => GD.UPGRADES[x[0]]).map(([id, lvl, w]) => {
           const u = GD.UPGRADES[id], lv = lvl > 1 && !u.towerSpec && !u.challenge && !u.save && !u.nature && !u.revive ? ` (niv. ${lvl})` : '';
           return el('div', { class: 'small' }, `${u.icon} ${u.name}${lv}`, el('span', { class: 'muted' }, ` · manche ${w}`));
-        })) : ''
+        })) : '',
+      // historique des morts de la partie
+      (r.deaths || []).length ? el('div', { class: 'up-history deaths' }, el('label', {}, `💀 Tombés au combat (${r.deaths.length})`),
+        ...r.deaths.slice().reverse().map((d) => el('div', { class: 'small' }, el('b', { style: `color:${(GD.CLASSES[d.c] || {}).color || 'inherit'}` }, d.n), d.bot ? el('span', { class: 'muted' }, ' (bot)') : '',
+          el('span', { class: 'muted' }, ` · manche ${d.w}${d.by ? ` · coup fatal : ${d.by}` : ''}`)))) : ''
     );
     // héros
     $('#notInRun').classList.toggle('hidden', !!h);
@@ -357,11 +362,13 @@
     if (!h) {
       // le bouton n'apparaît que lorsqu'une bataille est lancée et que les inscriptions sont ouvertes
       $('#joinBtn').classList.toggle('hidden', !r.canJoin);
+      $('#hdrJoin').classList.toggle('hidden', !r.canJoin);
       const left = r.joinEndsAt ? Math.max(0, Math.ceil((r.joinEndsAt - Date.now()) / 1000)) : null;
       $('#joinMsg').textContent = r.phase === 'lobby' ? '⏳ Aucune bataille en cours : le bouton apparaîtra quand l’admin en lancera une.'
         : r.canJoin ? `Les inscriptions sont ouvertes${left !== null ? ` encore ${left} s` : ''} ! (ou tape !join dans le chat Twitch)`
         : r.phase === 'gameover' || r.phase === 'victory' ? 'La bataille est terminée.' : '🔒 Les inscriptions pour cette bataille sont fermées. Rendez-vous à la prochaine !';
     }
+    if (h) $('#hdrJoin').classList.add('hidden');
     $('#inRun').classList.toggle('hidden', !h);
     if (h) {
       $('#hpBar').style.width = `${(100 * h.hp) / h.maxHp}%`;
@@ -1044,7 +1051,7 @@
   /* ---------- Onglet Équipement : raccourcis, sections repliables, inventaire ---------- */
   let invSort = store('invSort', 'rarete'), invView = store('invView', 'cards'), invQuery = '';
   const eqCollapsed = store('eqCollapsed', {});
-  const EQ_SECS = [['glacons', '🧊 Glaçons'], ['porte', '🛡️ Porté'], ['atelier', '⚒️ Atelier'], ['inventaire', '🎒 Inventaire']];
+  const EQ_SECS = [['glacons', '🧊 Glaçons'], ['porte', '🛡️ Porté'], ['inventaire', '🎒 Inventaire'], ['atelier', '⚒️ Atelier']];
   function setCollapsed(k, v) {
     eqCollapsed[k] = v; keep('eqCollapsed', eqCollapsed);
     applyCollapse();

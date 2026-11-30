@@ -280,7 +280,7 @@ module.exports = {
       const ex = d.explode;
       this.fx(['boom', Math.round(m.x), Math.round(m.y), ex.radius, 2]);
       this.zones.push({ kind: 'poison', x: m.x, y: m.y, r: ex.radius, t: 4, dps: ex.poison * (1 + 0.05 * this.run.wave) });
-      for (const h of this.heroes.values()) if (h.alive && (h.x - m.x) ** 2 + (h.y - m.y) ** 2 < ex.radius ** 2) this.damageHero(h, m.dmg, this.scaledOnHit({ poison: ex.poison, dur: ex.dur }));
+      for (const h of this.heroes.values()) if (h.alive && (h.x - m.x) ** 2 + (h.y - m.y) ** 2 < ex.radius ** 2) { h.lastHitBy = m.type; this.damageHero(h, m.dmg, this.scaledOnHit({ poison: ex.poison, dur: ex.dur })); }
       for (const a of this.allies) if ((a.x - m.x) ** 2 + (a.y - m.y) ** 2 < ex.radius ** 2) this.damageAlly(a, m.dmg);
       if (!t) this.damageTower(m.dmg);
       m.hp = 0;
@@ -288,7 +288,7 @@ module.exports = {
     }
     if (d.ranged) {
       const tx = t ? t.x : WORLD.CX, ty = t ? t.y : WORLD.CY;
-      this.shoot({ kind: d.ranged, side: 'mob', x: m.x, y: m.y - 6, tx, ty, dmg: m.dmg, speed: 360, homing: false, onHit: this.scaledOnHit(d.onHit), life: 2.5 });
+      this.shoot({ kind: d.ranged, side: 'mob', from: m.type, x: m.x, y: m.y - 6, tx, ty, dmg: m.dmg, speed: 360, homing: false, onHit: this.scaledOnHit(d.onHit), life: 2.5 });
       return;
     }
     if (t) this.hitUnit(t, m.dmg, this.scaledOnHit(d.onHit), m);
@@ -310,7 +310,7 @@ module.exports = {
             if (m.hp <= 0) return;
             this.fx(['slam', Math.round(x), Math.round(y), r, ab.poison ? 2 : ab.burn ? 1 : 0]);
             const oh = { slow: ab.slow, dur: 2.5, poison: ab.poison, burn: ab.burn };
-            for (const h of this.heroes.values()) if (h.alive && (h.x - x) ** 2 + (h.y - y) ** 2 < r * r) this.damageHero(h, m.dmg * ab.dmg, this.scaledOnHit(oh));
+            for (const h of this.heroes.values()) if (h.alive && (h.x - x) ** 2 + (h.y - y) ** 2 < r * r) { h.lastHitBy = m.type; this.damageHero(h, m.dmg * ab.dmg, this.scaledOnHit(oh)); }
             for (const a of this.allies) if ((a.x - x) ** 2 + (a.y - y) ** 2 < r * r) this.damageAlly(a, m.dmg * ab.dmg);
             if ((x - WORLD.CX) ** 2 + (y - WORLD.CY) ** 2 < (r + WORLD.TOWER_R) ** 2) this.damageTower(m.dmg * ab.dmg);
             if (ab.poison) this.zones.push({ kind: 'poison', x, y, r: r * 0.7, t: 4, dps: ab.poison * (1 + 0.05 * this.run.wave) });
@@ -334,7 +334,7 @@ module.exports = {
         const off = Math.random() * Math.PI;
         for (let i = 0; i < ab.count; i++) {
           const a = off + (i / ab.count) * Math.PI * 2;
-          this.shoot({ kind: ab.proj, side: 'mob', x: m.x, y: m.y, angle: a, tx: 0, ty: 0, dmg: m.dmg * ab.dmg, speed: 280, homing: false, onHit: this.scaledOnHit(d.onHit || { slow: ab.proj === 'frost' ? 0.3 : 0, dur: 1.5 }), life: 3.5 });
+          this.shoot({ kind: ab.proj, side: 'mob', from: m.type, x: m.x, y: m.y, angle: a, tx: 0, ty: 0, dmg: m.dmg * ab.dmg, speed: 280, homing: false, onHit: this.scaledOnHit(d.onHit || { slow: ab.proj === 'frost' ? 0.3 : 0, dur: 1.5 }), life: 3.5 });
         }
         break;
       }
@@ -366,6 +366,7 @@ module.exports = {
     for (const h of this.heroes.values()) {
       if (!h.alive || C.hit.has(h) || (h.x - m.x) ** 2 + (h.y - m.y) ** 2 > r * r) continue;
       C.hit.add(h);
+      h.lastHitBy = m.type;
       this.damageHero(h, m.dmg * C.mult);
     }
     const td = Math.hypot(m.x - WORLD.CX, m.y - WORLD.CY);

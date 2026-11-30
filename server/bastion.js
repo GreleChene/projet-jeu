@@ -1,7 +1,7 @@
 'use strict';
 /*
  * Bastion (onglet « Bastion ») : défense de tour solo sur une carte en cases générée au hasard (shared/bastion.js).
- *   - une partie coûte BASTION.PRICE Grêlons (25) ; atteindre la manche 30 (survivre aux 29 premières) les rembourse ;
+ *   - une partie coûte BASTION.PRICE Grêlons (50) ; atteindre la manche 30 (survivre aux 29 premières) en rend BASTION.REFUND (25) ;
  *     survivre à la manche 30 = victoire (la zone suivante se débloque), puis mode infini au choix ;
  *   - la page joue : elle envoie ses actions de construction au fil de l'eau (le serveur applique les mêmes, dans le même
  *     ordre), lance la vague, envoie les capacités utilisées (avec leur instant) puis demande la fin de la vague :
@@ -164,8 +164,8 @@ function afterWave(u, S, run, opts = {}) {
     }
   }
   if (!run.refunded && w >= B.REFUND_WAVE - 1) {
-    u.gold = (u.gold || 0) + B.PRICE; run.refunded = true;
-    log(run, `Manche ${B.REFUND_WAVE} atteinte : les ${B.PRICE} Grêlons sont remboursés 🌨️`);
+    u.gold = (u.gold || 0) + B.REFUND; run.refunded = true;
+    log(run, `Manche ${B.REFUND_WAVE} atteinte : ${B.REFUND} Grêlons remboursés 🌨️`);
   }
   if (G.phase === 'won') {
     const first = !(S.wins[run.zone] > 0);

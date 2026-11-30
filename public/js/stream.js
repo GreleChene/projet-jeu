@@ -1027,7 +1027,7 @@
     window.StreamChatBox = { on: s.sc !== 0, x: x0, y: y0, w: W, bottom: y0 };
     if (s.sc === 0 || !chatMsgs.length) return;
     const now = Date.now(), SHOW = GD.CHAT.STREAM_SHOW * 1000;
-    const items = chatMsgs.filter((m) => now - m.rt < SHOW);
+    const items = chatMsgs.filter((m) => !m.sys && now - m.rt < SHOW); // les morts passent déjà dans le fil du stream
     if (!items.length) return;
     ctx.font = `800 15px ${FONT_B}`;
     const rows = items.map((m) => {

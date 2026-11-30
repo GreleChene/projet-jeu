@@ -36,6 +36,8 @@
     <header class="top">
       <a class="brand" href="/">Tour des Viewers</a>
       <span class="spacer"></span>
+      <button class="primary small hdr-join hidden" id="hdrJoin" title="Les inscriptions sont ouvertes : rejoindre la bataille">⚔️ Rejoindre la bataille</button>
+      <a class="btn small hdr-stream" id="hdrStream" href="/stream" target="_blank" rel="noopener" title="Ouvrir la vue du stream (voter, changer le côté gardé, écrire au Conseil)">📺 Stream</a>
       <span class="chip" id="hdrPseudo"></span>
       <span class="chip" id="hdrLevel"></span>
       <span class="chip gold" id="hdrGold"></span>
@@ -101,6 +103,7 @@
               <p class="hero-next" id="heroNext"></p>
               <p class="muted" id="joinMsg">Ton héros attend aux portes de la tour.</p>
               <button class="primary big hidden" id="joinBtn">⚔️ Rejoindre la bataille</button>
+              <a class="btn stream-btn" href="/stream" target="_blank" rel="noopener">📺 Ouvrir la vue du stream</a>
               <div class="error" id="joinError"></div>
             </div>
             <div id="inRun" class="hidden" style="margin-top:12px">
@@ -196,8 +199,6 @@
             <div class="outfits" id="outfits"></div>
           </div>
         </div>
-        <!-- Atelier : fusion et forge des objets -->
-        <div id="atelierRoot" data-sec="atelier"></div>
         <div class="panel" data-sec="inventaire" id="invPanel">
           <div class="row sec-head"><h2 style="margin:0">Inventaire</h2><span class="spacer"></span><span class="chip" id="invCount"></span></div>
           <div class="row inv-tools" id="invTools"></div>
@@ -217,6 +218,8 @@
           <div class="inv" id="invList"></div>
           <div class="error" id="invError"></div>
         </div>
+        <!-- Atelier : fusion et forge des objets (sous l'inventaire) -->
+        <div id="atelierRoot" data-sec="atelier"></div>
       </div>
 
       <!-- Collection : toutes les pièces d'équipement, trouvées ou non -->

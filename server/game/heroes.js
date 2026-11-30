@@ -438,6 +438,7 @@ module.exports = {
   /* --------------------------- Dégâts / soins --------------------------- */
   damageHero(h, n, onHit, raw, src) {
     if (!h.alive) return;
+    if (src && src.type) h.lastHitBy = src.type; // historique des morts : dernier monstre qui l'a frappé
     if (!raw) {
       n *= (1 - h.armor) * (h.buffs.shield > 0 ? 0.5 : 1);
       const c = CLASSES[h.cls];
@@ -470,6 +471,12 @@ module.exports = {
 
   heroDie(h) {
     h.alive = false; h.hp = 0;
+    // historique des morts de la partie (onglet Bataille, salle du Conseil, fil du stream)
+    const by = h.lastHitBy && MOBS[h.lastHitBy] ? MOBS[h.lastHitBy].name : null;
+    const death = { n: h.name, c: h.cls, w: this.run ? this.run.wave : 0, by, bot: !!h.isBot, t: Date.now() };
+    if (this.run) (this.run.deaths ||= []).push(death);
+    this.pushFeed(`💀 ${h.name} tombe au combat${by ? ` (${by})` : ''}`);
+    if (this.onHeroDeath) this.onHeroDeath(h, death);
     const v = this.run && this.run.vote;
     // la Résurrection prend la place du Pacte de sang (ou de la Vitalité de la nature) dans le vote en cours
     if (v && !v.options.includes('revive')) {

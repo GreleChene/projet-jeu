@@ -31,6 +31,9 @@
   }
 
   function line(m) {
+    // message du jeu (morts de la défense de tour…) : sans auteur
+    if (m.sys) return el('div', { class: 'cs-msg sys', 'data-id': m.id }, el('span', { class: 'cs-time tiny muted' }, TIME.format(new Date(m.at))), el('span', { class: 'cs-text' }, m.x),
+      isAdminMe() ? el('span', { class: 'cs-mod' }, el('button', { class: 'small', title: 'Supprimer ce message', onclick: () => moderate(m, 'del') }, '🗑️')) : '');
     const u = me(), mine = u && m.uid === u.id;
     const cls = GD.CLASSES[m.c];
     const mod = isAdminMe() && !mine ? el('span', { class: 'cs-mod' },

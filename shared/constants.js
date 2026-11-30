@@ -1382,8 +1382,9 @@
   /* Unités : distances en cases, durées en secondes.                                                */
   /* ------------------------------------------------------------------ */
   const BASTION = {
-    PRICE: 25,              // Grêlons pour lancer une partie
-    REFUND_WAVE: 30,        // atteindre la manche 30 (survivre aux 29 premières) rembourse les Grêlons
+    PRICE: 50,              // Grêlons pour lancer une partie
+    REFUND: 25,             // Grêlons rendus en atteignant la manche REFUND_WAVE
+    REFUND_WAVE: 30,        // atteindre la manche 30 (survivre aux 29 premières) rend REFUND Grêlons
     WIN_WAVE: 30,           // survivre à la manche 30 : victoire (zone suivante débloquée), puis mode infini au choix
     PATH: { grow: [26, 40], min: 34, max: 62 }, // longueur du chemin (en cases) : tracé sinueux, puis le plus court vers une porte de la tour
     COLS: 24, ROWS: 14,     // carte : 24 × 14 cases ; la tour principale occupe les 2 × 2 cases du milieu
@@ -1675,7 +1676,7 @@
       }
     },
     // Récompenses : XP par manche gagnée (× la zone), plans de la zone et œuf (15 %) à chaque gardien vaincu
-    XP: { base: 15, per: 6 },
+    XP: { base: 10, per: 4 },     // (gains divisés par 1,5)
     // plans lâchés par les gardiens, tirés au hasard parmi ceux de la zone qui ne sont pas encore trouvés (jamais de doublon) :
     // 1 par gardien, 2 pour celui de la manche 30, +1 à la première victoire dans la zone
     // capShare : part des plans de la zone que chaque gardien (manche 10, 20, 30 — puis à nouveau en mode infini) peut donner

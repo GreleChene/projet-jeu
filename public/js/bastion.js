@@ -262,7 +262,7 @@
   }
   async function startGame(zone) {
     if (busy) return;
-    if (!(await ask(`Une partie coûte ${B.PRICE} Grêlons (remboursés si tu atteins la manche ${B.REFUND_WAVE}). Lancer une partie dans la zone « ${B.ZONES[zone].name} » ?`, { title: '🏰 Nouvelle partie', ok: 'C’est parti !' }))) return;
+    if (!(await ask(`Une partie coûte ${B.PRICE} Grêlons (${B.REFUND} rendus si tu atteins la manche ${B.REFUND_WAVE}). Lancer une partie dans la zone « ${B.ZONES[zone].name} » ?`, { title: '🏰 Nouvelle partie', ok: 'C’est parti !' }))) return;
     Sound.play('wave');
     send('/api/bastion/start', { zone });
   }
@@ -336,7 +336,7 @@
     const zones = Object.values(B.ZONES).map((z) => `${z.icon} ${z.name}`).join(', puis ');
     return el('div', { class: 'panel small' }, el('h2', {}, 'Comment ça marche'),
       el('ul', {},
-        el('li', {}, `Une partie coûte ${B.PRICE} Grêlons ; atteindre la manche ${B.REFUND_WAVE} (survivre aux ${B.REFUND_WAVE - 1} premières) les rembourse. Survivre à la manche ${B.WIN_WAVE}, c’est la victoire : la zone suivante se débloque, et tu peux continuer en mode infini.`),
+        el('li', {}, `Une partie coûte ${B.PRICE} Grêlons ; atteindre la manche ${B.REFUND_WAVE} (survivre aux ${B.REFUND_WAVE - 1} premières) en rend ${B.REFUND}. Survivre à la manche ${B.WIN_WAVE}, c’est la victoire : la zone suivante se débloque, et tu peux continuer en mode infini.`),
         el('li', {}, `Zones, de plus en plus difficiles : ${zones}. La carte (${B.COLS} × ${B.ROWS} cases) est tirée au hasard à chaque partie : ta tour principale est au milieu, et un chemin sinueux y mène depuis un bord, entouré d’herbe, d’arbres, de rochers et de filons d’or.`),
         el('li', {}, 'Entre deux vagues, prends tout ton temps : construis, améliore (3 niveaux, puis une spécialisation au choix), vends (remboursé en entier tant que la vague suivante n’a pas commencé, 70 % ensuite), défriche un arbre ou un rocher (contre de l’or) et améliore la tour principale : plus de PV, un tir plus fort, un territoire plus grand, des bâtiments de plus haut niveau et des capacités à lancer pendant les vagues.'),
         el('li', {}, 'La tour principale tire sur une grande zone, presque tout le territoire de départ. Les bâtiments d’attaque frappent dans leur zone d’attaque (affichée quand tu les choisis). Les bâtiments de support ralentissent, révèlent les camouflés, bloquent le chemin ou soignent ; la production donne du bois et de la pierre, la richesse de l’or, après chaque vague.'),
@@ -1161,7 +1161,7 @@
       el('div', { class: 'reward-list' },
         line('✨', 'Expérience', `+${o.xp} XP`), o.levels ? line('⬆️', 'Niveaux gagnés', `+${o.levels}`) : '',
         line('📜', 'Plans trouvés', o.found && o.found.length ? o.found.map((k) => GD.bastionPlanName(k)).join(', ') : 'aucun'), o.eggs ? line('🥚', 'Œufs de familier', `+${o.eggs}`) : '',
-        line('🌨️', 'Grêlons', o.refunded ? `${B.PRICE} remboursés` : 'non remboursés'),
+        line('🌨️', 'Grêlons', o.refunded ? `${B.REFUND} remboursés` : 'non remboursés'),
         line('💀', 'Monstres vaincus', String(o.kills)), line('🔨', 'Bâtiments construits', String(o.built)), line('🔗', 'Synergies (au plus)', String(o.syn))),
       el('div', { class: 'mini-panel-btns' }, el('span', { class: 'spacer' }), el('button', { class: 'primary', onclick: () => { V = null; send('/api/bastion/act', { action: 'close' }); } }, 'Retour au Bastion'))
     ]);
