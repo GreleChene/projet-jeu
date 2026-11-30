@@ -882,15 +882,16 @@
     }
     // boss
     if (s.bosses.length) {
-      // juste sous le bandeau central (barre de vie de la tour)
-      const w = 600;
+      // juste sous le bandeau central (barre de vie de la tour) ; plusieurs boss : côte à côte
+      const n = s.bosses.length, gap = 14, y = 158;
+      const w = n === 1 ? 600 : Math.min(420, (1000 - gap * (n - 1)) / n - 32);
       s.bosses.forEach((b, i) => {
-        const y = 158 + i * 46;
+        const cx = WORLD.CX + (i - (n - 1) / 2) * (w + 32 + gap);
         const d = MOBS[MOB_IDS[b[0]]];
-        panel(WORLD.CX - w / 2 - 16, y - 26, w + 32, 44);
-        text(d.name, WORLD.CX, y - 6, 16, '#ff8fa0', 'center');
-        bar(WORLD.CX - w / 2, y + 1, w, 14, b[1] / 1000, '#e2504c');
-        if (b[2] != null) text(`${fmtHp(b[2])} / ${fmtHp(b[3])} PV`, WORLD.CX, y + 12, 12, '#ffffff', 'center', 'b');
+        panel(cx - w / 2 - 16, y - 26, w + 32, 44);
+        text(d.name, cx, y - 6, 16, '#ff8fa0', 'center');
+        bar(cx - w / 2, y + 1, w, 14, b[1] / 1000, '#e2504c');
+        if (b[2] != null) text(`${fmtHp(b[2])} / ${fmtHp(b[3])} PV`, cx, y + 12, 12, '#ffffff', 'center', 'b');
       });
     }
     if (s.vote) drawVote(s);
