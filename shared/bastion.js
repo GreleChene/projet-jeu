@@ -654,7 +654,7 @@
       if (m.burnT > 0) { m.burnT -= DT; hurt(m, m.burnD * DT, true, false); }
       const stunned = m.stunT > 0;
       if (stunned) m.stunT -= DT;
-      if (m.heal) { // soigneur : 8 % des PV des monstres proches toutes les 2 s
+      if (m.heal) { // soigneur : ROLES.soigneur.heal (4 %) des PV des monstres proches toutes les 2 s
         m.ab.heal -= DT;
         if (m.ab.heal <= 0) { m.ab.heal = 2; for (const o of mobs) if (o.hp > 0 && d2(o, m.x, m.y) <= 2.25) o.hp = Math.min(o.max, o.hp + o.max * m.heal); if (ev) ev.push(['heal', m.x, m.y]); }
       }

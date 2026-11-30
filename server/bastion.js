@@ -58,13 +58,12 @@ function dropPlans(S, zone, n, rnd) {
   }
   return out;
 }
-// plans trouvés pendant une partie : utilisables tout de suite
+// plans trouvés pendant une partie : gardés dans la collection (S.unlocked, par dropPlans) mais utilisables
+// seulement à partir de la partie suivante (l'état de la partie en cours, G.unlocked, ne change pas)
 function grantPlans(u, S, run, keys) {
   for (const k of keys) {
     run.found.push(k);
-    if (!run.G.unlocked.includes(k)) run.G.unlocked.push(k);
-    if (run.next && !run.next.G.unlocked.includes(k)) run.next.G.unlocked.push(k);
-    log(run, `📜 Plan trouvé : ${GD.bastionPlanName(k)}`);
+    log(run, `📜 Plan trouvé : ${GD.bastionPlanName(k)} (utilisable dès la prochaine partie)`);
   }
   if (keys.length) ach.add(u, 'bastionPlans', keys.length);
 }

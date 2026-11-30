@@ -223,7 +223,8 @@ test('bastion (serveur) : remboursement à la manche 30, plans de la zone et œu
   assert.strictEqual(run.G.wave, 10);
   assert.strictEqual(u.bastion.unlocked.length, B.PLANS.boss, 'un plan');
   assert.ok(u.bastion.unlocked.every((k) => pool.includes(k)), 'un plan de la clairière');
-  assert.ok(run.G.unlocked.includes(u.bastion.unlocked[0]), 'utilisable tout de suite');
+  assert.ok(!run.G.unlocked.includes(u.bastion.unlocked[0]), 'pas utilisable dans la partie en cours…');
+  assert.ok(run.found.includes(u.bastion.unlocked[0]), '… mais bien trouvé (collection, prochaine partie)');
   assert.strictEqual(u.pets.eggs.length, 1, 'œuf de familier');
   assert.strictEqual(u.pets.eggs[0].mode, 'champ');
   // manche 29 gagnée : la manche 30 est atteinte, les Grêlons sont remboursés

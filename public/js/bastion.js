@@ -274,12 +274,14 @@
     const tabs = el('nav', { class: 'tabs' }, ...Object.entries(B.ZONES).map(([k, Z]) => el('button', { class: plansZone === k ? 'active' : '', onclick: () => { plansZone = k; refreshPlans(); } }, `${Z.icon} ${Z.name} · ${planCount(k)}`)));
     const list = Object.entries(B.BUILDINGS).filter(([, T]) => T.zone === plansZone).map(([t, T]) => {
       const own = !T.plan || S.unlocked.includes(t);
-      const status = !T.plan ? el('span', { class: 'chip ok' }, 'De base') : own ? el('span', { class: 'chip ok' }, '✓ Plan trouvé') : el('span', { class: 'chip muted' }, '🔒 À trouver');
+      // plans trouvés pendant la partie en cours : utilisables seulement à partir de la partie suivante
+      const fresh = (k) => !!(S.run && (S.run.found || []).includes(k));
+      const status = !T.plan ? el('span', { class: 'chip ok' }, 'De base') : own && fresh(t) ? el('span', { class: 'chip gold', title: 'Trouvé pendant cette partie' }, '🆕 Prochaine partie') : own ? el('span', { class: 'chip ok' }, '✓ Plan trouvé') : el('span', { class: 'chip muted' }, '🔒 À trouver');
       const specs = Object.entries(T.specs).map(([sk, sp]) => {
         const have = S.unlocked.includes(`${t}/${sk}`);
         return el('div', { class: 'bs-spec' + (have ? ' on' : '') },
           el('span', {}, `${sp.icon} `, el('b', {}, sp.name), el('span', { class: 'small muted' }, ` — ${sp.desc}`)),
-          el('span', { class: 'chip small' + (have ? ' ok' : ' muted') }, have ? '✓' : '🔒'));
+          el('span', { class: 'chip small' + (have ? (fresh(`${t}/${sk}`) ? ' gold' : ' ok') : ' muted'), title: have && fresh(`${t}/${sk}`) ? 'Trouvé pendant cette partie : utilisable à la prochaine' : '' }, have ? (fresh(`${t}/${sk}`) ? '🆕' : '✓') : '🔒'));
       });
       return el('div', { class: 'bs-atelier-item' + (own ? '' : ' locked') },
         el('div', { class: 'bs-atelier-top' }, BA.iconCanvas(t, 3, null, 56),
@@ -1110,7 +1112,7 @@
     const rows = [], locked = [];
     for (const [cat, Cat] of Object.entries(B.CATS)) {
       const list = types.filter(([t, T]) => T.cat === cat && BS.isUnlocked(G, t));
-      locked.push(...types.filter(([t, T]) => T.cat === cat && !BS.isUnlocked(G, t)).map(([t, T]) => `${T.name} (${B.ZONES[T.zone].icon} ${B.ZONES[T.zone].name})`));
+      locked.push(...types.filter(([t, T]) => T.cat === cat && !BS.isUnlocked(G, t)).map(([t, T]) => (S.unlocked.includes(t) ? `${T.name} (📜 trouvé : à la prochaine partie)` : `${T.name} (${B.ZONES[T.zone].icon} ${B.ZONES[T.zone].name})`)));
       if (!list.length) continue;
       rows.push(el('div', { class: 'bs-cat small' }, `${Cat.icon} ${Cat.name}`));
       for (const [t, T] of list) {

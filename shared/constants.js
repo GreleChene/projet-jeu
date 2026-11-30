@@ -1246,7 +1246,7 @@
     CLEAR: { arbre: { name: 'Arbre', icon: '🌳', cost: 25, gain: { bois: 10 } }, rocher: { name: 'Rocher', icon: '🪨', cost: 35, gain: { pierre: 10 } } },
     WAVE_GOLD: [20, 3],     // or de fin de vague : 20 + 3 × manche
     // monstres : PV × (1 + LIN × (m − 1) + QUAD × (m − 1)²) × multiplicateur de la zone
-    SCALE: { hpLin: 0.13, hpQuad: 0.006, leak: 0.04, gold: 0.02, atk: 0.06 },
+    SCALE: { hpLin: 0.13, hpQuad: 0.0068, leak: 0.04, gold: 0.02, atk: 0.06 },
     // nombre de monstres d'une vague : BASE + PER × m + QUAD × m² ; intervalle entre deux apparitions (s)
     WAVES: { base: 5, per: 1, quad: 0.012, gap: 1, gapMin: 0.35, gapPer: 0.012, groupGap: 1.2, bossShare: 0.6 },
     ENRAGE: 300,            // au bout de 5 min de vague, les monstres restants s'énervent (×2, plus rien ne les bloque)
@@ -1480,7 +1480,7 @@
       blinde: { name: 'Blindé', icon: '🛡️', from: 5, hp: 70, spd: 0.85, armor: 0.45, leak: 4, gold: 7, atk: 7, desc: 'Armure : −45 % des dégâts physiques (la magie et les tirs perforants l’ignorent).' },
       volant: { name: 'Volant', icon: '🪽', from: 6, hp: 22, spd: 1.35, armor: 0, fly: true, leak: 2, gold: 5, atk: 0, desc: 'Vole droit vers la tour, au-dessus du chemin, des barricades et des soldats. Les catapultes ne le touchent pas.' },
       separateur: { name: 'Séparateur', icon: '🫧', from: 8, hp: 42, spd: 1.05, armor: 0, split: 2, leak: 2, gold: 5, atk: 4, desc: 'Se divise en 2 petits monstres à sa mort.' },
-      soigneur: { name: 'Soigneur', icon: '💚', from: 11, hp: 36, spd: 1.05, armor: 0, heal: 0.08, leak: 2, gold: 7, atk: 3, desc: 'Soigne les monstres proches (8 % de leurs PV toutes les 2 s).' },
+      soigneur: { name: 'Soigneur', icon: '💚', from: 11, hp: 36, spd: 1.05, armor: 0, heal: 0.04, leak: 2, gold: 7, atk: 3, desc: 'Soigne les monstres proches (4 % de leurs PV toutes les 2 s).' },
       camoufle: { name: 'Camouflé', icon: '👻', from: 13, hp: 28, spd: 1.45, armor: 0, stealth: true, leak: 3, gold: 6, atk: 4, desc: 'Invisible : seuls un phare (dans sa zone) ou la tour principale le révèlent.' }
     },
     // petits monstres nés d'un séparateur : part des PV max du parent, vitesse ×1,25
@@ -1488,20 +1488,20 @@
     // Gardiens (toutes les 10 manches). abil : summon (k, role, n, every), stomp (étourdit les bâtiments proches),
     // charge (accélère), aura (soigne les monstres proches, % des PV max par seconde), rebirth (renaît une fois), fly
     BOSSES: {
-      araignee_reine: { hp: 340, spd: 0.55, armor: 0.1, leak: 20, gold: 100, atk: 30, abil: { summon: { every: 8, k: 'araignee', role: 'rapide', n: 2 } } },
+      araignee_reine: { hp: 380, spd: 0.55, armor: 0.1, leak: 20, gold: 100, atk: 30, abil: { summon: { every: 12, k: 'araignee', role: 'rapide', n: 1 } } },
       golem_ancien: { hp: 800, spd: 0.4, armor: 0.35, leak: 35, gold: 160, atk: 45, abil: { stomp: { every: 7, radius: 1.8, stun: 2 } } },
-      golem_obsidienne: { hp: 950, spd: 0.4, armor: 0.25, leak: 50, gold: 240, atk: 60, abil: { stomp: { every: 8, radius: 1.8, stun: 2 }, summon: { every: 10, k: 'gelee_caverne', role: 'separateur', n: 2 } } },
-      loup_alpha: { hp: 330, spd: 0.75, armor: 0, leak: 20, gold: 100, atk: 30, abil: { charge: { every: 6, dur: 1.5, mult: 2.4 }, summon: { every: 9, k: 'loup', role: 'rapide', n: 2 } } },
-      treant_colossal: { hp: 820, spd: 0.38, armor: 0.25, leak: 40, gold: 160, atk: 45, abil: { aura: { heal: 0.03, radius: 2 }, summon: { every: 12, k: 'treant', role: 'soigneur', n: 1 } } },
+      golem_obsidienne: { hp: 1250, spd: 0.4, armor: 0.25, leak: 50, gold: 240, atk: 60, abil: { stomp: { every: 8, radius: 1.8, stun: 2 }, summon: { every: 15, k: 'gelee_caverne', role: 'separateur', n: 1 } } },
+      loup_alpha: { hp: 370, spd: 0.75, armor: 0, leak: 20, gold: 100, atk: 30, abil: { charge: { every: 6, dur: 1.5, mult: 2.4 }, summon: { every: 14, k: 'loup', role: 'rapide', n: 1 } } },
+      treant_colossal: { hp: 1050, spd: 0.38, armor: 0.25, leak: 40, gold: 160, atk: 45, abil: { aura: { heal: 0.015, radius: 2 }, summon: { every: 18, k: 'treant', role: 'soigneur', n: 1 } } },
       abomination: { hp: 1000, spd: 0.45, armor: 0.3, leak: 50, gold: 240, atk: 65, abil: { charge: { every: 7, dur: 1.5, mult: 2.2 }, stomp: { every: 8, radius: 1.8, stun: 2 } } },
-      crapaud_roi: { hp: 340, spd: 0.5, armor: 0, leak: 20, gold: 100, atk: 30, abil: { summon: { every: 9, k: 'crapaud', role: 'soigneur', n: 2 } } },
-      salamandre_ancienne: { hp: 800, spd: 0.55, armor: 0.3, leak: 35, gold: 160, atk: 45, abil: { charge: { every: 6, dur: 1.5, mult: 2.2 }, summon: { every: 10, k: 'salamandre', role: 'blinde', n: 1 } } },
-      phenix_noir: { hp: 950, spd: 0.6, armor: 0, fly: true, leak: 50, gold: 240, atk: 0, abil: { rebirth: 0.5, summon: { every: 9, k: 'feu_follet', role: 'volant', n: 2 } } }
+      crapaud_roi: { hp: 380, spd: 0.5, armor: 0, leak: 20, gold: 100, atk: 30, abil: { summon: { every: 14, k: 'crapaud', role: 'soigneur', n: 1 } } },
+      salamandre_ancienne: { hp: 1000, spd: 0.55, armor: 0.3, leak: 35, gold: 160, atk: 45, abil: { charge: { every: 6, dur: 1.5, mult: 2.2 }, summon: { every: 15, k: 'salamandre', role: 'blinde', n: 1 } } },
+      phenix_noir: { hp: 1250, spd: 0.6, armor: 0, fly: true, leak: 50, gold: 240, atk: 0, abil: { rebirth: 0.5, summon: { every: 14, k: 'feu_follet', role: 'volant', n: 1 } } }
     },
     // Zones (cartes) : obstacles, monstres par type (variantes selon la manche : 1-10, 11-20, 21+), gardiens des manches 10, 20, 30
     ZONES: {
       champ: {
-        name: 'Clairière', icon: '🫐', hp: 1, unlock: null, xp: 1,
+        name: 'Clairière', icon: '🫐', hp: 1.07, unlock: null, xp: 1,
         desc: 'Prés ensoleillés à perte de vue : nuées volantes, rongeurs pressés et crapauds guérisseurs. La première zone.',
         obst: { arbre: 0.04, rocher: 0.04, filons: 2 },
         roster: { normal: ['gobelin_archer', 'gobelin_archer', 'diablotin'], rapide: ['mulot', 'lievre'], blinde: ['salamandre'], volant: ['corbeau', 'feu_follet'], soigneur: ['crapaud'], separateur: ['rampant'] },
