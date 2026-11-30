@@ -72,6 +72,74 @@ test('forge : coût en Grêlons et éclats, +5 au plus, succès', () => {
   assert.throws(() => EQ.forge(poor, it2.uid), /éclats/);
 });
 
+test('forge : coût progressif (rang × niveau²), plus cher qu’avant', () => {
+  assert.deepStrictEqual(GD.forgeCost(0, 1), { gold: 25, shards: 2 });
+  assert.deepStrictEqual(GD.forgeCost(4, 5), { gold: 3125, shards: 50 });
+  for (let r = 0; r < 5; r++) for (let L = 2; L <= 5; L++) {
+    const a = GD.forgeCost(r, L - 1), c = GD.forgeCost(r, L);
+    assert.ok(c.gold > a.gold && c.shards > a.shards, 'chaque niveau coûte plus que le précédent');
+    assert.ok(c.gold > GD.forgeCost(Math.max(0, r - 1), L).gold || r === 0, 'une rareté plus haute coûte plus');
+  }
+  assert.strictEqual(GD.forgeShardsSpent(4, 5), [1, 2, 3, 4, 5].reduce((s, L) => s + GD.forgeCost(4, L).shards, 0));
+});
+
+test('sets à 6 pièces : un bijou par set, bonus à 2, 4 et 6 pièces', () => {
+  for (const [sid, S] of Object.entries(GD.SETS)) {
+    if (S.weaponOnly || S.jewel) continue;
+    const list = GD.setTemplates(sid);
+    assert.strictEqual(list.length, 6, `${sid} : 6 pièces`);
+    const jewels = list.filter((k) => GD.TEMPLATES[k].slot === 'jewel');
+    assert.strictEqual(jewels.length, 1, `${sid} : un bijou`);
+    assert.ok(GD.TEMPLATES[jewels[0]].setJewel && GD.TEMPLATES[jewels[0]].jewel);
+    assert.deepStrictEqual(Object.keys(S.bonus).map(Number), [2, 4, 6], `${sid} : bonus à 2, 4 et 6 pièces`);
+    // nom fixe, sans statistiques
+    assert.strictEqual(GD.itemName({ t: jewels[0], a: [['leech', 0.02]] }), GD.TEMPLATES[jewels[0]].name);
+    assert.deepStrictEqual(GD.itemStats({ t: jewels[0], r: 4 }), {});
+  }
+  // 5 pièces ne suffisent pas pour le bonus à 6 ; le bijou du set le complète
+  const gear = {};
+  for (const k of GD.setTemplates('rempart')) gear[GD.TEMPLATES[k].slot] = { t: k, r: 0 };
+  assert.ok(GD.setBonuses(gear).bonus.thorns > 0);
+  delete gear.jewel;
+  assert.ok(!GD.setBonuses(gear).bonus.thorns, 'pas de renvoi avec 5 pièces');
+  gear.jewel = { t: 'bijou_anneau', r: 4 };
+  assert.ok(!GD.setBonuses(gear).bonus.thorns, 'un bijou universel ne compte pas pour le set');
+  // effets d'un bijou de set : comme ceux d'une armure (×1), ceux d'un bijou universel ×1,5
+  const one = (t) => GD.rollAffixes(t, 2, seq(0, 0.5))[0][1];
+  assert.ok(Math.abs(one('bijou_anneau') / one('rempart_jewel') - GD.JEWEL_AFFIX_MUL) < 1e-3);
+  assert.strictEqual(GD.rollAffixes('rempart_jewel', 0, Math.random).length, 1);
+  // collection : 6 pièces par set, succès de set complet porté seulement avec les 6
+  const u = user();
+  for (const k of GD.setTemplates('rempart')) { const it = item(k, 0); u.inventory.push(it); if (GD.TEMPLATES[k].slot !== 'jewel') u.equip[GD.TEMPLATES[k].slot] = it.uid; }
+  assert.strictEqual(ach.value(u, 'fullSet'), 0);
+  u.equip.jewel = u.inventory.find((x) => x.t === 'rempart_jewel').uid;
+  assert.strictEqual(ach.value(u, 'fullSet'), 1);
+});
+
+test('fusion en série : objets tirés au hasard, jamais portés / favoris / en vente / dans une tenue ; arrêt sans objets ou Grêlons', () => {
+  const u = user({ gold: 1000 });
+  for (let i = 0; i < 10; i++) u.inventory.push(item('voyageur_head', 0));
+  const keep = u.inventory.slice(0, 4);
+  keep[0].fav = true; u.equip.head = keep[1].uid; u.lockedTest = { [keep[2].uid]: 'vente' }; u.outfits = [{ name: 'T', items: { legs: keep[3].uid } }];
+  assert.strictEqual(EQ.seriesPool(u, 0).length, 6);
+  const s = EQ.fuseSeries(u, 0, 10, () => 0.99); // tirage 0,99 : jamais d'échec → 2 fusions réussies, puis plus d'objets
+  assert.strictEqual(s.results.length, 2);
+  assert.ok(s.results.every((x) => x.ok && x.item.r === 1));
+  assert.strictEqual(s.stop, 'objets');
+  for (const k of keep) assert.ok(u.inventory.includes(k), 'les objets protégés sont gardés');
+  assert.strictEqual(u.gold, 1000 - 2 * GD.FUSION.cost[1]);
+  // arrêt faute de Grêlons ; bornes
+  const poor = user({ gold: GD.FUSION.cost[1] });
+  for (let i = 0; i < 9; i++) poor.inventory.push(item('voyageur_feet', 0));
+  const p = EQ.fuseSeries(poor, 0, 3, () => 0.99);
+  assert.strictEqual(p.results.length, 1); assert.strictEqual(p.stop, 'grelons');
+  assert.throws(() => EQ.fuseSeries(poor, 4, 1), /ne se fusionne pas/);
+  assert.throws(() => EQ.fuseSeries(user(), 0, 1), /au moins 3 objets/);
+  const many = user({ gold: 1e6 });
+  for (let i = 0; i < 300; i++) many.inventory.push(item('braise_legs', 0));
+  assert.strictEqual(EQ.fuseSeries(many, 0, 999, () => 0.99).results.length, GD.FUSION.SERIES);
+});
+
 test('recyclage : Grêlons + éclats (moitié de la forge rendue), favoris protégés ; recyclage groupé', () => {
   const u = user();
   const a = item('voyageur_head', 0), b = item('voyageur_body', 1), c = item('voyageur_legs', 2), fav = item('givre_feet', 0, { fav: true });

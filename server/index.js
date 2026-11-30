@@ -456,6 +456,15 @@ app.post('/api/inventory/fuse', auth, (req, res) => eqReply(res, req.user, () =>
   if (r.ok && r.item.r >= 4) game.pushFeed(r.item.r >= 5 ? `🌌 ${u.pseudo} obtient quelque chose d’inconnu par fusion…` : `⚗️ ${u.pseudo} fusionne un objet légendaire : ${GD.itemName(r.item, u.cls)} !`);
   return { fusion: r };
 }));
+// fusion en série : n fusions d'objets de rareté r tirés au hasard (ni portés, ni favoris, ni en vente, ni dans une tenue)
+app.post('/api/inventory/fuse-series', auth, (req, res) => eqReply(res, req.user, () => {
+  const u = req.user, b = req.body || {}, s = EQ.fuseSeries(u, b.r, b.n);
+  const top = s.results.filter((x) => x.ok && x.item.r >= 4);
+  if (top.some((x) => x.item.r >= 5)) game.pushFeed(`🌌 ${u.pseudo} obtient quelque chose d’inconnu par fusion…`);
+  else if (top.length === 1) game.pushFeed(`⚗️ ${u.pseudo} fusionne un objet légendaire : ${GD.itemName(top[0].item, u.cls)} !`);
+  else if (top.length > 1) game.pushFeed(`⚗️ ${u.pseudo} fusionne ${top.length} objets légendaires !`);
+  return { series: s };
+}));
 // tenues enregistrées : enregistrer / porter / renommer / supprimer
 app.post('/api/me/outfit', auth, (req, res) => eqReply(res, req.user, () => { const b = req.body || {}; return EQ.outfit(req.user, String(b.action || ''), b.i, b.name); }));
 

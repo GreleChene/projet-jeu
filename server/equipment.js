@@ -139,6 +139,31 @@ function create({ db, lockOf, ach }) {
     return { ok: true, item: given, set: F.set };
   }
 
+  // Fusion en série : jusqu'à n fusions d'objets de rareté r tirés au hasard parmi ceux qui ne sont ni portés, ni favoris,
+  // ni en vente / échange, ni dans une tenue ; s'arrête dès qu'il manque des objets ou des Grêlons.
+  // Les objets rendus par une fusion ratée restent dans le lot.
+  const seriesPool = (u, r) => u.inventory.filter((it) => it.r === r && !GD.isConsumable(it.t) && !it.fav && !isWorn(u, it.uid) && !lockOf(u, it.uid) && !inOutfit(u, it.uid));
+  function fuseSeries(u, r, n, rnd = Math.random) {
+    r = Number(r); n = Math.floor(Number(n));
+    if (!Number.isInteger(r) || r < 0 || r > GD.FUSION.MAX_FROM) fail('Cette rareté ne se fusionne pas.');
+    if (!(n >= 1)) fail('Nombre de fusions invalide.');
+    n = Math.min(n, GD.FUSION.SERIES);
+    const cost = GD.FUSION.cost[r + 1];
+    if (seriesPool(u, r).length < 3) fail('Il faut au moins 3 objets de cette rareté (ni portés, ni favoris, ni en vente, ni dans une tenue).');
+    if ((u.gold || 0) < cost) fail(`Il faut ${cost} Grêlons.`);
+    const results = [];
+    let stop = null;
+    for (let i = 0; i < n; i++) {
+      const pool = seriesPool(u, r);
+      if (pool.length < 3) { stop = 'objets'; break; }
+      if ((u.gold || 0) < cost) { stop = 'grelons'; break; }
+      const pick = [];
+      for (let k = 0; k < 3; k++) pick.push(pool.splice(Math.floor(rnd() * pool.length), 1)[0].uid);
+      results.push(fuse(u, pick, rnd));
+    }
+    return { results, stop, cost };
+  }
+
   // Tenues enregistrées (3 au plus) : enregistrer l'équipement porté, le remettre d'un clic, supprimer
   const OUTFITS = 3;
   const cleanName = (s, i) => String(s || '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 20) || `Tenue ${i + 1}`;
@@ -168,7 +193,7 @@ function create({ db, lockOf, ach }) {
     fail('Action inconnue');
   }
 
-  return { EquipError, rollItem, toggleFav, recycle, bulkList, recycleBulk, forge, fusionInfo, fuse, outfit, take, newItem, OUTFITS };
+  return { EquipError, rollItem, toggleFav, recycle, bulkList, recycleBulk, forge, fusionInfo, fuse, seriesPool, fuseSeries, outfit, take, newItem, OUTFITS };
 }
 
 module.exports = { create, EquipError };

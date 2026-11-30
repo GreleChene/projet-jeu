@@ -507,9 +507,10 @@
   const SHARDS = [1, 2, 4, 8, 15, 30]; // éclats de glace rendus par le recyclage, selon la rareté
 
   // Forge : +1 à +5, chaque niveau ajoute 5 % aux statistiques de l'objet (effets secondaires compris).
-  // Niveau L d'un objet de rareté r : gold × L × (r + 1) Grêlons et shards × L × (r + 1) éclats de glace.
-  const FORGE = { MAX: 5, PER: 0.05, gold: 10, shards: 1 };
-  const forgeCost = (r, level) => ({ gold: FORGE.gold * level * (r + 1), shards: FORGE.shards * level * (r + 1) });
+  // Niveau L d'un objet de rareté r (rang r + 1) : gold × rang × L² Grêlons et shards × rang × L éclats de glace
+  // (de plus en plus cher : +5 sur un légendaire = 3 125 Grêlons et 50 éclats).
+  const FORGE = { MAX: 5, PER: 0.05, gold: 25, shards: 2 };
+  const forgeCost = (r, level) => ({ gold: FORGE.gold * (r + 1) * level * level, shards: FORGE.shards * (r + 1) * level });
   // éclats investis pour amener un objet de rareté r au niveau f (la moitié est rendue au recyclage)
   const forgeShardsSpent = (r, f) => { let n = 0; for (let L = 1; L <= (f || 0); L++) n += forgeCost(r, L).shards; return n; };
   const recycleShards = (it) => SHARDS[it.r] + Math.floor(forgeShardsSpent(it.r, it.f) / 2);
@@ -517,7 +518,7 @@
   // Fusion : 3 objets de la même rareté → 1 objet de la rareté suivante (au hasard ; du même set si les 3 en sont).
   // Coût en Grêlons et risque d'échec selon la rareté obtenue (index) ; en cas d'échec, 1 ou 2 des 3 objets disparaissent.
   // Les légendaires ne se fusionnent pas (la rareté mystique reste un pur coup de chance).
-  const FUSION = { cost: [0, 20, 50, 120, 300], fail: [0, 0.1, 0.15, 0.2, 0.3], MAX_FROM: 3 };
+  const FUSION = { cost: [0, 20, 50, 120, 300], fail: [0, 0.1, 0.15, 0.2, 0.3], MAX_FROM: 3, SERIES: 50 }; // SERIES : fusions en série au plus
 
   // Butin des boss (défense de tour) : chaque boss vaincu a CHANCE de donner à chaque héros (joueur) une pièce
   // du set de boss de son ère ; la rareté est tirée deux fois (la meilleure est gardée). Versé en fin de partie.
@@ -556,28 +557,35 @@
    * et, à 5 pièces, un effet qui change le jeu (clé de SKILL_MODS). boss : set de boss (butin des boss de l'ère « era »).
    */
   const SETS = {
-    rempart: { name: 'Rempart', of: 'du Rempart', families: ['soldat'], style: 'heavy', main: '#b8c1cc', trim: '#4e6d95', bonus: { 2: { hp: 0.1 }, 4: { armor: 0.08 }, 5: { dmg: 0.15, thorns: 0.12 } } },
-    arcaniste: { name: 'Arcaniste', of: 'de l’Arcaniste', families: ['mage'], style: 'cloth', main: '#3b5bb5', trim: '#f2c14e', bonus: { 2: { dmg: 0.1 }, 4: { ult: 0.25 }, 5: { dmg: 0.15, arcBurst: 0.15 } } },
-    maitrebete: { name: 'Maître-bête', of: 'du Maître-bête', families: ['eleveur'], style: 'leather', main: '#6e4526', trim: '#2e9e57', bonus: { 2: { hp: 0.1 }, 4: { dmg: 0.12 }, 5: { ult: 0.25, summonCap: 1, summonHp: 0.2 } } },
-    faucon: { name: 'Œil-de-faucon', of: 'de l’Œil-de-faucon', families: ['archer'], style: 'leather', main: '#3f5a3a', trim: '#c8a24a', bonus: { 2: { crit: 0.05 }, 4: { atkspd: 0.15 }, 5: { dmg: 0.15, pierceShot: 0.25 } } },
-    lamenuit: { name: 'Lame-nuit', of: 'de la Lame-nuit', families: ['assassin'], style: 'leather', main: '#2b2433', trim: '#e74c3c', bonus: { 2: { speed: 0.1 }, 4: { crit: 0.1 }, 5: { dmg: 0.2, killStealth: 2 } } },
-    barde: { name: 'Barde', of: 'du Barde', families: ['menestrel'], style: 'cloth', main: '#a33a6a', trim: '#f2c14e', bonus: { 2: { atkspd: 0.08 }, 4: { ult: 0.25 }, 5: { dmg: 0.12, auraHeal: 0.01 } } },
-    // sets universels (toutes classes) : 5 pièces, arme comprise (le même budget qu'une arme de classe, un peu moins de dégâts)
-    voyageur: { name: 'Voyageur', of: 'du Voyageur', families: null, style: 'leather', main: '#9a6a3e', trim: '#5e3a1f', weapon: { dmg: 0.88, speed: 0.12 }, bonus: { 2: { speed: 0.06 }, 4: { hp: 0.1 }, 5: { dmg: 0.06, secondWind: 0.3 } } },
-    givre: { name: 'Givre éternel', of: 'du Givre éternel', families: null, style: 'heavy', main: '#bfe6ff', trim: '#2f6fd1', weapon: { dmg: 0.88, armor: 0.12 }, bonus: { 2: { armor: 0.05 }, 4: { hp: 0.12 }, 5: { dmg: 0.06, frostTouch: 0.2 } } },
-    braise: { name: 'Braise', of: 'de Braise', families: null, style: 'cloth', main: '#9b2f4a', trim: '#ff7a1a', weapon: { dmg: 1 }, bonus: { 2: { dmg: 0.06 }, 4: { crit: 0.06 }, 5: { dmg: 0.06, emberTouch: 0.15 } } },
+    rempart: { name: 'Rempart', of: 'du Rempart', families: ['soldat'], style: 'heavy', main: '#b8c1cc', trim: '#4e6d95', bonus: { 2: { hp: 0.1 }, 4: { armor: 0.08 }, 6: { dmg: 0.15, thorns: 0.12 } } },
+    arcaniste: { name: 'Arcaniste', of: 'de l’Arcaniste', families: ['mage'], style: 'cloth', main: '#3b5bb5', trim: '#f2c14e', bonus: { 2: { dmg: 0.1 }, 4: { ult: 0.25 }, 6: { dmg: 0.15, arcBurst: 0.15 } } },
+    maitrebete: { name: 'Maître-bête', of: 'du Maître-bête', families: ['eleveur'], style: 'leather', main: '#6e4526', trim: '#2e9e57', bonus: { 2: { hp: 0.1 }, 4: { dmg: 0.12 }, 6: { ult: 0.25, summonCap: 1, summonHp: 0.2 } } },
+    faucon: { name: 'Œil-de-faucon', of: 'de l’Œil-de-faucon', families: ['archer'], style: 'leather', main: '#3f5a3a', trim: '#c8a24a', bonus: { 2: { crit: 0.05 }, 4: { atkspd: 0.15 }, 6: { dmg: 0.15, pierceShot: 0.25 } } },
+    lamenuit: { name: 'Lame-nuit', of: 'de la Lame-nuit', families: ['assassin'], style: 'leather', main: '#2b2433', trim: '#e74c3c', bonus: { 2: { speed: 0.1 }, 4: { crit: 0.1 }, 6: { dmg: 0.2, killStealth: 2 } } },
+    barde: { name: 'Barde', of: 'du Barde', families: ['menestrel'], style: 'cloth', main: '#a33a6a', trim: '#f2c14e', bonus: { 2: { atkspd: 0.08 }, 4: { ult: 0.25 }, 6: { dmg: 0.12, auraHeal: 0.01 } } },
+    // sets universels (toutes classes) : 6 pièces, arme et bijou compris (le même budget qu'une arme de classe, un peu moins de dégâts)
+    voyageur: { name: 'Voyageur', of: 'du Voyageur', families: null, style: 'leather', main: '#9a6a3e', trim: '#5e3a1f', weapon: { dmg: 0.88, speed: 0.12 }, bonus: { 2: { speed: 0.06 }, 4: { hp: 0.1 }, 6: { dmg: 0.06, secondWind: 0.3 } } },
+    givre: { name: 'Givre éternel', of: 'du Givre éternel', families: null, style: 'heavy', main: '#bfe6ff', trim: '#2f6fd1', weapon: { dmg: 0.88, armor: 0.12 }, bonus: { 2: { armor: 0.05 }, 4: { hp: 0.12 }, 6: { dmg: 0.06, frostTouch: 0.2 } } },
+    braise: { name: 'Braise', of: 'de Braise', families: null, style: 'cloth', main: '#9b2f4a', trim: '#ff7a1a', weapon: { dmg: 1 }, bonus: { 2: { dmg: 0.06 }, 4: { crit: 0.06 }, 6: { dmg: 0.06, emberTouch: 0.15 } } },
     // armes du Paysan (avant le choix de classe) : arme seule, sans armure
     milice: { name: 'Milicien', of: 'du Milicien', families: ['habitant'], weaponOnly: true, style: 'worker', main: '#8a6a40', trim: '#c9a040', weapon: { dmg: 0.92, hp: 0.08 }, bonus: {} },
     pelerin: { name: 'Pèlerin', of: 'du Pèlerin', families: ['habitant'], weaponOnly: true, style: 'leather', main: '#6b5a3a', trim: '#8fc0e0', weapon: { dmg: 0.88, speed: 0.12 }, bonus: {} },
     // sets de boss (toutes classes) : seulement sur les boss de la défense de tour (et par fusion de 3 de leurs pièces)
-    hiver: { name: 'Couronne de givre', of: 'de la Couronne de givre', families: null, boss: true, era: 'frost', budget: 1.08, style: 'heavy', main: '#e8f6ff', trim: '#4aa3df', weapon: { dmg: 0.9, armor: 0.1 }, bonus: { 2: { hp: 0.12 }, 4: { armor: 0.08 }, 5: { dmg: 0.1, critFreeze: 1 } } },
-    fleau: { name: 'Fléau putride', of: 'du Fléau putride', families: null, boss: true, era: 'poison', budget: 1.08, style: 'leather', main: '#4a6b2a', trim: '#b14cff', weapon: { dmg: 1 }, bonus: { 2: { dmg: 0.1 }, 4: { crit: 0.08 }, 5: { dmg: 0.1, plague: 0.2 } } },
-    magma: { name: 'Cœur de magma', of: 'du Cœur de magma', families: null, boss: true, era: 'fire', budget: 1.08, style: 'heavy', main: '#3a1d14', trim: '#ff7a1a', weapon: { dmg: 1 }, bonus: { 2: { dmg: 0.12 }, 4: { atkspd: 0.12 }, 5: { dmg: 0.1, magmaKill: 0.4 } } },
-    chaos: { name: 'Écho du Chaos', of: 'de l’Écho du Chaos', families: null, boss: true, era: 'mix', budget: 1.08, style: 'cloth', main: '#2b1f3a', trim: '#ff4fd8', weapon: { dmg: 1 }, bonus: { 2: { dmg: 0.12, hp: 0.06 }, 4: { ult: 0.25 }, 5: { dmg: 0.12, chaosStrike: 3 } } },
-    // bijoux : hors set (aucun bonus de set), seulement des effets secondaires
+    hiver: { name: 'Couronne de givre', of: 'de la Couronne de givre', families: null, boss: true, era: 'frost', budget: 1.08, style: 'heavy', main: '#e8f6ff', trim: '#4aa3df', weapon: { dmg: 0.9, armor: 0.1 }, bonus: { 2: { hp: 0.12 }, 4: { armor: 0.08 }, 6: { dmg: 0.1, critFreeze: 1 } } },
+    fleau: { name: 'Fléau putride', of: 'du Fléau putride', families: null, boss: true, era: 'poison', budget: 1.08, style: 'leather', main: '#4a6b2a', trim: '#b14cff', weapon: { dmg: 1 }, bonus: { 2: { dmg: 0.1 }, 4: { crit: 0.08 }, 6: { dmg: 0.1, plague: 0.2 } } },
+    magma: { name: 'Cœur de magma', of: 'du Cœur de magma', families: null, boss: true, era: 'fire', budget: 1.08, style: 'heavy', main: '#3a1d14', trim: '#ff7a1a', weapon: { dmg: 1 }, bonus: { 2: { dmg: 0.12 }, 4: { atkspd: 0.12 }, 6: { dmg: 0.1, magmaKill: 0.4 } } },
+    chaos: { name: 'Écho du Chaos', of: 'de l’Écho du Chaos', families: null, boss: true, era: 'mix', budget: 1.08, style: 'cloth', main: '#2b1f3a', trim: '#ff4fd8', weapon: { dmg: 1 }, bonus: { 2: { dmg: 0.12, hp: 0.06 }, 4: { ult: 0.25 }, 6: { dmg: 0.12, chaosStrike: 3 } } },
+    // bijoux universels : hors set (aucun bonus de set), seulement des effets secondaires, plus forts que ceux des bijoux de set
     bijou: { name: 'Bijoux', of: '', families: null, jewel: true, style: 'cloth', main: '#f2c14e', trim: '#2fd6e0', bonus: {} }
   };
-  // Modèles d'objets : une pièce par emplacement et par set (les sets de classe ont aussi une arme), plus les bijoux
+  // Bijou de chaque set (6e pièce, nécessaire au bonus à 6 pièces) : nom et icône
+  const SET_JEWELS = {
+    rempart: ['Chevalière du Rempart', '💍'], arcaniste: ['Amulette de l’Arcaniste', '🔮'], maitrebete: ['Collier de crocs du Maître-bête', '🦷'],
+    faucon: ['Anneau de l’Œil-de-faucon', '💍'], lamenuit: ['Croissant de la Lame-nuit', '🌙'], barde: ['Médaillon du Barde', '🎵'],
+    voyageur: ['Boussole du Voyageur', '🧭'], givre: ['Amulette du Givre éternel', '❄️'], braise: ['Anneau de Braise', '🔥'],
+    hiver: ['Sceau de la Couronne de givre', '💠'], fleau: ['Fiole du Fléau putride', '🧪'], magma: ['Anneau du Cœur de magma', '🌋'], chaos: ['Œil de l’Écho du Chaos', '🧿']
+  };
+  // Modèles d'objets : une pièce par emplacement et par set (arme comprise) et le bijou du set, plus les bijoux universels
   const TEMPLATES = {};
   for (const [sid, set] of Object.entries(SETS)) {
     if (set.jewel) continue;
@@ -591,8 +599,13 @@
         ...budgetStats(split, SLOT_BUDGET[slot] * mul)
       };
     }
+    // bijou du set : aucune statistique, seulement des effets secondaires (moins forts qu'un bijou universel), compte pour le set
+    if (SET_JEWELS[sid]) {
+      const [name, icon] = SET_JEWELS[sid];
+      TEMPLATES[`${sid}_jewel`] = { set: sid, slot: 'jewel', families: set.families, boss: !!set.boss, jewel: true, setJewel: true, name, icon, hp: 0, armor: 0, dmg: 0, speed: 0 };
+    }
   }
-  // Bijoux : aucune statistique de base, seulement des effets secondaires (1 à 3 selon la rareté, plus forts que sur une armure)
+  // Bijoux universels : aucune statistique de base, seulement des effets secondaires (1 à 3 selon la rareté, ×1,5), hors set
   TEMPLATES.bijou_anneau = { set: 'bijou', slot: 'jewel', families: null, jewel: true, name: 'Anneau', icon: '💍', hp: 0, armor: 0, dmg: 0, speed: 0 };
   TEMPLATES.bijou_amulette = { set: 'bijou', slot: 'jewel', families: null, jewel: true, name: 'Amulette', icon: '📿', hp: 0, armor: 0, dmg: 0, speed: 0 };
   // Objets à usage unique (pas des pièces d'équipement) : trouvés dans les glaçons, échangeables et vendables.
@@ -619,8 +632,8 @@
     atkspd: { name: 'Vitesse d’attaque', of: 'de célérité', base: 0.03 }
   };
   const AFFIX_COUNT = [0, 0, 1, 2, 2, 3];        // pièces de set, selon la rareté
-  const JEWEL_AFFIX_COUNT = [1, 1, 2, 2, 3, 3];  // bijoux
-  const JEWEL_AFFIX_MUL = 1.5;
+  const JEWEL_AFFIX_COUNT = [1, 1, 2, 2, 3, 3];  // bijoux (universels et de set)
+  const JEWEL_AFFIX_MUL = 1.5;                  // bijoux universels seulement (un bijou de set compte pour le set)
   function rollAffixes(tid, r, rnd) {
     const t = TEMPLATES[tid];
     if (!t || t.consumable) return [];
@@ -628,7 +641,7 @@
     const n = (t.jewel ? JEWEL_AFFIX_COUNT : AFFIX_COUNT)[r] || 0, keys = Object.keys(AFFIXES), out = [];
     while (out.length < n && keys.length) {
       const k = keys.splice(Math.floor(rnd() * keys.length), 1)[0];
-      const v = AFFIXES[k].base * (RARITIES[r] || RARITIES[0]).mult * (t.jewel ? JEWEL_AFFIX_MUL : 1) * (0.8 + 0.4 * rnd());
+      const v = AFFIXES[k].base * (RARITIES[r] || RARITIES[0]).mult * (t.jewel && !t.setJewel ? JEWEL_AFFIX_MUL : 1) * (0.8 + 0.4 * rnd());
       out.push([k, +v.toFixed(4)]);
     }
     return out;
@@ -708,12 +721,12 @@
     for (const [k, v] of itemAffixes(item)) p += (v / AFFIXES[k].base) * 0.03;
     return Math.round(p * 100);
   }
-  // Nom affiché : les armes prennent le nom de l'arme réelle de la classe (marteau, arbalète…) ; un bijou, celui de son 1er effet
+  // Nom affiché : les armes prennent le nom de l'arme réelle de la classe (marteau, arbalète…) ; un bijou universel, celui de son 1er effet
   const WEAPON_KIND = { club: 'Gourdin', sword: 'Épée', hammer: 'Marteau', lance: 'Lance', staff: 'Bâton', whip: 'Fouet', scythe: 'Faux', bow: 'Arc', longbow: 'Arc long', crossbow: 'Arbalète', daggers: 'Dagues' };
   function itemName(item, cls) {
     const t = TEMPLATES[item && item.t];
     if (!t) return '?';
-    if (t.jewel) { const a = (item.a || [])[0]; return a && AFFIXES[a[0]] ? `${t.name} ${AFFIXES[a[0]].of}` : t.name; }
+    if (t.jewel) { if (t.setJewel) return t.name; const a = (item.a || [])[0]; return a && AFFIXES[a[0]] ? `${t.name} ${AFFIXES[a[0]].of}` : t.name; }
     if (t.slot !== 'weapon') return t.name;
     // arme universelle : prend la forme de l'arme de la classe du joueur
     if (!t.families) return `${(cls && CLASSES[cls] && WEAPON_KIND[CLASSES[cls].weapon]) || 'Arme'} ${SETS[t.set].of}`;
@@ -1798,5 +1811,5 @@
   const achRewardText = (r) => [r.gold ? `${r.gold} Grêlons` : '', r.glacons ? `${r.glacons} glaçon${r.glacons > 1 ? 's' : ''}` : '',
     r.egg ? `${r.egg} œuf${r.egg > 1 ? 's' : ''} mystère` : ''].filter(Boolean).join(' + ');
 
-  return { BASTION, bastionCost, bastionCostText, bastionXp, bastionPlanZone, bastionPlanName, bastionPlanKeys, ACH_CATS, ACHIEVEMENTS, COLLECTION_SIZE, achRewardText, bastionBossCap, miniCostText, isTrophyCost, miniGrelons, PETS, petPower, petMaxHp, petStage, petName, petSprite, petFxText, MINI, miniStats, miniUpgradeCost, miniUpgradeIds, miniJackpotMul, miniDecor, RESOURCES, RES_IDS, TOWER_RES, HARVEST, upgradeResCost, canPay, costText, TOWER_SPECS, WALLS, passiveLines, summonEffects, SUMMON_EVERY, SUMMON_RESPAWN, SUMMON_SECOND_RANK, POST_ULT, SUMMONS, SUMMON_CAP, SUMMON_CAP_MAX, SUMMON_RANK_POWER, requiredRank, summonRanks, summonText, ultUnlocked, SKILL_MODS, bonusText, isConsumable, setSize, BUILDING_VARIANTS, MODES, DIFFICULTIES, equivalentWave, eraFor, HOUSE_RESPEC_REFUND, houseSpent, HOUSE_UPGRADES, HOUSE_SPECIALS, houseCost, houseOf, houseHp, houseHeal, houseSpecial, placeBuilding, SKILLS, SKILL_TREE, INITIATION, startedBranch, SKILL_MAX_RANK, skillsOfFamily, skillPoints, skillBonus, BUILDINGS, buildingPos, BALANCE, NET, WORLD, PALETTE, CLASSES, BASE_CLASSES, CLASS_IDS, specsOf, PROGRESSION, ATTRIBUTES, ATTR_IDS, emptyAttrs, computeStats, familyOf, SLOTS, SLOT_NAMES, RARITIES, rollRarity, GLACONS, recycleValue, SETS, TEMPLATES, STAT_NAMES, canUse, itemStats, itemName, gearFor, setBonuses, itemLook, WEAPON_METAL, SET_SLOTS, SHARDS, FORGE, forgeCost, forgeShardsSpent, recycleShards, FUSION, BOSS_LOOT, STAT_WEIGHT, SLOT_BUDGET, AFFIXES, AFFIX_COUNT, JEWEL_AFFIX_COUNT, JEWEL_AFFIX_MUL, rollAffixes, itemAffixes, forgeMul, itemPower, setTemplates, rollBossItem, AI_OPTIONS, DEFAULT_AI, sectorOf, AUTO_EVERY, autoSlots, nextAutoSlot, hhmm, CHAT, LOOK_OPTIONS, DEFAULT_LOOK, randomLook, sanitizeLook, MOBS, MOB_IDS, BOSS_WAVES, UPGRADES, ERAS, eraOfWave };
+  return { BASTION, bastionCost, bastionCostText, bastionXp, bastionPlanZone, bastionPlanName, bastionPlanKeys, ACH_CATS, ACHIEVEMENTS, COLLECTION_SIZE, achRewardText, bastionBossCap, miniCostText, isTrophyCost, miniGrelons, PETS, petPower, petMaxHp, petStage, petName, petSprite, petFxText, MINI, miniStats, miniUpgradeCost, miniUpgradeIds, miniJackpotMul, miniDecor, RESOURCES, RES_IDS, TOWER_RES, HARVEST, upgradeResCost, canPay, costText, TOWER_SPECS, WALLS, passiveLines, summonEffects, SUMMON_EVERY, SUMMON_RESPAWN, SUMMON_SECOND_RANK, POST_ULT, SUMMONS, SUMMON_CAP, SUMMON_CAP_MAX, SUMMON_RANK_POWER, requiredRank, summonRanks, summonText, ultUnlocked, SKILL_MODS, bonusText, isConsumable, setSize, BUILDING_VARIANTS, MODES, DIFFICULTIES, equivalentWave, eraFor, HOUSE_RESPEC_REFUND, houseSpent, HOUSE_UPGRADES, HOUSE_SPECIALS, houseCost, houseOf, houseHp, houseHeal, houseSpecial, placeBuilding, SKILLS, SKILL_TREE, INITIATION, startedBranch, SKILL_MAX_RANK, skillsOfFamily, skillPoints, skillBonus, BUILDINGS, buildingPos, BALANCE, NET, WORLD, PALETTE, CLASSES, BASE_CLASSES, CLASS_IDS, specsOf, PROGRESSION, ATTRIBUTES, ATTR_IDS, emptyAttrs, computeStats, familyOf, SLOTS, SLOT_NAMES, RARITIES, rollRarity, GLACONS, recycleValue, SETS, TEMPLATES, STAT_NAMES, canUse, itemStats, itemName, gearFor, setBonuses, itemLook, WEAPON_METAL, SET_SLOTS, SET_JEWELS, SHARDS, FORGE, forgeCost, forgeShardsSpent, recycleShards, FUSION, BOSS_LOOT, STAT_WEIGHT, SLOT_BUDGET, AFFIXES, AFFIX_COUNT, JEWEL_AFFIX_COUNT, JEWEL_AFFIX_MUL, rollAffixes, itemAffixes, forgeMul, itemPower, setTemplates, rollBossItem, AI_OPTIONS, DEFAULT_AI, sectorOf, AUTO_EVERY, autoSlots, nextAutoSlot, hhmm, CHAT, LOOK_OPTIONS, DEFAULT_LOOK, randomLook, sanitizeLook, MOBS, MOB_IDS, BOSS_WAVES, UPGRADES, ERAS, eraOfWave };
 });

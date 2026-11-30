@@ -61,6 +61,7 @@
         <button data-tab="hero">🧬 Classe & compétences <span class="badge" id="skillBadge"></span></button>
         <button data-tab="stats">📊 Statistiques <span class="badge hidden" id="ptsBadge"></span></button>
         <button data-tab="equip">🎒 Équipement <span class="badge hidden" id="iceBadge"></span></button>
+        <button data-tab="atelier">⚒️ Atelier</button>
         <button data-tab="collection">📚 Collection</button>
         <button data-tab="market">🏪 Place marchande <span class="badge hidden" id="tradeBadge"></span></button>
         <button data-tab="house">🏠 Amélioration de bâtiment</button>
@@ -171,6 +172,7 @@
             <h2>Équipement porté</h2>
             <canvas id="equipArt" class="preview" width="260" height="200"></canvas>
             <div class="slots" id="slots"></div>
+            <div id="wornDetail"></div>
             <div id="gearPower" class="small" style="margin-top:8px"></div>
             <div id="setInfo" class="small" style="margin-top:6px"></div>
             <h3 style="margin:12px 0 6px">👔 Tenues enregistrées</h3>
@@ -180,11 +182,15 @@
         <div class="panel">
           <div class="row"><h2 style="margin:0">Inventaire</h2><span class="spacer"></span><span class="chip" id="invCount"></span></div>
           <div class="row inv-tools" id="invTools"></div>
-          <div class="fusion-bar hidden" id="fusionBar"></div>
           <nav class="tabs" id="invTabs" style="margin-top:10px"></nav>
           <div class="inv" id="invList"></div>
           <div class="error" id="invError"></div>
         </div>
+      </div>
+
+      <!-- Atelier : fusion et forge des objets -->
+      <div data-view="atelier" class="hidden">
+        <div id="atelierRoot"></div>
       </div>
 
       <!-- Collection : toutes les pièces d'équipement, trouvées ou non -->
