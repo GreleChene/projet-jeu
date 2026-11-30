@@ -156,6 +156,14 @@ module.exports = {
         }
       }
     }
+    // Barde (set à 5 pièces) : soigne les héros proches chaque seconde
+    if (md(h, 'auraHeal') && h.alive) {
+      T.auraHeal = (T.auraHeal || 0) - dt;
+      if (T.auraHeal <= 0) {
+        T.auraHeal = 1;
+        for (const o of this.heroes.values()) if (o.alive && o.hp < o.maxHp && (o.x - h.x) ** 2 + (o.y - h.y) ** 2 < 170 * 170) o.hp = Math.min(o.maxHp, o.hp + o.maxHp * md(h, 'auraHeal'));
+      }
+    }
     // Tambour de guerre : onde de choc qui repousse et étourdit
     if (c.quake) {
       T.quake += dt;
@@ -394,10 +402,26 @@ module.exports = {
     if (c.unstable) { h.orbCount = (h.orbCount || 0) + 1; if (h.orbCount % c.unstable.every === 0) extra = { ...(extra || {}), burst: { r: c.unstable.r, mult: c.unstable.mult } }; }
     if (c.knock) extra = { ...(extra || {}), knock: c.knock };
     if (charged) onHit = { ...(onHit || {}), ...(t.boss ? { slow: 0.5, dur: 1 } : { freeze: c.momentum.stun }) };
+    // --- effets des équipements (sets à 5 pièces) ---
+    // Écho du Chaos : toutes les 8 s, l'attaque suivante frappe beaucoup plus fort
+    if (md(h, 'chaosStrike') && this.time - (h.chaosAt === undefined ? -99 : h.chaosAt) >= 8) {
+      dmg *= md(h, 'chaosStrike'); h.chaosAt = this.time;
+      this.fx(['text', Math.round(t.x), Math.round(t.y - t.size - 24), 'Chaos !', '#ff4fd8']);
+    }
+    // Fléau putride : empoisonne, et frappe plus fort les monstres empoisonnés
+    if (md(h, 'plague')) { if (t.status.poison) dmg *= 1.15; onHit = { ...(onHit || {}), poison: Math.max((onHit && onHit.poison) || 0, h.dmg * md(h, 'plague')), dur: Math.max((onHit && onHit.dur) || 0, 4) }; }
+    // Givre éternel : ralentit ; Braise : brûle ; Couronne de givre : les critiques gèlent
+    if (md(h, 'frostTouch')) onHit = { ...(onHit || {}), slow: Math.max((onHit && onHit.slow) || 0, md(h, 'frostTouch')), dur: Math.max((onHit && onHit.dur) || 0, 2) };
+    if (md(h, 'emberTouch')) onHit = { ...(onHit || {}), burn: Math.max((onHit && onHit.burn) || 0, h.dmg * md(h, 'emberTouch')), dur: Math.max((onHit && onHit.dur) || 0, 3) };
+    if (crit && md(h, 'critFreeze')) onHit = { ...(onHit || {}), freeze: Math.max((onHit && onHit.freeze) || 0, md(h, 'critFreeze')) };
+    // Arcaniste : parfois, l'attaque explose
+    if (md(h, 'arcBurst') && Math.random() < md(h, 'arcBurst')) extra = { ...(extra || {}), burst: { r: 70, mult: 0.5 } };
     if (c.projectile) {
       const slow = c.projectile === 'orb' || c.projectile === 'holy' || c.projectile === 'note' || c.projectile === 'charm' || c.projectile === 'flask';
       // les notes du ménestrel traversent les monstres alignés
-      const pierce = c.pierce || 1;
+      let pierce = c.pierce || 1;
+      // Œil-de-faucon : parfois, le tir traverse les ennemis
+      if (pierce === 1 && md(h, 'pierceShot') && Math.random() < md(h, 'pierceShot')) pierce = 3;
       this.shoot({ kind: c.projectile, side: 'hero', x: h.x, y: h.y - 10, target: pierce > 1 ? null : t, tx: t.x, ty: t.y, homing: pierce > 1 ? false : undefined, life: pierce > 1 ? (h.range + 80) / 520 : undefined, pierce, dmg, crit, owner: h, onHit, extra, speed: slow ? 520 : 640, radius: pierce > 1 ? 20 : undefined });
     } else {
       this.fx(['slash', Math.round(h.x), Math.round(h.y), Math.round(h.facing * 100), c.weapon === 'whip' ? 1 : 0]);
@@ -412,7 +436,7 @@ module.exports = {
   },
 
   /* --------------------------- Dégâts / soins --------------------------- */
-  damageHero(h, n, onHit, raw) {
+  damageHero(h, n, onHit, raw, src) {
     if (!h.alive) return;
     if (!raw) {
       n *= (1 - h.armor) * (h.buffs.shield > 0 ? 0.5 : 1);
@@ -431,6 +455,15 @@ module.exports = {
     }
     h.hp -= n;
     if (onHit) this.applyStatus(h, onHit);
+    // Rempart : renvoie une part des dégâts reçus au corps à corps à l'attaquant
+    if (src && src.hp > 0 && md(h, 'thorns')) this.damageMob(src, n * md(h, 'thorns'), h, { dot: true });
+    // Voyageur : une fois par manche, sous 25 % de PV (même sur un coup mortel), regagne une part de ses PV
+    if (h.hp < h.maxHp * 0.25 && md(h, 'secondWind') && !h.windUsed) {
+      h.windUsed = true;
+      h.hp = Math.max(h.hp, 0) + h.maxHp * md(h, 'secondWind');
+      this.fx(['text', Math.round(h.x), Math.round(h.y - 50), 'Second souffle !', '#9cff8a']);
+      this.fx(['heal', Math.round(h.x), Math.round(h.y)]);
+    }
     if (h.hp <= 0 && h.buffs.frenzy > 0) h.hp = 1; // frénésie : ne tombe pas
     if (h.hp <= 0) this.heroDie(h);
   },
@@ -469,7 +502,7 @@ module.exports = {
     const a = {
       nid: this.nid++, type, ownerId: owner.id, x: x + U.rand(-20, 20), y: y + U.rand(-20, 20),
       pow: 1 + GD.SUMMON_RANK_POWER * Math.max(0, ((owner.summonRanks || {})[type.slice(5)] || 1) - 1),
-      maxHp: Math.round(owner.maxHp * d.hp * (owner.summonMult || 1) * (1 + GD.SUMMON_RANK_POWER * Math.max(0, ((owner.summonRanks || {})[type.slice(5)] || 1) - 1))), hp: 0, size: d.size, speed: d.speed, range: d.range, cd: d.atkMul ? owner.cd / d.atkMul : d.cd, markT: 1,
+      maxHp: Math.round(owner.maxHp * d.hp * (owner.summonMult || 1) * (1 + md(owner, 'summonHp')) * (1 + GD.SUMMON_RANK_POWER * Math.max(0, ((owner.summonRanks || {})[type.slice(5)] || 1) - 1))), hp: 0, size: d.size, speed: d.speed, range: d.range, cd: d.atkMul ? owner.cd / d.atkMul : d.cd, markT: 1,
       atkT: 0, facing: 0, attackAnim: 0, target: null, retargetT: 0, offset: Math.random() * Math.PI * 2, ...extra
     };
     a.hp = a.maxHp;

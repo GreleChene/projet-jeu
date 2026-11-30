@@ -61,6 +61,7 @@
         <button data-tab="hero">🧬 Classe & compétences <span class="badge" id="skillBadge"></span></button>
         <button data-tab="stats">📊 Statistiques <span class="badge hidden" id="ptsBadge"></span></button>
         <button data-tab="equip">🎒 Équipement <span class="badge hidden" id="iceBadge"></span></button>
+        <button data-tab="collection">📚 Collection</button>
         <button data-tab="market">🏪 Place marchande <span class="badge hidden" id="tradeBadge"></span></button>
         <button data-tab="house">🏠 Amélioration de bâtiment</button>
         <button data-tab="gear">🎨 Personnalisation</button>
@@ -152,8 +153,8 @@
       <div data-view="equip" class="hidden">
         <div class="grid two">
           <div class="panel ice-panel">
-            <div class="row"><h2 style="margin:0">Glaçons</h2><span class="spacer"></span><span class="chip gold" id="eqGold"></span></div>
-            <p class="small muted">Chaque glaçon renferme un objet (arme ou armure) : souvent universel, parfois de ta classe… et parfois d’une autre classe, à échanger sur la place marchande. Plus rarement, un 📜 Parchemin de mémoire. Tu gagnes 1 glaçon par boss vaincu (et 1 par niveau), ou tu peux en acheter.</p>
+            <div class="row"><h2 style="margin:0">Glaçons</h2><span class="spacer"></span><span class="chip" id="eqShards" title="Éclats de glace : obtenus en recyclant, ils servent à la forge"></span><span class="chip gold" id="eqGold"></span></div>
+            <p class="small muted">Chaque glaçon renferme un objet (arme, armure ou bijou) : souvent universel, parfois de ta classe… et parfois d’une autre classe, à échanger sur la place marchande. Plus rarement, un 📜 Parchemin de mémoire. Tu gagnes 1 glaçon par boss vaincu (et 1 par niveau), ou tu peux en acheter. Les boss de la défense de tour lâchent parfois une pièce de leur set 🎁.</p>
             <div class="ice-shelf">
               <div class="ice-mini" aria-hidden="true"></div>
               <div><b class="ice-count" id="iceCount">0</b><div class="small muted">glaçon(s)</div></div>
@@ -170,15 +171,25 @@
             <h2>Équipement porté</h2>
             <canvas id="equipArt" class="preview" width="260" height="200"></canvas>
             <div class="slots" id="slots"></div>
-            <div id="setInfo" class="small" style="margin-top:10px"></div>
+            <div id="gearPower" class="small" style="margin-top:8px"></div>
+            <div id="setInfo" class="small" style="margin-top:6px"></div>
+            <h3 style="margin:12px 0 6px">👔 Tenues enregistrées</h3>
+            <div class="outfits" id="outfits"></div>
           </div>
         </div>
         <div class="panel">
           <div class="row"><h2 style="margin:0">Inventaire</h2><span class="spacer"></span><span class="chip" id="invCount"></span></div>
+          <div class="row inv-tools" id="invTools"></div>
+          <div class="fusion-bar hidden" id="fusionBar"></div>
           <nav class="tabs" id="invTabs" style="margin-top:10px"></nav>
           <div class="inv" id="invList"></div>
           <div class="error" id="invError"></div>
         </div>
+      </div>
+
+      <!-- Collection : toutes les pièces d'équipement, trouvées ou non -->
+      <div data-view="collection" class="hidden">
+        <div id="collectionRoot"></div>
       </div>
 
       <!-- Place marchande -->

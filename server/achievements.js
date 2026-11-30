@@ -28,7 +28,8 @@ function fullSetNow(u) {
     const it = (u.inventory || []).find((x) => x.uid === uid), T = it && GD.TEMPLATES[it.t];
     if (T && T.set) count[T.set] = (count[T.set] || 0) + 1;
   }
-  return Object.entries(count).some(([sid, n]) => n >= GD.setSize(sid)) ? 1 : 0;
+  // (les armes du Paysan, seules dans leur set, et les bijoux ne comptent pas)
+  return Object.entries(count).some(([sid, n]) => GD.SETS[sid] && !GD.SETS[sid].weaponOnly && !GD.SETS[sid].jewel && n >= GD.setSize(sid)) ? 1 : 0;
 }
 
 // valeur actuelle d'une statistique de succès
@@ -54,7 +55,11 @@ function value(u, stat) {
     case 'bastionZones': return Object.values((u.bastion && u.bastion.wins) || {}).filter((n) => n > 0).length;
     case 'fullSet': return Math.max(c.fullSet || 0, fullSetNow(u));
     case 'goldMax': return Math.max(c.goldMax || 0, Math.floor(u.gold || 0));
-    default: return c[stat] || 0;
+    // collection : pièces différentes trouvées (u.found : modèle → meilleure rareté)
+    case 'colTotal': return Object.keys(u.found || {}).filter((k) => GD.TEMPLATES[k] && !GD.TEMPLATES[k].consumable).length;
+    default:
+      if (stat.startsWith('col_')) { const sid = stat.slice(4); return Object.keys(u.found || {}).filter((k) => GD.TEMPLATES[k] && GD.TEMPLATES[k].set === sid).length; }
+      return c[stat] || 0;
   }
 }
 

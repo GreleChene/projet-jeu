@@ -7,7 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const config = require('./config');
-const { DEFAULT_AI, PALETTE, emptyAttrs, PROGRESSION, TEMPLATES, SLOTS, GLACONS, CLASSES, SKILLS, sanitizeLook, randomLook, houseSpent, recycleValue } = require('../shared/constants');
+const { DEFAULT_AI, PALETTE, emptyAttrs, PROGRESSION, TEMPLATES, SLOTS, GLACONS, CLASSES, SKILLS, sanitizeLook, randomLook, houseSpent, recycleValue, rollAffixes } = require('../shared/constants');
 
 // Anciennes armures (v1) : remboursées en Grêlons
 const LEGACY_ITEMS = { head_hood: 30, head_leather: 90, head_iron: 250, head_great: 600, head_rune: 1500, body_leather: 140, body_mail: 380, body_plate: 900, body_rune: 2200 };
@@ -145,6 +145,17 @@ function migrateUser(u) {
   }
   // familiers des mini-jeux (chenil, œufs)
   if (!u.petsV1) { u.pets = { list: [], active: [], main: null, ...(u.pets || {}) }; u.petsV1 = true; }
+  // équipement v5 : effets secondaires (tirés pour les objets rares et plus déjà possédés), éclats de glace (forge),
+  // tenues enregistrées et collection (modèles déjà trouvés, d'après l'inventaire)
+  if (!u.gearV5) {
+    for (const it of u.inventory) if (!it.a && TEMPLATES[it.t] && !TEMPLATES[it.t].consumable) it.a = rollAffixes(it.t, it.r, Math.random);
+    u.found ||= {};
+    for (const it of u.inventory) noteFound(u, it);
+    u.gearV5 = true;
+  }
+  u.shards ||= 0;
+  if (!Array.isArray(u.outfits)) u.outfits = [];
+  u.found ||= {};
   // succès : ceux déjà mérités (niveau, glaçons ouverts, éliminations…) sont débloqués sans notification
   if (!u.achV1) { const ach = require('./achievements'); ach.ensure(u); ach.check(u, { silent: true }); u.title ||= null; u.achV1 = true; }
   return u;
@@ -155,9 +166,26 @@ function gearOf(u) {
   const out = {};
   for (const s of SLOTS) {
     const it = u.equip && u.equip[s] && u.inventory.find((x) => x.uid === u.equip[s]);
-    out[s] = it ? { t: it.t, r: it.r } : null;
+    out[s] = it ? { t: it.t, r: it.r, f: it.f || 0, a: it.a || [] } : null;
   }
   return out;
+}
+
+// Collection : meilleure rareté trouvée pour chaque modèle d'objet
+function noteFound(u, it) {
+  const t = TEMPLATES[it && it.t];
+  if (!t || t.consumable) return;
+  u.found ||= {};
+  if (!(u.found[it.t] >= it.r)) u.found[it.t] = it.r;
+}
+// Donne un objet à un joueur (glaçon, fusion, butin de boss, marché, don…) : favori retiré, collection à jour
+function giveItem(u, it) {
+  const copy = { ...it, at: Date.now() };
+  delete copy.fav;
+  u.inventory.push(copy);
+  noteFound(u, copy);
+  if (copy.r >= 5) u.mysticFound = true; // la rareté secrète est découverte
+  return copy;
 }
 
 // Points de stat : 1 par niveau gagné. Recalcule les points libres (et réinitialise si le niveau a baissé).
@@ -182,7 +210,7 @@ function newUser(pseudo, passHash, role) {
 }
 
 const db = {
-  load, saveNow, markDirty, newUser, syncAttrPoints, gearOf,
+  load, saveNow, markDirty, newUser, syncAttrPoints, gearOf, giveItem, noteFound,
   get data() { return data; },
   userById: (id) => data.users[id] || null,
   userByPseudo: (p) => Object.values(data.users).find((u) => u.pseudoLower === String(p).toLowerCase()) || null,

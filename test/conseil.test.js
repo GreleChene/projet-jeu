@@ -169,7 +169,7 @@ test('recrues des parties automatiques : arbre de compétences valide tiré au h
 test('partie automatique : rapide, 5 min ; annulée sans joueur ; sinon recrues du niveau du plus faible, sans armure', () => {
   const users = {};
   const mk = (id, level) => (users[id] = { id, pseudo: id, cls: 'habitant', level, xp: 0, gold: 0, glacons: 0, look: GD.randomLook(), ai: { ...GD.DEFAULT_AI }, attrs: GD.emptyAttrs(), skills: {}, house: {}, inventory: [], equip: {}, stats: { kills: 0, bossKills: 0, deaths: 0, runs: 0, bestWave: 0 } });
-  const db = { data: { settings: {} }, markDirty() {}, userById: (id) => users[id] || null, syncAttrPoints() {}, gearOf() { return {}; } };
+  const db = { data: { settings: {} }, markDirty() {}, userById: (id) => users[id] || null, syncAttrPoints() {}, gearOf() { return {}; }, giveItem(p, it) { (p.inventory ||= []).push(it); return it; } }; // butin de boss (10 % par boss)
   const g = new Game(db, { to: () => ({ emit() {} }), sockets: { sockets: new Map() } });
   const auto = () => g.startRun(1, { mode: 'quick', difficulty: 'normal', auto: true, prep: g.settings.autoWait, join: g.settings.autoWait });
   // personne : annulée au bout de la préparation

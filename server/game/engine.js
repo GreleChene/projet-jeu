@@ -7,6 +7,7 @@
 const GD = require('../../shared/constants');
 const petsLib = require('../pets');
 const achLib = require('../achievements');
+const crypto = require('crypto');
 const Terrain = require('../../shared/terrain');
 const U = require('./util');
 const config = require('../config');
@@ -356,7 +357,7 @@ class Game {
     // équipement : pièces utilisables par la classe, rareté plus haute avec le niveau
     const gear = {};
     for (const slot of GD.SLOTS) {
-      const opt = Object.keys(GD.TEMPLATES).filter((k) => GD.TEMPLATES[k].slot === slot && GD.canUse(k, cls));
+      const opt = Object.keys(GD.TEMPLATES).filter((k) => GD.TEMPLATES[k].slot === slot && !GD.TEMPLATES[k].boss && !GD.TEMPLATES[k].jewel && GD.canUse(k, cls));
       if (opts.noGear || !opt.length || Math.random() < 0.15) continue; // recrue : sans armure
       let r = GD.rollRarity();
       for (let i = 0; i < Math.floor(lvl / 15); i++) r = Math.max(r, GD.rollRarity());
@@ -416,7 +417,7 @@ class Game {
 
   resetHeroForRun(h) {
     h.alive = true; h.zombie = false; h.buffs = {}; h.status = {}; h.ult = 0; h.dashing = null; h.chain = null;
-    h.runKills = 0; h.runGold = 0; h.runXp = 0; h.runGlacons = 0; h.paid = false; h.runHarvest = 0; h.runHarvestBy = {};
+    h.runKills = 0; h.runGold = 0; h.runXp = 0; h.runGlacons = 0; h.runItems = []; h.paid = false; h.runHarvest = 0; h.runHarvestBy = {};
     const a = Math.random() * Math.PI * 2;
     h.x = WORLD.CX + Math.cos(a) * 110; h.y = WORLD.CY + Math.sin(a) * 80;
     this.refreshHero(h);
@@ -466,6 +467,8 @@ class Game {
     h.ultUnlocked = GD.ultUnlocked(h.skills, h.cls);
     h.summonRanks = GD.summonRanks(h.skills, h.cls);
     Object.assign(h, st);
+    // effet secondaire « récolte » des objets
+    if (st.mods && st.mods.harvest) for (const k of GD.RES_IDS) h.harvestMul[k] *= 1 + st.mods.harvest;
     // monture (chevalier) : seulement une fois l'ultime débloqué, et plus rapide
     h.mounted = !!(c.mount && h.ultUnlocked);
     if (h.mounted) h.speed *= 1.16;
@@ -504,7 +507,7 @@ class Game {
     if (h.isBot || h.paid) return;
     const p = this.db.userById(h.userId);
     if (!p) return;
-    p.pending = { xp: h.runXp, gold: h.runGold, glacons: h.runGlacons || 0, run: this.run.id };
+    p.pending = { xp: h.runXp, gold: h.runGold, glacons: h.runGlacons || 0, items: (h.runItems || []).slice(), run: this.run.id };
     this.db.markDirty();
   }
 
@@ -515,6 +518,7 @@ class Game {
     if (!r) return;
     p.gold += r.gold || 0;
     p.glacons = (p.glacons || 0) + (r.glacons || 0);
+    this.giveRunItems(p, r.items);
     this.grantXp(p, r.xp || 0);
     this.db.markDirty();
   }
@@ -528,11 +532,23 @@ class Game {
     delete p.pending;
     p.gold += h.runGold;
     p.glacons = (p.glacons || 0) + (h.runGlacons || 0);
+    const items = this.giveRunItems(p, h.runItems);
     const levels = this.grantXp(p, h.runXp);
     this.db.markDirty();
-    const res = { xp: h.runXp, gold: h.runGold, glacons: (h.runGlacons || 0) + levels * PROGRESSION.GLACONS_PER_LEVEL, levels };
+    const res = { xp: h.runXp, gold: h.runGold, glacons: (h.runGlacons || 0) + levels * PROGRESSION.GLACONS_PER_LEVEL, levels, items };
     if (this.onPayout) this.onPayout(p, res);
     return res;
+  }
+
+  // Pièces de sets de boss gagnées pendant la partie : ajoutées à l'inventaire (succès « butin de boss »)
+  giveRunItems(p, items) {
+    const out = [];
+    for (const it of items || []) {
+      if (!it || !GD.TEMPLATES[it.t] || p.inventory.some((x) => x.uid === it.uid)) continue;
+      out.push(this.db.giveItem(p, it));
+      achLib.add(p, 'bossItems');
+    }
+    return out.map((it) => ({ t: it.t, r: it.r }));
   }
 
   // Ajoute de l'XP à un profil joueur (montées de niveau + points de stat). Utilisé aussi par l'admin.
@@ -574,6 +590,7 @@ class Game {
     r.pactNext = false;
     r.waveTime = 0;
     this.phase = 'wave';
+    for (const h of this.heroes.values()) h.windUsed = false; // « second souffle » (set du Voyageur) : une fois par manche
     // Les viewers votent pendant la manche et l'entracte (toutes les « voteEvery » manches) ; le résultat s'applique au début de la manche suivante
     if (this.isVoteWave(n)) this.openVote();
     this.buildWave(n);
@@ -607,6 +624,15 @@ class Game {
       if (bossCount) {
         const n = bossCount * GD.GLACONS.PER_BOSS;
         h.runGlacons = (h.runGlacons || 0) + n;
+        // butin de boss : parfois une pièce du set de boss de l'ère (joueurs seulement), versée en fin de partie
+        if (!h.isBot) for (let i = 0; i < bossCount; i++) {
+          if (Math.random() >= GD.BOSS_LOOT.CHANCE) continue;
+          const era = GD.eraOfWave(this.eqWave(r.wave)).id, it = { uid: crypto.randomUUID(), ...GD.rollBossItem(era, Math.random) };
+          (h.runItems ||= []).push(it);
+          const name = GD.itemName(it, h.cls), rar = it.r >= 5 ? '???' : GD.RARITIES[it.r].name.toLowerCase();
+          this.pushFeed(`🎁 ${h.name} obtient ${name} (${rar}) !`);
+          this.fx(['text', Math.round(h.x), Math.round(h.y) - 100, `🎁 ${name}`, GD.RARITIES[it.r].color]);
+        }
         this.savePending(h);
         this.fx(['text', Math.round(h.x), Math.round(h.y) - 80, `+${n} 🧊`, '#bfe6ff']);
       }

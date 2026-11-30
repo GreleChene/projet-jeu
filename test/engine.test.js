@@ -135,7 +135,7 @@ test('zones de biome : uniquement sur le biome correspondant, sans chevauchement
 test('stats figées pendant la bataille et récompenses versées à la fin', () => {
   const GD = require('../shared/constants');
   const u = { id: 'u1', pseudo: 'Lock', cls: 'soldat', level: 10, xp: 0, gold: 0, glacons: 0, look: { cape: 0, skin: 0, hair: 0 }, ai: { stance: 'balanced', target: 'nearest', retreat: 0, ult: 'asap' }, attrs: GD.emptyAttrs(), skills: {}, house: {}, inventory: [], equip: {}, stats: { kills: 0, bossKills: 0, deaths: 0, runs: 0, bestWave: 0 } };
-  const db = { data: { settings: {} }, markDirty() {}, userById: (id) => (id === 'u1' ? u : null), syncAttrPoints() {}, gearOf() { return {}; } };
+  const db = { data: { settings: {} }, markDirty() {}, userById: (id) => (id === 'u1' ? u : null), syncAttrPoints() {}, gearOf() { return {}; }, giveItem(p, it) { (p.inventory ||= []).push(it); return it; } }; // butin de boss (10 % par boss)
   const io = { to: () => ({ emit() {} }), sockets: { sockets: new Map() } };
   const g = new Game(db, io);
   g.startRun(1);
@@ -163,7 +163,7 @@ test('reconversion : 75 % des Grêlons d’amélioration remboursés', () => {
 test('héros mort : récompenses de toutes les manches jusqu’à la fin ; attente sauvegardée', () => {
   const GD = require('../shared/constants');
   const u = { id: 'u2', pseudo: 'Mort', cls: 'soldat', level: 10, xp: 0, gold: 0, glacons: 0, look: { cape: 0, skin: 0, hair: 0 }, ai: { stance: 'balanced', target: 'nearest', retreat: 0, ult: 'asap' }, attrs: GD.emptyAttrs(), skills: {}, house: {}, inventory: [], equip: {}, stats: { kills: 0, bossKills: 0, deaths: 0, runs: 0, bestWave: 0 } };
-  const db = { data: { settings: {} }, markDirty() {}, userById: (id) => (id === 'u2' ? u : null), syncAttrPoints() {}, gearOf() { return {}; } };
+  const db = { data: { settings: {} }, markDirty() {}, userById: (id) => (id === 'u2' ? u : null), syncAttrPoints() {}, gearOf() { return {}; }, giveItem(p, it) { (p.inventory ||= []).push(it); return it; } }; // butin de boss (10 % par boss)
   const g = new Game(db, { to: () => ({ emit() {} }), sockets: { sockets: new Map() } });
   g.startRun(1);
   const h = g.joinUser(u);

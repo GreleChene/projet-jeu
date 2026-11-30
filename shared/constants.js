@@ -446,6 +446,9 @@
     let ihp = 0, iarmor = 0, idmg = 0, ispeed = 0;
     for (const s of SLOTS) if (gear[s]) { const st = itemStats(gear[s]); ihp += st.hp || 0; iarmor += st.armor || 0; idmg += st.dmg || 0; ispeed += st.speed || 0; }
     const sb = { ...setBonuses(gear).bonus };
+    // effets secondaires des objets portés (forge comprise), plafonnés
+    for (const s of SLOTS) if (gear[s]) for (const [k, v] of itemAffixes(gear[s])) sb[k] = (sb[k] || 0) + v;
+    for (const [k, A] of Object.entries(AFFIXES)) if (A.cap && sb[k] > A.cap) sb[k] = A.cap;
     for (const [k, v] of Object.entries(skillBonus(o.skills))) sb[k] = (sb[k] || 0) + v;
     const A = ATTRIBUTES;
     const baseDmg = c.dmg * (1 + A.force.per * a.force + idmg + (sb.dmg || 0));
@@ -458,7 +461,7 @@
       speed: c.speed * (1 + A.vitesse.per * a.vitesse + ispeed + (sb.speed || 0)),
       crit: Math.min(0.8, (c.crit || 0.05) + A.critique.per * a.critique + (sb.crit || 0) + 0.05 * (up.at_crit || 0)),
       ultRate: (1 + (sb.ult || 0)) * (1 + 0.08 * (up.mg_focus || 0)),
-      range: c.range,
+      range: Math.round(c.range * (1 + (sb.range || 0))),
       leash: c.leash || 9999,
       // bonus de spécialisation (rayon d'aura, pièges, poison…)
       mods: Object.fromEntries(Object.entries(sb).filter(([k]) => SKILL_MODS[k]))
@@ -475,8 +478,10 @@
     return c.tier === 2 ? c.parent : cls;
   };
 
-  const SLOTS = ['head', 'body', 'legs', 'feet', 'weapon'];
-  const SLOT_NAMES = { head: 'Casque', body: 'Torse', legs: 'Pantalon', feet: 'Chaussures', weapon: 'Arme' };
+  // Emplacements : 5 pièces de set (casque, torse, pantalon, chaussures, arme) + 1 bijou (anneau ou amulette, hors set)
+  const SLOTS = ['head', 'body', 'legs', 'feet', 'weapon', 'jewel'];
+  const SET_SLOTS = ['head', 'body', 'legs', 'feet', 'weapon'];
+  const SLOT_NAMES = { head: 'Casque', body: 'Torse', legs: 'Pantalon', feet: 'Chaussures', weapon: 'Arme', jewel: 'Bijou' };
 
   // Raretés. « shape » = niveau de détail du dessin (1 à 4). La rareté mystique est secrète.
   const RARITIES = [
@@ -494,70 +499,147 @@
   }
 
   // Glaçons (coffres)
-  // Contenu : 60% set universel, 35% set de sa classe, 5% set d'une AUTRE classe (à échanger sur la place marchande)
+  // Contenu : 60% set universel (bijoux compris), 35% set de sa classe, 5% set d'une AUTRE classe (à échanger sur la place marchande)
   const GLACONS = { PRICE: 75, PER_BOSS: 1, START: 3, UNIVERSAL_CHANCE: 0.6, OTHER_CLASS_CHANCE: 0.05, FAST_OPEN_AFTER: 20, SCROLL_CHANCE: 0.03 };
-  // Recyclage : rapporte des Grêlons, une fraction du prix d'un glaçon selon la rareté (au maximum le prix d'un glaçon).
-  // Le montant suit automatiquement GLACONS.PRICE.
+  // Recyclage : rapporte des Grêlons, une fraction du prix d'un glaçon selon la rareté (au maximum le prix d'un glaçon),
+  // et des éclats de glace (pour la forge). Le montant en Grêlons suit automatiquement GLACONS.PRICE.
   const recycleValue = (r) => Math.max(1, Math.round(GLACONS.PRICE * Math.min(1, (RARITIES[r] || RARITIES[0]).recycle)));
+  const SHARDS = [1, 2, 4, 8, 15, 30]; // éclats de glace rendus par le recyclage, selon la rareté
+
+  // Forge : +1 à +5, chaque niveau ajoute 5 % aux statistiques de l'objet (effets secondaires compris).
+  // Niveau L d'un objet de rareté r : gold × L × (r + 1) Grêlons et shards × L × (r + 1) éclats de glace.
+  const FORGE = { MAX: 5, PER: 0.05, gold: 10, shards: 1 };
+  const forgeCost = (r, level) => ({ gold: FORGE.gold * level * (r + 1), shards: FORGE.shards * level * (r + 1) });
+  // éclats investis pour amener un objet de rareté r au niveau f (la moitié est rendue au recyclage)
+  const forgeShardsSpent = (r, f) => { let n = 0; for (let L = 1; L <= (f || 0); L++) n += forgeCost(r, L).shards; return n; };
+  const recycleShards = (it) => SHARDS[it.r] + Math.floor(forgeShardsSpent(it.r, it.f) / 2);
+
+  // Fusion : 3 objets de la même rareté → 1 objet de la rareté suivante (au hasard ; du même set si les 3 en sont).
+  // Coût en Grêlons et risque d'échec selon la rareté obtenue (index) ; en cas d'échec, 1 ou 2 des 3 objets disparaissent.
+  // Les légendaires ne se fusionnent pas (la rareté mystique reste un pur coup de chance).
+  const FUSION = { cost: [0, 20, 50, 120, 300], fail: [0, 0.1, 0.15, 0.2, 0.3], MAX_FROM: 3 };
+
+  // Butin des boss (défense de tour) : chaque boss vaincu a CHANCE de donner à chaque héros (joueur) une pièce
+  // du set de boss de son ère ; la rareté est tirée deux fois (la meilleure est gardée). Versé en fin de partie.
+  const BOSS_LOOT = { CHANCE: 0.1, SETS: { frost: 'hiver', poison: 'fleau', fire: 'magma', mix: 'chaos' } };
 
   /*
-   * Styles de dessin (formes) : heavy (lourd), cloth (étoffe), leather (cuir), worker (travail).
-   * Bonus de statistiques par style (multiplicateurs appliqués aux valeurs de base des emplacements).
+   * Puissance d'un objet (sert à équilibrer les modèles et au score ⚜ affiché) : PV ×1, défense ×1,6, dégâts ×1,5, vitesse ×0,8.
+   * Toutes les pièces d'un même emplacement ont le même budget de puissance (les sets de boss un peu plus) :
+   * une rareté de plus donne donc toujours un objet plus puissant (test dans equipment.test.js). Le style ne fait
+   * que répartir ce budget entre les statistiques.
    */
-  const STYLE_MODS = { heavy: { hp: 1, armor: 1.5 }, cloth: { hp: 0.6, armor: 0.5, dmg: 0.04 }, leather: { hp: 0.8, armor: 0.9, speed: 0.025 }, worker: { hp: 1.3, armor: 0.8 } };
-  const SLOT_BASE = { head: { hp: 0.05, armor: 0.015 }, body: { hp: 0.08, armor: 0.03 }, legs: { hp: 0.045, armor: 0.02 }, feet: { hp: 0.03, armor: 0.01 }, weapon: { dmg: 0.12 } };
+  const STAT_WEIGHT = { hp: 1, armor: 1.6, dmg: 1.5, speed: 0.8 };
+  const SLOT_BUDGET = { head: 0.09, body: 0.15, legs: 0.09, feet: 0.065, weapon: 0.195 };
+  const STYLE_SPLIT = {
+    heavy: { hp: 0.55, armor: 0.45 },
+    worker: { hp: 0.65, armor: 0.35 },
+    leather: { hp: 0.5, armor: 0.25, speed: 0.25 },
+    cloth: { hp: 0.45, armor: 0.15, dmg: 0.4 }
+  };
+  const FEET_SPLIT = { leather: { hp: 0.45, armor: 0.2, speed: 0.35 } }; // bottes de cuir : plus de vitesse
   const STYLE_NOUNS = {
     heavy: { head: 'Heaume', body: 'Cuirasse', legs: 'Jambières', feet: 'Solerets' },
     cloth: { head: 'Chapeau', body: 'Robe', legs: 'Chausses', feet: 'Souliers' },
     leather: { head: 'Capuche', body: 'Brigandine', legs: 'Pantalon', feet: 'Bottes' },
     worker: { head: 'Chapeau', body: 'Tablier', legs: 'Salopette', feet: 'Bottes' }
   };
+  function budgetStats(split, budget) {
+    const o = { hp: 0, armor: 0, dmg: 0, speed: 0 };
+    for (const [k, s] of Object.entries(split)) o[k] = +((budget * s) / STAT_WEIGHT[k]).toFixed(4);
+    return o;
+  }
 
   /*
-   * Sets. families = familles autorisées (null = toutes les classes).
-   * bonus[n] = bonus actif quand n pièces du set sont portées (hp/dmg/armor/speed/crit/atkspd/ult).
+   * Sets. families = familles autorisées (null = toutes les classes) ; weapon = répartition du budget de l'arme.
+   * bonus[n] = bonus actif quand n pièces du set sont portées : statistiques (hp/dmg/armor/speed/crit/atkspd/ult)
+   * et, à 5 pièces, un effet qui change le jeu (clé de SKILL_MODS). boss : set de boss (butin des boss de l'ère « era »).
    */
   const SETS = {
-    rempart: { name: 'Rempart', of: 'du Rempart', families: ['soldat'], style: 'heavy', main: '#b8c1cc', trim: '#4e6d95', bonus: { 2: { hp: 0.1 }, 4: { armor: 0.08 }, 5: { dmg: 0.15 } } },
-    arcaniste: { name: 'Arcaniste', of: 'de l’Arcaniste', families: ['mage'], style: 'cloth', main: '#3b5bb5', trim: '#f2c14e', bonus: { 2: { dmg: 0.1 }, 4: { ult: 0.25 }, 5: { dmg: 0.15 } } },
-    maitrebete: { name: 'Maître-bête', of: 'du Maître-bête', families: ['eleveur'], style: 'leather', main: '#6e4526', trim: '#2e9e57', bonus: { 2: { hp: 0.1 }, 4: { dmg: 0.12 }, 5: { ult: 0.25 } } },
-    faucon: { name: 'Œil-de-faucon', of: 'de l’Œil-de-faucon', families: ['archer'], style: 'leather', main: '#3f5a3a', trim: '#c8a24a', bonus: { 2: { crit: 0.05 }, 4: { atkspd: 0.15 }, 5: { dmg: 0.15 } } },
-    lamenuit: { name: 'Lame-nuit', of: 'de la Lame-nuit', families: ['assassin'], style: 'leather', main: '#2b2433', trim: '#e74c3c', bonus: { 2: { speed: 0.1 }, 4: { crit: 0.1 }, 5: { dmg: 0.2 } } },
-    barde: { name: 'Barde', of: 'du Barde', families: ['menestrel'], style: 'cloth', main: '#a33a6a', trim: '#f2c14e', bonus: { 2: { atkspd: 0.08 }, 4: { ult: 0.25 }, 5: { dmg: 0.12 } } },
-    // sets universels (toutes classes) : 5 pièces, arme comprise (un peu moins forte qu'une arme de classe)
-    voyageur: { name: 'Voyageur', of: 'du Voyageur', families: null, style: 'leather', main: '#9a6a3e', trim: '#5e3a1f', weapon: { dmg: 0.09, speed: 0.03 }, bonus: { 2: { speed: 0.06 }, 4: { hp: 0.1 }, 5: { dmg: 0.06 } } },
-    givre: { name: 'Givre éternel', of: 'du Givre éternel', families: null, style: 'heavy', main: '#bfe6ff', trim: '#2f6fd1', weapon: { dmg: 0.09, armor: 0.02 }, bonus: { 2: { armor: 0.05 }, 4: { hp: 0.12 }, 5: { dmg: 0.06 } } },
-    braise: { name: 'Braise', of: 'de Braise', families: null, style: 'cloth', main: '#9b2f4a', trim: '#ff7a1a', weapon: { dmg: 0.11 }, bonus: { 2: { dmg: 0.06 }, 4: { crit: 0.06 }, 5: { dmg: 0.06 } } },
+    rempart: { name: 'Rempart', of: 'du Rempart', families: ['soldat'], style: 'heavy', main: '#b8c1cc', trim: '#4e6d95', bonus: { 2: { hp: 0.1 }, 4: { armor: 0.08 }, 5: { dmg: 0.15, thorns: 0.12 } } },
+    arcaniste: { name: 'Arcaniste', of: 'de l’Arcaniste', families: ['mage'], style: 'cloth', main: '#3b5bb5', trim: '#f2c14e', bonus: { 2: { dmg: 0.1 }, 4: { ult: 0.25 }, 5: { dmg: 0.15, arcBurst: 0.15 } } },
+    maitrebete: { name: 'Maître-bête', of: 'du Maître-bête', families: ['eleveur'], style: 'leather', main: '#6e4526', trim: '#2e9e57', bonus: { 2: { hp: 0.1 }, 4: { dmg: 0.12 }, 5: { ult: 0.25, summonCap: 1, summonHp: 0.2 } } },
+    faucon: { name: 'Œil-de-faucon', of: 'de l’Œil-de-faucon', families: ['archer'], style: 'leather', main: '#3f5a3a', trim: '#c8a24a', bonus: { 2: { crit: 0.05 }, 4: { atkspd: 0.15 }, 5: { dmg: 0.15, pierceShot: 0.25 } } },
+    lamenuit: { name: 'Lame-nuit', of: 'de la Lame-nuit', families: ['assassin'], style: 'leather', main: '#2b2433', trim: '#e74c3c', bonus: { 2: { speed: 0.1 }, 4: { crit: 0.1 }, 5: { dmg: 0.2, killStealth: 2 } } },
+    barde: { name: 'Barde', of: 'du Barde', families: ['menestrel'], style: 'cloth', main: '#a33a6a', trim: '#f2c14e', bonus: { 2: { atkspd: 0.08 }, 4: { ult: 0.25 }, 5: { dmg: 0.12, auraHeal: 0.01 } } },
+    // sets universels (toutes classes) : 5 pièces, arme comprise (le même budget qu'une arme de classe, un peu moins de dégâts)
+    voyageur: { name: 'Voyageur', of: 'du Voyageur', families: null, style: 'leather', main: '#9a6a3e', trim: '#5e3a1f', weapon: { dmg: 0.88, speed: 0.12 }, bonus: { 2: { speed: 0.06 }, 4: { hp: 0.1 }, 5: { dmg: 0.06, secondWind: 0.3 } } },
+    givre: { name: 'Givre éternel', of: 'du Givre éternel', families: null, style: 'heavy', main: '#bfe6ff', trim: '#2f6fd1', weapon: { dmg: 0.88, armor: 0.12 }, bonus: { 2: { armor: 0.05 }, 4: { hp: 0.12 }, 5: { dmg: 0.06, frostTouch: 0.2 } } },
+    braise: { name: 'Braise', of: 'de Braise', families: null, style: 'cloth', main: '#9b2f4a', trim: '#ff7a1a', weapon: { dmg: 1 }, bonus: { 2: { dmg: 0.06 }, 4: { crit: 0.06 }, 5: { dmg: 0.06, emberTouch: 0.15 } } },
     // armes du Paysan (avant le choix de classe) : arme seule, sans armure
-    milice: { name: 'Milicien', of: 'du Milicien', families: ['habitant'], weaponOnly: true, style: 'worker', main: '#8a6a40', trim: '#c9a040', weapon: { dmg: 0.12, hp: 0.03 }, bonus: {} },
-    pelerin: { name: 'Pèlerin', of: 'du Pèlerin', families: ['habitant'], weaponOnly: true, style: 'leather', main: '#6b5a3a', trim: '#8fc0e0', weapon: { dmg: 0.1, speed: 0.04 }, bonus: {} }
+    milice: { name: 'Milicien', of: 'du Milicien', families: ['habitant'], weaponOnly: true, style: 'worker', main: '#8a6a40', trim: '#c9a040', weapon: { dmg: 0.92, hp: 0.08 }, bonus: {} },
+    pelerin: { name: 'Pèlerin', of: 'du Pèlerin', families: ['habitant'], weaponOnly: true, style: 'leather', main: '#6b5a3a', trim: '#8fc0e0', weapon: { dmg: 0.88, speed: 0.12 }, bonus: {} },
+    // sets de boss (toutes classes) : seulement sur les boss de la défense de tour (et par fusion de 3 de leurs pièces)
+    hiver: { name: 'Couronne de givre', of: 'de la Couronne de givre', families: null, boss: true, era: 'frost', budget: 1.08, style: 'heavy', main: '#e8f6ff', trim: '#4aa3df', weapon: { dmg: 0.9, armor: 0.1 }, bonus: { 2: { hp: 0.12 }, 4: { armor: 0.08 }, 5: { dmg: 0.1, critFreeze: 1 } } },
+    fleau: { name: 'Fléau putride', of: 'du Fléau putride', families: null, boss: true, era: 'poison', budget: 1.08, style: 'leather', main: '#4a6b2a', trim: '#b14cff', weapon: { dmg: 1 }, bonus: { 2: { dmg: 0.1 }, 4: { crit: 0.08 }, 5: { dmg: 0.1, plague: 0.2 } } },
+    magma: { name: 'Cœur de magma', of: 'du Cœur de magma', families: null, boss: true, era: 'fire', budget: 1.08, style: 'heavy', main: '#3a1d14', trim: '#ff7a1a', weapon: { dmg: 1 }, bonus: { 2: { dmg: 0.12 }, 4: { atkspd: 0.12 }, 5: { dmg: 0.1, magmaKill: 0.4 } } },
+    chaos: { name: 'Écho du Chaos', of: 'de l’Écho du Chaos', families: null, boss: true, era: 'mix', budget: 1.08, style: 'cloth', main: '#2b1f3a', trim: '#ff4fd8', weapon: { dmg: 1 }, bonus: { 2: { dmg: 0.12, hp: 0.06 }, 4: { ult: 0.25 }, 5: { dmg: 0.12, chaosStrike: 3 } } },
+    // bijoux : hors set (aucun bonus de set), seulement des effets secondaires
+    bijou: { name: 'Bijoux', of: '', families: null, jewel: true, style: 'cloth', main: '#f2c14e', trim: '#2fd6e0', bonus: {} }
   };
-  // Modèles d'objets : une pièce par emplacement et par set (les sets de classe ont aussi une arme)
+  // Modèles d'objets : une pièce par emplacement et par set (les sets de classe ont aussi une arme), plus les bijoux
   const TEMPLATES = {};
   for (const [sid, set] of Object.entries(SETS)) {
-    for (const slot of SLOTS) {
+    if (set.jewel) continue;
+    const mul = set.budget || 1;
+    for (const slot of SET_SLOTS) {
       if (set.weaponOnly && slot !== 'weapon') continue;
-      const base = SLOT_BASE[slot], m = STYLE_MODS[set.style];
-      if (slot === 'weapon' && set.weapon) { // arme aux statistiques propres (sets universels, Habitant)
-        TEMPLATES[`${sid}_${slot}`] = { set: sid, slot, style: set.style, families: set.families, name: `Arme ${set.of}`, hp: 0, armor: 0, dmg: 0, speed: 0, ...set.weapon };
-        continue;
-      }
+      const split = slot === 'weapon' ? set.weapon || { dmg: 1 } : (slot === 'feet' && FEET_SPLIT[set.style]) || STYLE_SPLIT[set.style];
       TEMPLATES[`${sid}_${slot}`] = {
-        set: sid, slot, style: set.style, families: set.families,
+        set: sid, slot, style: set.style, families: set.families, boss: !!set.boss,
         name: slot === 'weapon' ? `Arme ${set.of}` : `${STYLE_NOUNS[set.style][slot]} ${set.of}`,
-        hp: (base.hp || 0) * (m.hp || 1), armor: (base.armor || 0) * (m.armor || 1), dmg: (base.dmg || 0) + (slot !== 'weapon' ? m.dmg || 0 : 0), speed: slot === 'feet' ? (m.speed || 0) * 2 : m.speed || 0
+        ...budgetStats(split, SLOT_BUDGET[slot] * mul)
       };
     }
   }
+  // Bijoux : aucune statistique de base, seulement des effets secondaires (1 à 3 selon la rareté, plus forts que sur une armure)
+  TEMPLATES.bijou_anneau = { set: 'bijou', slot: 'jewel', families: null, jewel: true, name: 'Anneau', icon: '💍', hp: 0, armor: 0, dmg: 0, speed: 0 };
+  TEMPLATES.bijou_amulette = { set: 'bijou', slot: 'jewel', families: null, jewel: true, name: 'Amulette', icon: '📿', hp: 0, armor: 0, dmg: 0, speed: 0 };
   // Objets à usage unique (pas des pièces d'équipement) : trouvés dans les glaçons, échangeables et vendables.
   // Parchemin de mémoire : rend 1 point de compétence perdu lors d'une reconversion.
   TEMPLATES.memoire = { slot: 'consumable', consumable: 'skill', name: 'Parchemin de mémoire', icon: '📜', rarity: 3, desc: 'Rend 1 point de compétence perdu en reconversion', hp: 0, armor: 0, dmg: 0, speed: 0 };
   const isConsumable = (tid) => !!(TEMPLATES[tid] && TEMPLATES[tid].consumable);
   const setSize = (sid) => Object.values(TEMPLATES).filter((t) => t.set === sid).length;
+  const setTemplates = (sid) => Object.keys(TEMPLATES).filter((k) => TEMPLATES[k].set === sid);
   const STAT_NAMES = { hp: 'PV', dmg: 'dégâts', armor: 'défense', speed: 'vitesse', crit: 'critique', atkspd: 'vitesse d’attaque', ult: 'charge de l’ultime' };
-  // Bonus propres à une spécialisation (mécaniques de classe), affichés avec leur propre format
+
+  /*
+   * Effets secondaires (objets rares et plus, bijoux) : tirés au hasard à la création de l'objet, jamais deux fois le même.
+   * Valeur = base × multiplicateur de la rareté × 0,8 à 1,2 (bijoux : ×1,5). Le total porté est plafonné (cap).
+   * Les clés sont des statistiques (crit, atkspd, ult) ou des bonus spéciaux (SKILL_MODS).
+   */
+  const AFFIXES = {
+    leech: { name: 'Vol de vie', of: 'du vampire', base: 0.02, cap: 0.25 },
+    bossDmg: { name: 'Dégâts aux boss', of: 'du tueur de géants', base: 0.06, cap: 0.8 },
+    range: { name: 'Portée', of: 'de l’œil lointain', base: 0.05, cap: 0.35 },
+    harvest: { name: 'Récolte', of: 'du cueilleur', base: 0.1, cap: 1.5 },
+    ult: { name: 'Charge de l’ultime', of: 'de l’éveil', base: 0.06 },
+    summonHp: { name: 'PV des invocations', of: 'du dompteur', base: 0.1, cap: 1.5 },
+    crit: { name: 'Critique', of: 'de précision', base: 0.015 },
+    atkspd: { name: 'Vitesse d’attaque', of: 'de célérité', base: 0.03 }
+  };
+  const AFFIX_COUNT = [0, 0, 1, 2, 2, 3];        // pièces de set, selon la rareté
+  const JEWEL_AFFIX_COUNT = [1, 1, 2, 2, 3, 3];  // bijoux
+  const JEWEL_AFFIX_MUL = 1.5;
+  function rollAffixes(tid, r, rnd) {
+    const t = TEMPLATES[tid];
+    if (!t || t.consumable) return [];
+    rnd = rnd || Math.random;
+    const n = (t.jewel ? JEWEL_AFFIX_COUNT : AFFIX_COUNT)[r] || 0, keys = Object.keys(AFFIXES), out = [];
+    while (out.length < n && keys.length) {
+      const k = keys.splice(Math.floor(rnd() * keys.length), 1)[0];
+      const v = AFFIXES[k].base * (RARITIES[r] || RARITIES[0]).mult * (t.jewel ? JEWEL_AFFIX_MUL : 1) * (0.8 + 0.4 * rnd());
+      out.push([k, +v.toFixed(4)]);
+    }
+    return out;
+  }
+  // Effets secondaires d'un objet, forge comprise
+  const forgeMul = (item) => 1 + FORGE.PER * Math.max(0, Math.min(FORGE.MAX, (item && item.f) || 0));
+  const itemAffixes = (item) => ((item && item.a) || []).filter(([k]) => AFFIXES[k]).map(([k, v]) => [k, +(v * forgeMul(item)).toFixed(4)]);
+
+  // Bonus propres à une spécialisation (mécaniques de classe), effets secondaires et effets de set, affichés avec leur propre format
   const SKILL_MODS = {
-    leech: (v) => `+${Math.round(v * 100)} % de vol de vie`,
+    leech: (v) => `+${fmtNum(v * 100)} % de vol de vie`,
     frostMul: (v) => `+${Math.round(v * 100)} % de ralentissement du givre`,
     burnMul: (v) => `+${Math.round(v * 100)} % de dégâts de brûlure`,
     healMul: (v) => `+${Math.round(v * 100)} % de soins`,
@@ -579,11 +661,29 @@
     quakeCd: (v) => `onde de choc ${fmtNum(v)} s plus tôt`,
     quakeR: (v) => `+${Math.round(v * 100)} % de rayon de l’onde`,
     quakeStun: (v) => `+${fmtNum(v)} s d’étourdissement`,
-    charmChance: (v) => `+${Math.round(v * 100)} % de chance de charme`
+    charmChance: (v) => `+${Math.round(v * 100)} % de chance de charme`,
+    // effets secondaires des objets
+    bossDmg: (v) => `+${fmtNum(v * 100)} % de dégâts aux boss`,
+    range: (v) => `+${fmtNum(v * 100)} % de portée`,
+    harvest: (v) => `+${fmtNum(v * 100)} % de récolte`,
+    summonHp: (v) => `+${fmtNum(v * 100)} % de PV des invocations`,
+    // effets des sets à 5 pièces
+    thorns: (v) => `renvoie ${Math.round(v * 100)} % des dégâts reçus au corps à corps`,
+    arcBurst: (v) => `${Math.round(v * 100)} % de chance que l’attaque explose (50 % des dégâts autour)`,
+    pierceShot: (v) => `${Math.round(v * 100)} % de chance que le tir traverse les ennemis (3 au plus)`,
+    killStealth: (v) => `invisible ${fmtNum(v)} s après chaque élimination`,
+    auraHeal: (v) => `soigne les héros proches de ${fmtNum(v * 100)} % de leurs PV par seconde`,
+    secondWind: (v) => `une fois par manche, sous 25 % de PV (même sur un coup mortel), regagne ${Math.round(v * 100)} % de ses PV`,
+    frostTouch: (v) => `les attaques ralentissent de ${Math.round(v * 100)} % pendant 2 s`,
+    emberTouch: (v) => `les attaques brûlent (${Math.round(v * 100)} % des dégâts par seconde pendant 3 s)`,
+    critFreeze: (v) => `les coups critiques gèlent la cible ${fmtNum(v)} s (moins longtemps les boss)`,
+    plague: (v) => `les attaques empoisonnent (${Math.round(v * 100)} % des dégâts par seconde, 4 s) ; +15 % de dégâts aux monstres empoisonnés`,
+    magmaKill: (v) => `chaque élimination provoque une explosion de flammes (${Math.round(v * 100)} % des dégâts autour)`,
+    chaosStrike: (v) => `toutes les 8 s, l’attaque suivante inflige ×${v} dégâts`
   };
   const fmtNum = (v) => String(Math.round(v * 10) / 10).replace('.', ',');
   // Texte d'un bonus (statistique ou bonus de spécialisation)
-  const bonusText = (k, v) => (SKILL_MODS[k] ? SKILL_MODS[k](v) : `+${Math.round(v * 100)}% ${STAT_NAMES[k]}`);
+  const bonusText = (k, v) => (SKILL_MODS[k] ? SKILL_MODS[k](v) : `+${fmtNum(v * 100)}% ${STAT_NAMES[k]}`);
 
   // Un objet (modèle) est-il utilisable par cette classe ?
   function canUse(tid, cls) {
@@ -591,19 +691,29 @@
     if (!t || t.consumable) return false;
     return !t.families || t.families.includes(familyOf(cls));
   }
-  // Statistiques d'un objet selon sa rareté
+  // Statistiques d'un objet selon sa rareté et son niveau de forge
   function itemStats(item) {
     const t = TEMPLATES[item.t], r = RARITIES[item.r] || RARITIES[0];
     if (!t) return {};
-    const out = {};
-    for (const k of ['hp', 'armor', 'dmg', 'speed']) if (t[k]) out[k] = +(t[k] * r.mult).toFixed(3);
+    const out = {}, f = forgeMul(item);
+    for (const k of ['hp', 'armor', 'dmg', 'speed']) if (t[k]) out[k] = +(t[k] * r.mult * f).toFixed(4);
     return out;
   }
-  // Nom affiché : les armes prennent le nom de l'arme réelle de la classe (marteau, arbalète…)
+  // Score de puissance d'un objet (⚜) : statistiques pondérées, effets secondaires compris
+  function itemPower(item) {
+    const t = TEMPLATES[item && item.t];
+    if (!t || t.consumable) return 0;
+    let p = 0;
+    for (const [k, v] of Object.entries(itemStats(item))) p += v * (STAT_WEIGHT[k] || 1);
+    for (const [k, v] of itemAffixes(item)) p += (v / AFFIXES[k].base) * 0.03;
+    return Math.round(p * 100);
+  }
+  // Nom affiché : les armes prennent le nom de l'arme réelle de la classe (marteau, arbalète…) ; un bijou, celui de son 1er effet
   const WEAPON_KIND = { club: 'Gourdin', sword: 'Épée', hammer: 'Marteau', lance: 'Lance', staff: 'Bâton', whip: 'Fouet', scythe: 'Faux', bow: 'Arc', longbow: 'Arc long', crossbow: 'Arbalète', daggers: 'Dagues' };
   function itemName(item, cls) {
     const t = TEMPLATES[item && item.t];
     if (!t) return '?';
+    if (t.jewel) { const a = (item.a || [])[0]; return a && AFFIXES[a[0]] ? `${t.name} ${AFFIXES[a[0]].of}` : t.name; }
     if (t.slot !== 'weapon') return t.name;
     // arme universelle : prend la forme de l'arme de la classe du joueur
     if (!t.families) return `${(cls && CLASSES[cls] && WEAPON_KIND[CLASSES[cls].weapon]) || 'Arme'} ${SETS[t.set].of}`;
@@ -611,7 +721,7 @@
     const c = cls && familyOf(cls) === fam ? CLASSES[cls] : CLASSES[fam];
     return `${WEAPON_KIND[c.weapon] || 'Arme'} ${SETS[t.set].of}`;
   }
-  // Équipement porté et utilisable : { slot: {t, r} | null }
+  // Équipement porté et utilisable : { slot: {t, r, f, a} | null }
   function gearFor(cls, gear) {
     const out = {};
     for (const s of SLOTS) {
@@ -623,7 +733,7 @@
   // Nombre de pièces portées par set et bonus actifs
   function setBonuses(gear) {
     const count = {};
-    for (const it of Object.values(gear)) if (it) { const s = TEMPLATES[it.t].set; count[s] = (count[s] || 0) + 1; }
+    for (const it of Object.values(gear)) if (it && TEMPLATES[it.t]) { const s = TEMPLATES[it.t].set; count[s] = (count[s] || 0) + 1; }
     const bonus = {};
     const active = [];
     for (const [sid, n] of Object.entries(count)) {
@@ -633,10 +743,17 @@
     }
     return { count, bonus, active };
   }
+  // Pièce de set de boss tirée au hasard (rareté tirée deux fois, la meilleure est gardée)
+  function rollBossItem(era, rnd) {
+    rnd = rnd || Math.random;
+    const sid = BOSS_LOOT.SETS[era] || BOSS_LOOT.SETS.frost, list = setTemplates(sid);
+    const t = list[Math.floor(rnd() * list.length)], r = Math.max(rollRarity(rnd), rollRarity(rnd));
+    return { t, r, a: rollAffixes(t, r, rnd) };
+  }
   // Apparence d'une pièce pour le dessin
   function itemLook(item) {
     const t = TEMPLATES[item && item.t];
-    if (!t || !t.set) return null;
+    if (!t || !t.set || t.jewel) return null;
     const set = SETS[t.set], r = RARITIES[item.r] || RARITIES[0];
     return { style: t.style, shape: r.shape, main: set.main, trim: item.r >= 5 ? '#2fd6e0' : item.r >= 4 ? '#f2c14e' : set.trim, rune: item.r >= 5, rarity: item.r };
   }
@@ -1564,6 +1681,7 @@
     mini: { name: 'Mini-jeux', icon: '🎲' },
     familiers: { name: 'Familiers', icon: '🐾' },
     bastion: { name: 'Bastion', icon: '🧱' },
+    collection: { name: 'Collection', icon: '📚' },
     divers: { name: 'Divers', icon: '🎉' }
   };
   const nfmt = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '\u202f'); // 10 000
@@ -1599,6 +1717,26 @@
   achSeries('objets', 'mystic', '🌌', () => 'Trouve quelque chose d’inconnu…', [[1, 'L’inconnu', 'Porteur de l’inconnu']], { hidden: true });
   achSeries('objets', 'recycled', '♻️', (n) => `Recycle ${n} objets`, [[50, 'Recycleur', 'Recycleur'], [500, 'Ferrailleur', 'Ferrailleur']]);
   achSeries('objets', 'fullSet', '👑', () => 'Porte toutes les pièces d’un même set', [[1, 'Tenue complète', 'Tiré à quatre épingles']]);
+  achSeries('objets', 'fusions', '⚗️', (n) => (n === 1 ? 'Réussis une fusion d’objets' : `Réussis ${n} fusions d’objets`),
+    [[1, 'Apprenti alchimiste', 'Alchimiste'], [25, 'Maître alchimiste', 'Maître alchimiste'], [100, 'Grand œuvre', 'Faiseur d’or']]);
+  achSeries('objets', 'forged5', '🔨', (n) => (n === 1 ? 'Forge un objet jusqu’à +5' : `Forge ${n} objets jusqu’à +5`), [[1, 'Chef-d’œuvre', 'Forgeron'], [10, 'Maître de forge', 'Maître forgeron']]);
+  achSeries('objets', 'bossItems', '🎁', (n) => (n === 1 ? 'Obtiens une pièce d’un set de boss' : `Obtiens ${n} pièces de sets de boss`),
+    [[1, 'Butin de géant', 'Pilleur de boss'], [10, 'Trophées de guerre', 'Chasseur de reliques'], [40, 'Trésor des titans', 'Seigneur du butin']]);
+  // Collection : toutes les pièces d'un set trouvées au moins une fois (n'importe quelle rareté)
+  const COL_ACH = {
+    rempart: ['🛡️', 'Arsenal du Rempart', 'Garde du Rempart'], arcaniste: ['🔮', 'Grimoire complet', 'Grand arcaniste'],
+    maitrebete: ['🐾', 'Ménagerie d’équipement', 'Seigneur des bêtes'], faucon: ['🦅', 'Panoplie du faucon', 'Œil perçant'],
+    lamenuit: ['🗡️', 'Ombres réunies', 'Ombre de la nuit'], barde: ['🎻', 'Répertoire complet', 'Virtuose'],
+    voyageur: ['🧭', 'Bagage complet', 'Grand voyageur'], givre: ['❄️', 'Glacier complet', 'Cœur de givre'], braise: ['🔥', 'Brasier complet', 'Porte-flamme'],
+    bijou: ['💍', 'Écrin complet', 'Joaillier'],
+    hiver: ['👑', 'Trésor de l’hiver', 'Roi de l’hiver'], fleau: ['☣️', 'Trésor du fléau', 'Porteur de peste'],
+    magma: ['🌋', 'Trésor du magma', 'Enfant du magma'], chaos: ['🌀', 'Trésor du chaos', 'Avatar du chaos']
+  };
+  for (const [sid, [icon, name, title]] of Object.entries(COL_ACH)) {
+    achSeries('collection', `col_${sid}`, icon, (n) => `Trouve les ${n} pièces du set ${SETS[sid].name}${SETS[sid].boss ? ' (butin de boss)' : ''}`, [[setSize(sid), name, title]]);
+  }
+  const COLLECTION_SIZE = Object.keys(TEMPLATES).filter((k) => !TEMPLATES[k].consumable).length;
+  achSeries('collection', 'colTotal', '📚', (n) => `Trouve ${n} pièces d’équipement différentes`, [[30, 'Antiquaire', 'Antiquaire'], [COLLECTION_SIZE, 'Musée complet', 'Conservateur du musée']]);
   // place marchande
   achSeries('marche', 'sold', '💰', (n) => (n === 1 ? 'Vends un objet sur la place marchande' : `Vends ${n} objets sur la place marchande`), [[1, 'Première vente', 'Marchand'], [50, 'Négociant', 'Négociant']]);
   achSeries('marche', 'bought', '🛍️', (n) => `Achète ${n} objets sur la place marchande`, [[10, 'Client fidèle', 'Client fidèle']]);
@@ -1651,6 +1789,8 @@
     best_mine_20: 1, best_foret_20: 1, best_champ_20: 1, petRarity_4: 1, bastionWins_1: 1, bastionZones_3: 2, bastionSynergy_12: 1,
     achCount_10: 1, achCount_50: 3
   };
+  // collections des sets de boss : bien plus dures (le Chaos ne tombe qu'en toute fin de partie)
+  for (const sid of Object.keys(SETS)) if (SETS[sid].boss) ACH_REWARD_OVERRIDE[`col_${sid}_${setSize(sid)}`] = sid === 'chaos' ? 3 : 2;
   for (const a of ACHIEVEMENTS) {
     const o = ACH_REWARD_OVERRIDE[a.id];
     a.reward = typeof o === 'object' ? o : ACH_REWARD_TIERS[Math.min(ACH_REWARD_TIERS.length - 1, o !== undefined ? o : a.tier)];
@@ -1658,5 +1798,5 @@
   const achRewardText = (r) => [r.gold ? `${r.gold} Grêlons` : '', r.glacons ? `${r.glacons} glaçon${r.glacons > 1 ? 's' : ''}` : '',
     r.egg ? `${r.egg} œuf${r.egg > 1 ? 's' : ''} mystère` : ''].filter(Boolean).join(' + ');
 
-  return { BASTION, bastionCost, bastionCostText, bastionXp, bastionPlanZone, bastionPlanName, bastionPlanKeys, ACH_CATS, ACHIEVEMENTS, achRewardText, bastionBossCap, miniCostText, isTrophyCost, miniGrelons, PETS, petPower, petMaxHp, petStage, petName, petSprite, petFxText, MINI, miniStats, miniUpgradeCost, miniUpgradeIds, miniJackpotMul, miniDecor, RESOURCES, RES_IDS, TOWER_RES, HARVEST, upgradeResCost, canPay, costText, TOWER_SPECS, WALLS, passiveLines, summonEffects, SUMMON_EVERY, SUMMON_RESPAWN, SUMMON_SECOND_RANK, POST_ULT, SUMMONS, SUMMON_CAP, SUMMON_CAP_MAX, SUMMON_RANK_POWER, requiredRank, summonRanks, summonText, ultUnlocked, SKILL_MODS, bonusText, isConsumable, setSize, BUILDING_VARIANTS, MODES, DIFFICULTIES, equivalentWave, eraFor, HOUSE_RESPEC_REFUND, houseSpent, HOUSE_UPGRADES, HOUSE_SPECIALS, houseCost, houseOf, houseHp, houseHeal, houseSpecial, placeBuilding, SKILLS, SKILL_TREE, INITIATION, startedBranch, SKILL_MAX_RANK, skillsOfFamily, skillPoints, skillBonus, BUILDINGS, buildingPos, BALANCE, NET, WORLD, PALETTE, CLASSES, BASE_CLASSES, CLASS_IDS, specsOf, PROGRESSION, ATTRIBUTES, ATTR_IDS, emptyAttrs, computeStats, familyOf, SLOTS, SLOT_NAMES, RARITIES, rollRarity, GLACONS, recycleValue, SETS, TEMPLATES, STAT_NAMES, canUse, itemStats, itemName, gearFor, setBonuses, itemLook, WEAPON_METAL, AI_OPTIONS, DEFAULT_AI, sectorOf, AUTO_EVERY, autoSlots, nextAutoSlot, hhmm, CHAT, LOOK_OPTIONS, DEFAULT_LOOK, randomLook, sanitizeLook, MOBS, MOB_IDS, BOSS_WAVES, UPGRADES, ERAS, eraOfWave };
+  return { BASTION, bastionCost, bastionCostText, bastionXp, bastionPlanZone, bastionPlanName, bastionPlanKeys, ACH_CATS, ACHIEVEMENTS, COLLECTION_SIZE, achRewardText, bastionBossCap, miniCostText, isTrophyCost, miniGrelons, PETS, petPower, petMaxHp, petStage, petName, petSprite, petFxText, MINI, miniStats, miniUpgradeCost, miniUpgradeIds, miniJackpotMul, miniDecor, RESOURCES, RES_IDS, TOWER_RES, HARVEST, upgradeResCost, canPay, costText, TOWER_SPECS, WALLS, passiveLines, summonEffects, SUMMON_EVERY, SUMMON_RESPAWN, SUMMON_SECOND_RANK, POST_ULT, SUMMONS, SUMMON_CAP, SUMMON_CAP_MAX, SUMMON_RANK_POWER, requiredRank, summonRanks, summonText, ultUnlocked, SKILL_MODS, bonusText, isConsumable, setSize, BUILDING_VARIANTS, MODES, DIFFICULTIES, equivalentWave, eraFor, HOUSE_RESPEC_REFUND, houseSpent, HOUSE_UPGRADES, HOUSE_SPECIALS, houseCost, houseOf, houseHp, houseHeal, houseSpecial, placeBuilding, SKILLS, SKILL_TREE, INITIATION, startedBranch, SKILL_MAX_RANK, skillsOfFamily, skillPoints, skillBonus, BUILDINGS, buildingPos, BALANCE, NET, WORLD, PALETTE, CLASSES, BASE_CLASSES, CLASS_IDS, specsOf, PROGRESSION, ATTRIBUTES, ATTR_IDS, emptyAttrs, computeStats, familyOf, SLOTS, SLOT_NAMES, RARITIES, rollRarity, GLACONS, recycleValue, SETS, TEMPLATES, STAT_NAMES, canUse, itemStats, itemName, gearFor, setBonuses, itemLook, WEAPON_METAL, SET_SLOTS, SHARDS, FORGE, forgeCost, forgeShardsSpent, recycleShards, FUSION, BOSS_LOOT, STAT_WEIGHT, SLOT_BUDGET, AFFIXES, AFFIX_COUNT, JEWEL_AFFIX_COUNT, JEWEL_AFFIX_MUL, rollAffixes, itemAffixes, forgeMul, itemPower, setTemplates, rollBossItem, AI_OPTIONS, DEFAULT_AI, sectorOf, AUTO_EVERY, autoSlots, nextAutoSlot, hhmm, CHAT, LOOK_OPTIONS, DEFAULT_LOOK, randomLook, sanitizeLook, MOBS, MOB_IDS, BOSS_WAVES, UPGRADES, ERAS, eraOfWave };
 });

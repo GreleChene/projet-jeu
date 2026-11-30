@@ -44,6 +44,8 @@ const ADMIN_DEFAULT_PASSWORD = process.env.ADMIN_PASSWORD || 'Malachene';
   }
 }
 const isAdmin = (u) => !!u && u.pseudoLower === ADMIN_PSEUDO && u.role === 'admin';
+// Équipement : fusion, forge, recyclage, favoris, tenues (server/equipment.js)
+const EQ = require('./equipment').create({ db, lockOf: (u, uid) => lockOf(u, uid), ach });
 // La salle du Conseil (tchat du site) : chaque message compte pour les succès
 const { createChat, ChatError } = require('./chat');
 const chat = createChat({ db, AC, isAdmin, titleOf: ach.titleOf, onPost: (u, m) => {
@@ -112,6 +114,7 @@ function publicUser(u) {
   return {
     id: u.id, pseudo: u.pseudo, role: isAdmin(u) ? 'admin' : 'player', cls: u.cls, level: u.level, xp: u.xp, xpNext: GD.PROGRESSION.xpForLevel(u.level),
     gold: u.gold, look: u.look, inventory: u.inventory, equip: u.equip, glacons: u.glacons, glaconsOpened: u.glaconsOpened || 0, ai: u.ai, stats: u.stats, inRun: game.heroes.has(u.id),
+    shards: u.shards || 0, outfits: (u.outfits || []).slice(0, 3), found: u.found || {},
     attrs: u.attrs, attrPoints: u.attrPoints, skills: u.skills || {}, house: GD.houseOf(u), skillLost: u.skillLost || 0, twitchName: u.twitchName || null, mysticFound: !!u.mysticFound,
     locked: Object.fromEntries(u.inventory.map((it) => [it.uid, lockOf(u, it.uid)]).filter(([, l]) => l)),
     incomingTrades: db.data.trades.filter((t) => t.toId === u.id).length,
@@ -388,10 +391,7 @@ function takeItem(u, uid) {
   for (const s of GD.SLOTS) if (u.equip[s] === uid) delete u.equip[s];
   return it;
 }
-function giveItem(u, it) {
-  u.inventory.push({ ...it, at: Date.now() });
-  if (it.r >= 5) u.mysticFound = true; // la rareté secrète est découverte
-}
+function giveItem(u, it) { return db.giveItem(u, it); } // collection à jour, favori retiré
 function refreshUser(u) { const h = game.heroes.get(u.id); if (h) game.refreshHero(h); }
 // Annule ventes et échanges qui concernent un objet qui a changé de main
 function purgeItem(uid) {
@@ -433,20 +433,31 @@ app.post('/api/inventory/use', auth, (req, res) => {
   res.json({ user: publicUser(u) });
 });
 
-app.post('/api/inventory/recycle', auth, (req, res) => {
-  const u = req.user;
-  const it = findItem(u, (req.body || {}).uid);
-  if (!it) return res.status(400).json({ error: 'Objet introuvable' });
-  if (isWorn(u, it.uid)) return res.status(400).json({ error: 'Retire d’abord cet objet.' });
-  const lock = lockOf(u, it.uid);
-  if (lock) return res.status(400).json({ error: `Cet objet est en ${lock}.` });
-  const gain = GD.recycleValue(it.r);
-  takeItem(u, it.uid);
-  u.gold += gain;
-  ach.add(u, 'recycled');
+// Actions d'équipement : erreur « joueur » → 400 avec le message
+function eqReply(res, u, fn) {
+  let out;
+  try { out = fn(); } catch (e) {
+    if (e instanceof EQ.EquipError) return res.status(400).json({ error: e.message });
+    throw e;
+  }
   afterProfileChange(u);
-  res.json({ user: publicUser(u), gain });
-});
+  res.json({ user: publicUser(u), ...(out || {}) });
+}
+app.post('/api/inventory/recycle', auth, (req, res) => eqReply(res, req.user, () => { const g = EQ.recycle(req.user, String((req.body || {}).uid || '')); return { gain: g.gold, shards: g.shards }; }));
+// recyclage groupé des objets communs et peu communs (ni portés, ni favoris, ni en vente, ni dans une tenue)
+app.post('/api/inventory/recycle-bulk', auth, (req, res) => eqReply(res, req.user, () => EQ.recycleBulk(req.user, 1)));
+// favori ⭐ : protège un objet du recyclage et de la fusion
+app.post('/api/inventory/fav', auth, (req, res) => eqReply(res, req.user, () => ({ fav: EQ.toggleFav(req.user, String((req.body || {}).uid || '')) })));
+// forge : +1 niveau (Grêlons + éclats de glace)
+app.post('/api/inventory/forge', auth, (req, res) => eqReply(res, req.user, () => { const r = EQ.forge(req.user, String((req.body || {}).uid || '')); return { level: r.item.f, cost: r.cost }; }));
+// fusion de 3 objets de même rareté
+app.post('/api/inventory/fuse', auth, (req, res) => eqReply(res, req.user, () => {
+  const u = req.user, r = EQ.fuse(u, ((req.body || {}).uids || []).slice(0, 3));
+  if (r.ok && r.item.r >= 4) game.pushFeed(r.item.r >= 5 ? `🌌 ${u.pseudo} obtient quelque chose d’inconnu par fusion…` : `⚗️ ${u.pseudo} fusionne un objet légendaire : ${GD.itemName(r.item, u.cls)} !`);
+  return { fusion: r };
+}));
+// tenues enregistrées : enregistrer / porter / renommer / supprimer
+app.post('/api/me/outfit', auth, (req, res) => eqReply(res, req.user, () => { const b = req.body || {}; return EQ.outfit(req.user, String(b.action || ''), b.i, b.name); }));
 
 app.post('/api/glacons/buy', auth, (req, res) => {
   const u = req.user;
@@ -465,8 +476,7 @@ app.post('/api/glacons/open', auth, (req, res) => {
   if (u.inventory.length >= 300) return res.status(400).json({ error: 'Inventaire plein (300 objets) : recycle des objets.' });
   u.glacons--;
   u.glaconsOpened = (u.glaconsOpened || 0) + 1;
-  const item = rollItem(u.cls);
-  giveItem(u, item);
+  const item = giveItem(u, EQ.rollItem(u.cls));
   if (!GD.isConsumable(item.t)) { if (item.r >= 3) ach.add(u, 'epic'); if (item.r >= 4) ach.add(u, 'legendary'); }
   db.markDirty();
   // la rareté secrète n'est jamais nommée publiquement
@@ -476,29 +486,8 @@ app.post('/api/glacons/open', auth, (req, res) => {
   res.json({ user: publicUser(u), item });
 });
 
-// Contenu d'un glaçon : 60% universel, 35% set de sa classe (moins si la classe a moins de 5 objets), 5% set d'une autre classe
-function rollItem(cls) {
-  // parfois un parchemin de mémoire à la place d'une pièce d'équipement
-  if (Math.random() < GD.GLACONS.SCROLL_CHANCE) return { uid: crypto.randomUUID(), t: 'memoire', r: GD.TEMPLATES.memoire.rarity, at: Date.now() };
-  const all = Object.keys(GD.TEMPLATES).filter((t) => !GD.isConsumable(t));
-  const fam = GD.familyOf(cls);
-  const universal = all.filter((t) => !GD.TEMPLATES[t].families);
-  const mine = all.filter((t) => GD.TEMPLATES[t].families && GD.TEMPLATES[t].families.includes(fam));
-  const others = all.filter((t) => GD.TEMPLATES[t].families && !GD.TEMPLATES[t].families.includes(fam));
-  const x = Math.random();
-  const G = GD.GLACONS;
-  // la part « classe » est réduite si la classe a peu d'objets (ex. Habitant : 2 armes seulement)
-  const mineChance = (1 - G.UNIVERSAL_CHANCE - G.OTHER_CLASS_CHANCE) * Math.min(1, mine.length / 5);
-  let pool;
-  if (x < G.OTHER_CLASS_CHANCE) pool = others;
-  else if (x < G.OTHER_CLASS_CHANCE + mineChance) pool = mine;
-  else pool = universal;
-  const t = pool[Math.floor(Math.random() * pool.length)];
-  return { uid: crypto.randomUUID(), t, r: GD.rollRarity(), at: Date.now() };
-}
-
 /* ============================== Place marchande ============================== */
-const pubItem = (it) => (it ? { uid: it.uid, t: it.t, r: it.r } : null);
+const pubItem = (it) => (it ? { uid: it.uid, t: it.t, r: it.r, f: it.f || 0, a: it.a || [] } : null);
 const pseudoOf = (id) => (db.userById(id) || {}).pseudo || '?';
 
 app.get('/api/market', auth, (req, res) => {

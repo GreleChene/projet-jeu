@@ -261,9 +261,9 @@ module.exports = {
     return best;
   },
 
-  hitUnit(u, dmg, onHit) {
+  hitUnit(u, dmg, onHit, src) {
     if (u.isBuilding) this.damageBuilding(u, dmg);
-    else if (this.heroes.get(u.id) === u) this.damageHero(u, dmg, onHit);
+    else if (this.heroes.get(u.id) === u) this.damageHero(u, dmg, onHit, false, src);
     else this.damageAlly(u, dmg);
   },
 
@@ -291,7 +291,7 @@ module.exports = {
       this.shoot({ kind: d.ranged, side: 'mob', x: m.x, y: m.y - 6, tx, ty, dmg: m.dmg, speed: 360, homing: false, onHit: this.scaledOnHit(d.onHit), life: 2.5 });
       return;
     }
-    if (t) this.hitUnit(t, m.dmg, this.scaledOnHit(d.onHit));
+    if (t) this.hitUnit(t, m.dmg, this.scaledOnHit(d.onHit), m);
     else this.damageTower(m.dmg);
   },
 
@@ -388,11 +388,14 @@ module.exports = {
     // Marque de la tour (tour d'attaque)
     if (opts.extra && opts.extra.markV) m.status.mark = { t: 4, v: Math.max(opts.extra.markV, (m.status.mark && m.status.mark.v) || 0) };
     if (m.status.acid) amount *= 1 + m.status.acid.v;
+    // effet secondaire « dégâts aux boss »
+    if (m.boss && owner && owner.mods && owner.mods.bossDmg) amount *= 1 + owner.mods.bossDmg;
     m.hp -= amount;
-    // Barbare : se soigne d'une part des dégâts infligés
+    // vol de vie : barbare (rage) et effet secondaire des objets
     if (owner && owner.cls && !opts.dot && !opts.byAlly && owner.alive) {
       const rc = CLASSES[owner.cls] && CLASSES[owner.cls].rage;
-      if (rc) owner.hp = Math.min(owner.maxHp, owner.hp + amount * (rc.leech + ((owner.mods && owner.mods.leech) || 0)));
+      const leech = (rc ? rc.leech : 0) + ((owner.mods && owner.mods.leech) || 0);
+      if (leech) owner.hp = Math.min(owner.maxHp, owner.hp + amount * leech);
       // Bénédiction (tour de soin) : vol de vie pour tous les héros
       if (this.run.upgrades.so_leech) owner.hp = Math.min(owner.maxHp, owner.hp + amount * 0.01 * this.run.upgrades.so_leech);
     }
@@ -424,17 +427,25 @@ module.exports = {
       this.numBudget = (this.numBudget || 0) + 1;
       if (this.numBudget < 30) this.fx(['num', Math.round(m.x), Math.round(m.y - m.size - 6), Math.round(amount), opts.crit ? 1 : 0]);
     }
-    if (m.hp <= 0) { this.onMobDeath(m, owner); return true; }
+    if (m.hp <= 0) { this.onMobDeath(m, owner, opts); return true; }
     return false;
   },
 
-  onMobDeath(m, killer) {
+  onMobDeath(m, killer, opts) {
     const d = MOBS[m.type];
     this.fx(['death', Math.round(m.x), Math.round(m.y), MOB_IDS.indexOf(m.type), m.boss ? 1 : 0]);
     const mult = m.elite ? 4 : 1;
     const hero = killer && this.heroes.get(killer.id) === killer ? killer : null;
     if (hero) {
       hero.runKills++;
+      const mods = hero.mods || {};
+      // Lame-nuit : invisible après une élimination
+      if (mods.killStealth) hero.buffs.stealth = Math.max(hero.buffs.stealth || 0, mods.killStealth);
+      // Cœur de magma : explosion de flammes (pas en chaîne)
+      if (mods.magmaKill && !(opts && opts.magma)) {
+        this.fx(['boom', Math.round(m.x), Math.round(m.y), 90, 0]);
+        for (const o of this.mobsInRadius(m.x, m.y, 90)) if (o !== m && o.hp > 0) this.damageMob(o, hero.dmg * mods.magmaKill, hero, { splash: true, magma: true, onHit: { burn: hero.dmg * 0.1, dur: 3 } });
+      }
       this.reward(hero, d.xp * mult, d.gold * mult);
       const u = hero.userId && this.db.userById(hero.userId);
       if (u) { u.stats.kills++; if (m.boss) u.stats.bossKills++; }

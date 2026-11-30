@@ -259,7 +259,7 @@
     lerpMap(heroes, dt, 14); lerpMap(mobs, dt, 12); lerpMap(allies, dt, 12);
     for (const f of fx) {
       f.t += dt;
-      if (f.k === 'part') { f.x += f.vx * dt; f.y += f.vy * dt; f.vy += 400 * dt; }
+      if (f.k === 'part') { f.x += f.vx * dt; f.y += f.vy * dt; if (!f.float) f.vy += 400 * dt; } // float : étincelle qui monte (aura)
     }
     fx = fx.filter((f) => f.t < f.dur);
     for (const f of feed) f.t += dt;
@@ -408,10 +408,49 @@
     A.drawPet(ctx, pt[0], p.x, p.y, { size: 14, maxH: 42, t: time + id, facing: tx > p.x + 1 ? 0 : tx < p.x - 1 ? Math.PI : h.facing, stage: pt[1], moving: d > 3 });
   }
 
+  // Aura des beaux objets : légendaire (dorée) ou mystique (irisée), plus forte avec le nombre de pièces portées
+  function gearAura(info) {
+    if (info._aura !== undefined) return info._aura;
+    let best = -1, n = 0;
+    for (const it of Object.values(info.gear || {})) if (it && it.r >= 4) { n++; best = Math.max(best, it.r); }
+    return (info._aura = best < 0 ? null : { mystic: best >= 5, n });
+  }
+  function drawAura(id, h, au) {
+    const hue = au.mystic ? (time * 70 + id * 47) % 360 : 36, sat = au.mystic ? 95 : 100, lum = au.mystic ? 66 : 58;
+    const k = Math.min(1, 0.55 + 0.15 * au.n), pulse = 0.75 + 0.25 * Math.sin(time * 3 + id);
+    const cy = h.y - HERO_TOP * 0.42, rx = HERO_TOP * (0.5 + 0.04 * au.n), ry = HERO_TOP * (0.68 + 0.04 * au.n);
+    ctx.save();
+    // colonne de lumière qui monte du sol (comme un butin rare)
+    const bw = HERO_TOP * 0.36, bh = HERO_TOP * (1.5 + 0.1 * au.n);
+    const beam = ctx.createLinearGradient(0, h.y, 0, h.y - bh);
+    beam.addColorStop(0, `hsla(${hue},${sat}%,${lum + 10}%,${0.45 * k * pulse})`);
+    beam.addColorStop(1, `hsla(${hue},${sat}%,${lum + 10}%,0)`);
+    ctx.fillStyle = beam;
+    ctx.beginPath(); ctx.ellipse(h.x, h.y, bw, HERO_TOP * 0.12, 0, 0, Math.PI); ctx.lineTo(h.x - bw * 0.7, h.y - bh); ctx.lineTo(h.x + bw * 0.7, h.y - bh); ctx.closePath(); ctx.fill();
+    // halo autour du héros
+    const g = ctx.createRadialGradient(h.x, cy, 2, h.x, cy, ry);
+    g.addColorStop(0, `hsla(${hue},${sat}%,${lum}%,${0.6 * k * pulse})`);
+    g.addColorStop(0.55, `hsla(${hue},${sat}%,${lum}%,${0.3 * k * pulse})`);
+    g.addColorStop(1, `hsla(${hue},${sat}%,${lum}%,0)`);
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.ellipse(h.x, cy, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+    // anneau au sol
+    ctx.globalAlpha = 0.8 * k * pulse; ctx.lineWidth = 3; ctx.strokeStyle = `hsl(${au.mystic ? (hue + 120) % 360 : 45},100%,${au.mystic ? 72 : 62}%)`;
+    ctx.beginPath(); ctx.ellipse(h.x, h.y + 1, HERO_TOP * 0.4, HERO_TOP * 0.14, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+    // étincelles qui montent
+    if (Math.random() < 0.05 + 0.035 * au.n) {
+      fx.push({ k: 'part', x: h.x + (Math.random() - 0.5) * HERO_TOP * 0.7, y: h.y - Math.random() * HERO_TOP * 0.8, vx: 0, vy: -35, dur: 0.9, t: 0, float: true,
+        color: au.mystic ? `hsl(${(hue + Math.random() * 160) % 360},95%,70%)` : (Math.random() < 0.5 ? '#ffd34d' : '#ff9f1a'), size: 3 });
+    }
+  }
+
   function drawHeroEnt(id, h) {
     const info = roster.get(id);
     if (!info) return;
     if (h.f & HF.DEAD) { ctx.save(); ctx.translate(h.x, h.y); ctx.scale(GRAVE_SCALE, GRAVE_SCALE); A.drawGrave(ctx, 0, 0, time); ctx.restore(); return; }
+    const au = !(h.f & HF.STEALTH) && gearAura(info);
+    if (au) drawAura(id, h, au);
     if (h.f & HF.ULT) {
       ctx.save(); ctx.globalAlpha = 0.35 + 0.2 * Math.sin(time * 6);
       ctx.beginPath(); ctx.ellipse(h.x, h.y + 1, HERO_TOP * 0.42, HERO_TOP * 0.16, 0, 0, Math.PI * 2); ctx.fillStyle = CLASSES[info.cls].color; ctx.fill(); ctx.restore();
