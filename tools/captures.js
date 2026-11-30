@@ -73,7 +73,7 @@ function startServer() {
       p.on('pageerror', (e) => console.log('Erreur de page :', e.message));
       await p.goto(U + '/'); await p.waitForTimeout(1200);
       const tab = A.onglet || 'battle';
-      await p.click(`[data-tab="${tab}"]`); await p.waitForTimeout(700);
+      await p.evaluate((t) => document.querySelector(`#tabs [data-tab="${t}"]`).click(), tab); await p.waitForTimeout(700); // onglet d’une autre rubrique : bouton caché
       const file = path.join(OUT, `joueur-${tab}${A.mobile ? '-mobile' : ''}.png`);
       await p.screenshot({ path: file, fullPage: true });
       console.log('écrit :', path.relative(ROOT, file));

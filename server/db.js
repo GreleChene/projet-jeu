@@ -147,6 +147,8 @@ function migrateUser(u) {
   if (!u.petsV1) { u.pets = { list: [], active: [], main: null, ...(u.pets || {}) }; u.petsV1 = true; }
   // équipement v5 : effets secondaires (tirés pour les objets rares et plus déjà possédés), éclats de glace (forge),
   // tenues enregistrées et collection (modèles déjà trouvés, d'après l'inventaire)
+  // guide des débuts : les joueurs déjà avancés ont sans doute personnalisé leur héros
+  if (!u.guideV1) { if (u.level > 1) u.guide = { ...(u.guide || {}), look: true }; u.guideV1 = true; }
   // forge ligne par ligne : les anciens niveaux (sur toutes les stats) vont sur la ligne principale de l'objet
   if (!u.gearV6) {
     for (const it of u.inventory) {

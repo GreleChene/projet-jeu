@@ -13,6 +13,7 @@ const mini = require('./mini');
 const bastion = require('./bastion');
 const pets = require('./pets');
 const ach = require('./achievements');
+const PF = require('./profile'); // notifications gardées, historique des parties, guide des débuts
 const AC = require('./anticheat');
 const GD = require('../shared/constants');
 
@@ -109,6 +110,13 @@ function rateLimited(key) {
   return a.n > 10;
 }
 
+// pastilles « à faire » : énergie des mini-jeux pleine, œufs prêts à éclore (calculé sans modifier le profil)
+function todoOf(u) {
+  const now = Date.now(), M = GD.MINI, m = u.mini || {};
+  const energy = m.energy === undefined ? M.ENERGY_MAX : Math.min(M.ENERGY_MAX, m.energy + Math.floor((now - (m.energyAt || now)) / (M.ENERGY_HOURS * 3600e3)));
+  const eggsReady = ((u.pets && u.pets.eggs) || []).filter((e) => e.hatchAt <= now).length;
+  return { energyFull: energy >= M.ENERGY_MAX, energy, eggsReady };
+}
 function publicUser(u) {
   ach.check(u); // succès atteints depuis la dernière réponse (glaçons, marché, mini-jeux, niveau…)
   return {
@@ -118,6 +126,8 @@ function publicUser(u) {
     attrs: u.attrs, attrPoints: u.attrPoints, skills: u.skills || {}, house: GD.houseOf(u), skillLost: u.skillLost || 0, twitchName: u.twitchName || null, mysticFound: !!u.mysticFound,
     locked: Object.fromEntries(u.inventory.map((it) => [it.uid, lockOf(u, it.uid)]).filter(([, l]) => l)),
     incomingTrades: db.data.trades.filter((t) => t.toId === u.id).length,
+    todo: todoOf(u), notifs: (u.notifs || []).slice(-30), notifSeen: u.notifSeen || 0, runLog: (u.runLog || []).slice(-20), guide: PF.guideState(u),
+    trash: (EQ.purgeTrash(u), u.trash).map((x) => ({ ...x.it, gold: x.gold, shards: x.shards, trashAt: x.at })),
     ach: ach.publicState(u), title: ach.titleOf(u)
   };
 }
@@ -199,6 +209,7 @@ app.put('/api/me/look', auth, (req, res) => {
   // toute valeur envoyée doit être valide (pas de correction silencieuse côté client)
   for (const k of Object.keys(clean)) if (b[k] !== undefined && b[k] !== clean[k]) return res.status(400).json({ error: 'Apparence invalide' });
   req.user.look = clean;
+  req.user.guide = { ...(req.user.guide || {}), look: true }; // guide des débuts
   afterProfileChange(req.user);
   res.json({ user: publicUser(req.user) });
 });
@@ -446,6 +457,16 @@ function eqReply(res, u, fn) {
 app.post('/api/inventory/recycle', auth, (req, res) => eqReply(res, req.user, () => { const g = EQ.recycle(req.user, String((req.body || {}).uid || '')); return { gain: g.gold, shards: g.shards }; }));
 // recyclage groupé des objets communs et peu communs (ni portés, ni favoris, ni en vente, ni dans une tenue)
 app.post('/api/inventory/recycle-bulk', auth, (req, res) => eqReply(res, req.user, () => EQ.recycleBulk(req.user, 1)));
+// corbeille : restaurer un objet recyclé (uid) ou tout ('all'), en rendant les Grêlons et éclats gagnés
+app.post('/api/inventory/restore', auth, (req, res) => eqReply(res, req.user, () => EQ.restore(req.user, String((req.body || {}).uid || ''))));
+// notifications lues ; guide des débuts
+app.post('/api/me/notifs/seen', auth, (req, res) => { PF.markSeen(req.user); db.markDirty(); res.json({ user: publicUser(req.user) }); });
+app.post('/api/me/guide/claim', auth, (req, res) => {
+  const r = PF.guideClaim(req.user);
+  if (r.error) return res.status(400).json({ error: r.error });
+  db.markDirty();
+  res.json({ user: publicUser(req.user) });
+});
 // favori ⭐ : protège un objet du recyclage et de la fusion
 app.post('/api/inventory/fav', auth, (req, res) => eqReply(res, req.user, () => ({ fav: EQ.toggleFav(req.user, String((req.body || {}).uid || '')) })));
 // forge : +1 niveau (Grêlons + éclats de glace)
@@ -646,6 +667,8 @@ app.post('/api/market/trade/:id/:action', auth, (req, res) => {
 
 // Notification en direct au joueur connecté
 function notify(userId, text) {
+  const u = db.userById(userId);
+  if (u) { PF.pushNotif(u, text); db.markDirty(); } // gardée pour la cloche 🔔, même hors ligne
   for (const s of io.sockets.sockets.values()) if (s.data.userId === userId) s.emit('notify', text);
 }
 
@@ -936,7 +959,10 @@ ach.onUnlock = (u, a) => {
   notify(u.id, `🏅 Succès débloqué : ${a.name} — 🎁 ${GD.achRewardText(a.reward)} à récupérer et titre « ${a.title} » dans l’onglet Succès !`);
   game.pushFeed(`🏅 ${u.pseudo} débloque le succès « ${a.name} » !`);
 };
-game.onRunEnd = (userId, r) => { for (const s of io.sockets.sockets.values()) if (s.data.userId === userId) s.emit('runEnd', r); };
+game.onRunEnd = (userId, r) => {
+  PF.logRun(db.userById(userId), game.run || {}, r); // « Mes dernières parties »
+  for (const s of io.sockets.sockets.values()) if (s.data.userId === userId) s.emit('runEnd', r);
+};
 game.start();
 const Twitch = require('./twitch');
 const twitch = new Twitch(db, game, notify);

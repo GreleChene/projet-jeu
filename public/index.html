@@ -39,10 +39,15 @@
       <span class="chip" id="hdrPseudo"></span>
       <span class="chip" id="hdrLevel"></span>
       <span class="chip gold" id="hdrGold"></span>
-      <a class="chip hidden" id="hdrAdmin" href="/admin">⚙️ Admin</a>
+      <span class="chip" id="hdrShards" title="Éclats de glace : obtenus en recyclant, ils servent à la forge"></span>
+      <button class="chip chip-btn" id="hdrIce" title="Glaçons à briser (onglet Équipement)"></button>
+      <a class="chip hidden" id="hdrAdmin" href="/admin">🛠️ Admin</a>
       <span class="chip hdr-plan" id="hdrPlan" title="Planning des batailles de défense de tour (heure de Paris)"></span>
+      <button class="small hdr-bell" id="hdrBell" title="Notifications (achats, dons, butin, succès…)">🔔<span class="badge hidden" id="bellBadge"></span></button>
+      <button class="small" id="hdrSettings" title="Affichage : taille du texte et thème">⚙️</button>
       <button class="small" id="hdrSound" title="Son : musique et bruitages (tout le site)">🔊</button>
-      <button class="small" id="logout">Déconnexion</button>
+      <div class="hdr-pop notif-pop hidden" id="notifPop"></div>
+      <div class="hdr-pop settings-pop hidden" id="settingsPop"></div>
     </header>
     <div class="wrap">
       <div class="lock-banner hidden" id="lockBanner">🔒 Ton héros est en bataille : sa classe, ses statistiques, ses compétences, son équipement et son habitation sont <b>figés jusqu’à la fin de la partie</b> (ces changements s’appliqueront à la prochaine bataille). L’<b>IA</b> et l’apparence restent modifiables en pleine bataille. Les récompenses (XP, Grêlons, glaçons) sont versées à la fin de la partie.</div>
@@ -54,36 +59,48 @@
         <p class="small muted">Dépensez les ressources de l’équipe (🪨 🪵 🫐) ! L’option la plus votée est appliquée au début de la manche suivante.</p>
         <div class="options" id="voteOpts"></div>
       </div>
-      <nav class="tabs" id="tabs">
-        <button data-tab="battle" class="active">⚔️ Bataille</button>
-        <button data-tab="mini">🎲 Mini-jeux</button>
-        <button data-tab="bastion">🏰 Bastion</button>
-        <button data-tab="hero">🧬 Classe & compétences <span class="badge" id="skillBadge"></span></button>
-        <button data-tab="stats">📊 Statistiques <span class="badge hidden" id="ptsBadge"></span></button>
-        <button data-tab="equip">🎒 Équipement <span class="badge hidden" id="iceBadge"></span></button>
-        <button data-tab="collection">📚 Collection</button>
-        <button data-tab="market">🏪 Place marchande <span class="badge hidden" id="tradeBadge"></span></button>
-        <button data-tab="house">🏠 Amélioration de bâtiment</button>
-        <button data-tab="gear">🎨 Personnalisation</button>
-        <button data-tab="ai">🧠 IA</button>
-        <button data-tab="conseil">🏛️ La salle du Conseil <span class="badge hidden" id="chatBadge"></span></button>
-        <button data-tab="ach">🏅 Succès <span class="badge hidden" id="achBadge"></span></button>
-        <button data-tab="ladder">🏆 Classement</button>
-        <button data-tab="rules">📜 Règles</button>
-        <button data-tab="account">👤 Compte</button>
+      <!-- Navigation : 5 rubriques (barre fixe en bas sur téléphone), puis les onglets de la rubrique -->
+      <nav class="rubs" id="rubs">
+        <button data-rub="jouer"><span class="rub-ic">🎮</span><span class="rub-name">Jouer</span><span class="badge hidden"></span></button>
+        <button data-rub="heros"><span class="rub-ic">🧙</span><span class="rub-name">Héros</span><span class="badge hidden"></span></button>
+        <button data-rub="objets"><span class="rub-ic">🎒</span><span class="rub-name">Objets</span><span class="badge hidden"></span></button>
+        <button data-rub="communaute"><span class="rub-ic">👥</span><span class="rub-name">Communauté</span><span class="badge hidden"></span></button>
+        <button data-rub="compte"><span class="rub-ic">⚙️</span><span class="rub-name">Compte</span><span class="badge hidden"></span></button>
+      </nav>
+      <nav class="tabs subtabs" id="tabs">
+        <button data-tab="battle" data-rub="jouer" class="active">⚔️ Bataille</button>
+        <button data-tab="mini" data-rub="jouer">🎲 Mini-jeux <span class="badge hidden" id="miniBadge"></span></button>
+        <button data-tab="bastion" data-rub="jouer">🏰 Bastion</button>
+        <button data-tab="hero" data-rub="heros">🧬 Classe & compétences <span class="badge" id="skillBadge"></span></button>
+        <button data-tab="stats" data-rub="heros">📊 Statistiques <span class="badge hidden" id="ptsBadge"></span></button>
+        <button data-tab="ai" data-rub="heros">🧠 IA</button>
+        <button data-tab="gear" data-rub="heros">🎨 Personnalisation</button>
+        <button data-tab="house" data-rub="heros">🏠 Habitation</button>
+        <button data-tab="equip" data-rub="objets">🎒 Équipement <span class="badge hidden" id="iceBadge"></span></button>
+        <button data-tab="collection" data-rub="objets">📚 Collection</button>
+        <button data-tab="market" data-rub="objets">🏪 Place marchande <span class="badge hidden" id="tradeBadge"></span></button>
+        <button data-tab="conseil" data-rub="communaute">🏛️ La salle du Conseil <span class="badge hidden" id="chatBadge"></span></button>
+        <button data-tab="ach" data-rub="communaute">🏅 Succès <span class="badge hidden" id="achBadge"></span></button>
+        <button data-tab="ladder" data-rub="communaute">🏆 Classement</button>
+        <button data-tab="account" data-rub="compte">👤 Compte</button>
+        <button data-tab="rules" data-rub="compte">📜 Règles</button>
       </nav>
 
       <!-- Bataille -->
       <div data-view="battle">
+        <!-- Guide des débuts : étapes à cocher, récompense à la fin -->
+        <div class="panel guide-panel hidden" id="guidePanel"></div>
         <div class="grid two">
           <div class="panel">
             <div class="row"><h2 style="margin:0">Mon héros</h2><span class="spacer"></span><span class="chip" id="heroCls"></span></div>
+            <div class="row hero-sum" id="heroSum"></div>
             <canvas id="battleArt" class="preview" width="260" height="200"></canvas>
             <label>Expérience — <span id="bXpLvl"></span></label>
             <div class="bar gold"><span id="bXpBar"></span><div class="label" id="bXpLabel"></div></div>
             <div id="notInRun" style="text-align:center;margin-top:12px">
+              <p class="hero-next" id="heroNext"></p>
               <p class="muted" id="joinMsg">Ton héros attend aux portes de la tour.</p>
-              <button class="primary hidden" id="joinBtn">⚔️ Rejoindre la bataille</button>
+              <button class="primary big hidden" id="joinBtn">⚔️ Rejoindre la bataille</button>
               <div class="error" id="joinError"></div>
             </div>
             <div id="inRun" class="hidden" style="margin-top:12px">
@@ -151,9 +168,10 @@
 
       <!-- Équipement : glaçons, objets portés, inventaire -->
       <div data-view="equip" class="hidden">
+        <nav class="eq-nav" id="eqNav"></nav>
         <div class="equip-stack">
-          <div class="panel ice-panel">
-            <div class="row"><h2 style="margin:0">Glaçons</h2><span class="spacer"></span><span class="chip" id="eqShards" title="Éclats de glace : obtenus en recyclant, ils servent à la forge"></span><span class="chip gold" id="eqGold"></span></div>
+          <div class="panel ice-panel" data-sec="glacons">
+            <div class="row sec-head"><h2 style="margin:0">Glaçons</h2><span class="spacer"></span><span class="chip" id="eqShards" title="Éclats de glace : obtenus en recyclant, ils servent à la forge"></span><span class="chip gold" id="eqGold"></span></div>
             <p class="small muted">Chaque glaçon renferme un objet (arme, armure ou bijou) : souvent universel, parfois de ta classe… et parfois d’une autre classe, à échanger sur la place marchande. Plus rarement, un 📜 Parchemin de mémoire. Tu gagnes 1 glaçon par boss vaincu (et 1 par niveau), ou tu peux en acheter. Les boss de la défense de tour lâchent parfois une pièce de leur set 🎁.</p>
             <div class="ice-shelf">
               <div class="ice-mini" aria-hidden="true"></div>
@@ -167,8 +185,8 @@
             </div>
             <div class="error" id="iceError"></div>
           </div>
-          <div class="panel">
-            <h2>Équipement porté</h2>
+          <div class="panel" data-sec="porte">
+            <div class="row sec-head"><h2 style="margin:0">Équipement porté</h2></div>
             <canvas id="equipArt" class="preview" width="260" height="200"></canvas>
             <div class="slots" id="slots"></div>
             <div id="wornDetail"></div>
@@ -179,10 +197,21 @@
           </div>
         </div>
         <!-- Atelier : fusion et forge des objets -->
-        <div id="atelierRoot"></div>
-        <div class="panel">
-          <div class="row"><h2 style="margin:0">Inventaire</h2><span class="spacer"></span><span class="chip" id="invCount"></span></div>
+        <div id="atelierRoot" data-sec="atelier"></div>
+        <div class="panel" data-sec="inventaire" id="invPanel">
+          <div class="row sec-head"><h2 style="margin:0">Inventaire</h2><span class="spacer"></span><span class="chip" id="invCount"></span></div>
           <div class="row inv-tools" id="invTools"></div>
+          <div class="row inv-bar">
+            <input id="invSearch" type="search" placeholder="🔍 Chercher : nom, set, effet, rareté…" autocomplete="off">
+            <select id="invSort" title="Trier l’inventaire">
+              <option value="rarete">Trier : rareté</option>
+              <option value="puissance">Trier : puissance ⚜</option>
+              <option value="recent">Trier : plus récents</option>
+              <option value="set">Trier : set</option>
+              <option value="nom">Trier : nom</option>
+            </select>
+            <span class="seg"><button class="small" id="invViewCards" title="Grandes cartes">▦ Cartes</button><button class="small" id="invViewList" title="Liste compacte">☰ Liste</button></span>
+          </div>
           <nav class="tabs" id="invTabs" style="margin-top:10px"></nav>
           <nav class="tabs inv-sets" id="invSets"></nav>
           <div class="inv" id="invList"></div>
@@ -310,6 +339,10 @@
 
       <!-- Compte -->
       <div data-view="account" class="hidden">
+        <div class="panel">
+          <div class="row"><h2 style="margin:0">👤 Mon compte</h2><span class="spacer"></span><button class="small" id="logout">🚪 Déconnexion</button></div>
+          <p class="small muted" style="margin:6px 0 0">Affichage (taille du texte, thème clair ou sombre) : bouton ⚙️ en haut de la page. Raccourcis clavier : touches 1 à 5 pour les rubriques.</p>
+        </div>
         <div class="panel twitch-panel">
           <div class="row"><h2 style="margin:0">🟣 Compte Twitch</h2><span class="spacer"></span><a id="twitchLink" class="chip" target="_blank" rel="noopener"></a></div>
           <p class="small muted">Lie ton compte Twitch pour rejoindre la bataille avec <b>!join</b> et voter avec <b>!1</b>, <b>!2</b>… directement dans le chat du stream.</p>
@@ -321,7 +354,8 @@
           <div id="subRewards"></div>
         </div>
         <div class="grid two">
-          <div class="panel"><h2>Statistiques</h2><div class="stats3" id="myStats"></div></div>
+          <div class="panel"><h2>Statistiques</h2><div class="stats3" id="myStats"></div>
+            <h3 style="margin:16px 0 6px">📜 Mes dernières parties</h3><div id="runLog" class="run-log"></div></div>
           <div class="panel">
             <h2>Changer de mot de passe</h2>
             <form id="pwForm">

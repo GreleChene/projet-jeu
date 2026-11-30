@@ -3,6 +3,15 @@
   'use strict';
   const GD = window.GameData, P = GD.PALETTE;
   const { api, $, $$, el, toast, heroCanvas, ask } = window.UI;
+  // Affichage choisi par le joueur (taille du texte, thème) : appliqué tout de suite, avant même la connexion
+  const VIEW_SIZES = { s: '14px', m: '16px', l: '18px', xl: '20px' };
+  function readView() { try { return { size: 'm', theme: 'sombre', ...JSON.parse(localStorage.getItem('viewOpts') || '{}') }; } catch (e) { return { size: 'm', theme: 'sombre' }; } }
+  function applyView(v) { document.documentElement.style.fontSize = VIEW_SIZES[v.size] || '16px'; document.documentElement.dataset.theme = v.theme === 'clair' ? 'clair' : 'sombre'; }
+  function saveView(v) { try { localStorage.setItem('viewOpts', JSON.stringify(v)); } catch (e) { /* stockage indisponible */ } applyView(v); }
+  applyView(readView());
+  // petites préférences gardées dans le navigateur (onglets, sections repliées, tri…)
+  const store = (k, def) => { try { const v = JSON.parse(localStorage.getItem(k)); return v === null || v === undefined ? def : v; } catch (e) { return def; } };
+  const keep = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* stockage indisponible */ } };
 
   let me = null;
   let live = null; // dernier état envoyé par le serveur
@@ -118,6 +127,7 @@
   /* ============================== Onglets ============================== */
   $$('#tabs [data-tab]').forEach((b) => b.addEventListener('click', () => {
     if (window.GameAudio && !b.classList.contains('active')) window.GameAudio.sfx('tab');
+    showRub(b.dataset.rub); rememberTab(b);
     $$('#tabs [data-tab]').forEach((x) => x.classList.toggle('active', x === b));
     $$('[data-view]').forEach((v) => v.classList.toggle('hidden', v.dataset.view !== b.dataset.tab));
     if (b.dataset.tab === 'ladder') loadLadder();
@@ -129,12 +139,150 @@
     if ((b.dataset.tab === 'conseil' || b.dataset.tab === 'battle') && window.Conseil) window.Conseil.opened(b.dataset.tab);
   }));
 
+  /* ============================== Navigation : 5 rubriques ============================== */
+  // Chaque onglet appartient à une rubrique (data-rub) ; la rubrique rouvre le dernier onglet utilisé
+  const lastTab = (() => { try { return JSON.parse(localStorage.getItem('navLastTab') || '{}'); } catch (e) { return {}; } })();
+  function showRub(rub) {
+    $$('#tabs [data-tab]').forEach((b) => b.classList.toggle('hidden', b.dataset.rub !== rub));
+    $$('#rubs [data-rub]').forEach((b) => b.classList.toggle('active', b.dataset.rub === rub));
+  }
+  function rememberTab(b) {
+    lastTab[b.dataset.rub] = b.dataset.tab;
+    try { localStorage.setItem('navLastTab', JSON.stringify(lastTab)); } catch (e) { /* stockage indisponible */ }
+  }
+  $$('#rubs [data-rub]').forEach((r) => r.addEventListener('click', () => {
+    const rub = r.dataset.rub, want = lastTab[rub];
+    const btn = (want && $(`#tabs [data-tab="${want}"][data-rub="${rub}"]`)) || $(`#tabs [data-rub="${rub}"]`);
+    if (btn) btn.click();
+    window.scrollTo({ top: 0 });
+  }));
+  showRub('jouer');
+  // pastilles des rubriques : somme des pastilles de leurs onglets (« ! » pour une pastille sans nombre)
+  function updateRubBadges() {
+    for (const r of $$('#rubs [data-rub]')) {
+      let n = 0, mark = false;
+      for (const b of $$(`#tabs [data-rub="${r.dataset.rub}"] .badge`)) {
+        const t = b.classList.contains('hidden') ? '' : b.textContent.trim();
+        if (!t) continue;
+        const v = parseInt(t, 10);
+        if (v > 0) n += v; else mark = true;
+      }
+      const bd = r.querySelector('.badge');
+      bd.textContent = n ? String(n) : mark ? '!' : '';
+      bd.classList.toggle('hidden', !n && !mark);
+    }
+  }
+  new MutationObserver(() => requestAnimationFrame(updateRubBadges)).observe($('#tabs'), { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class'] });
+  // raccourcis clavier : 1 à 5 = rubriques (pas en écrivant, ni dans une fenêtre, ni dans les mini-jeux / le Bastion)
+  document.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || !me) return;
+    const tag = ((e.target && e.target.tagName) || '').toLowerCase();
+    if (['input', 'textarea', 'select'].includes(tag) || (e.target && e.target.isContentEditable)) return;
+    if (document.querySelector('.game-dialog-overlay')) return;
+    if (!$('[data-view="mini"]').classList.contains('hidden') || !$('[data-view="bastion"]').classList.contains('hidden')) return;
+    const i = ['1', '2', '3', '4', '5'].indexOf(e.key);
+    if (i >= 0) { e.preventDefault(); $$('#rubs [data-rub]')[i].click(); }
+  });
+
+  /* ============================== Carte « Mon héros », guide des débuts, historique ============================== */
+  function renderHeroSum() {
+    const gear = myGear(), power = Object.values(gear).reduce((s, it) => s + (it ? GD.itemPower(it) : 0), 0);
+    const worn = Object.values(gear).filter(Boolean).length;
+    $('#heroSum').replaceChildren(
+      el('span', { class: 'chip' }, `Niv. ${me.level}`),
+      el('span', { class: 'chip', title: 'Puissance de l’équipement porté' }, `⚜ ${power}`),
+      el('span', { class: 'chip', title: 'Emplacements d’équipement remplis' }, `🎒 ${worn}/${GD.SLOTS.length}`),
+      me.title ? el('span', { class: 'chip gold', title: 'Titre équipé' }, `« ${me.title} »`) : '');
+  }
+  let guideOpen = store('guideOpen', true);
+  function renderGuide() {
+    const box = $('#guidePanel'), g = me.guide;
+    if (!box || !g || g.claimed) { if (box) box.classList.add('hidden'); return; }
+    const done = g.steps.filter((s) => s.done).length, R2 = GD.GUIDE.REWARD;
+    box.classList.remove('hidden');
+    box.replaceChildren(
+      el('div', { class: 'row' }, el('h2', { style: 'margin:0' }, '🧭 Guide des débuts'), el('span', { class: 'chip' }, `${done} / ${g.steps.length}`),
+        el('span', { class: 'small muted' }, `Récompense : ${R2.gold} Grêlons + ${R2.glacons} glaçon`), el('span', { class: 'spacer' }),
+        el('button', { class: 'small', onclick: () => { guideOpen = !guideOpen; keep('guideOpen', guideOpen); renderGuide(); } }, guideOpen ? '▾ Replier' : '▸ Afficher')),
+      el('div', { class: 'bar gold', style: 'margin:8px 0' }, el('span', { style: `width:${(100 * done) / g.steps.length}%` })),
+      guideOpen ? el('div', { class: 'guide-steps' }, ...GD.GUIDE.STEPS.map((S) => {
+        const st = g.steps.find((x) => x.id === S.id) || {};
+        return el('div', { class: 'guide-step' + (st.done ? ' done' : '') }, el('span', { class: 'gs-check' }, st.done ? '✅' : '⬜'), el('span', {}, `${S.icon} ${S.label}`),
+          st.done ? '' : el('button', { class: 'small', onclick: () => $(`#tabs [data-tab="${S.tab}"]`).click() }, 'Y aller'));
+      })) : '',
+      g.ready ? el('button', { class: 'primary', style: 'margin-top:10px', onclick: async () => {
+        try { setUser((await api('/api/me/guide/claim', { body: {} })).user); toast(`🎁 Guide terminé : +${R2.gold} Grêlons et +${R2.glacons} glaçon !`); if (window.GameAudio) window.GameAudio.sfx('open'); } catch (e) { toast(e.message); }
+      } }, `🎁 Récupérer ${R2.gold} Grêlons + ${R2.glacons} glaçon`) : '');
+  }
+  function renderRunLog() {
+    const box = $('#runLog');
+    if (!box) return;
+    const list = (me.runLog || []).slice().reverse();
+    if (!list.length) { box.replaceChildren(el('p', { class: 'small muted' }, 'Aucune partie terminée pour l’instant : rejoins une bataille de défense de tour !')); return; }
+    const when = (t) => new Date(t).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    box.replaceChildren(...list.map((r) => el('div', { class: 'run-row' + (r.won ? ' won' : '') },
+      el('span', { class: 'rr-res' }, r.won ? '🏆' : '💀'),
+      el('div', { class: 'rr-main' },
+        el('b', {}, r.won ? 'Victoire' : `Manche ${r.wave}`), el('span', { class: 'tiny muted' }, ` · ${(GD.MODES[r.mode] || {}).name || r.mode} · ${(GD.DIFFICULTIES[r.diff] || {}).name || r.diff} · ${when(r.t)}`),
+        el('div', { class: 'tiny' }, `⚔️ ${r.kills} éliminations · +${r.xp} XP · +${r.gold} Grêlons · +${r.glacons} 🧊${r.levels ? ` · +${r.levels} niveau(x)` : ''}`,
+          (r.items || []).length ? ` · 🎁 ${r.items.map((x) => GD.itemName(x, me.cls)).join(', ')}` : '')))));
+  }
+
+  /* ============================== En-tête : notifications, affichage ============================== */
+  const ago = (t) => {
+    const s = Math.max(0, Math.round((Date.now() - t) / 1000));
+    if (s < 60) return 'à l’instant';
+    if (s < 3600) return `il y a ${Math.floor(s / 60)} min`;
+    if (s < 86400) return `il y a ${Math.floor(s / 3600)} h`;
+    return `il y a ${Math.floor(s / 86400)} j`;
+  };
+  function closePops(except) { $$('.hdr-pop').forEach((p) => { if (p !== except) p.classList.add('hidden'); }); }
+  document.addEventListener('click', (e) => { if (!e.target.isConnected) return; /* bouton redessiné pendant le clic */ if (!e.target.closest('.hdr-pop') && !e.target.closest('#hdrBell') && !e.target.closest('#hdrSettings')) closePops(); });
+  function renderBell() {
+    if (!me) return;
+    const unread = (me.notifs || []).filter((n) => n.t > (me.notifSeen || 0)).length;
+    $('#bellBadge').textContent = unread > 9 ? '9+' : String(unread);
+    $('#bellBadge').classList.toggle('hidden', !unread);
+    const list = (me.notifs || []).slice().reverse();
+    $('#notifPop').replaceChildren(el('div', { class: 'row' }, el('b', {}, '🔔 Notifications'), el('span', { class: 'spacer' }), el('span', { class: 'tiny muted' }, `${list.length} récente${list.length > 1 ? 's' : ''}`)),
+      ...(list.length ? list.map((n) => el('div', { class: 'notif' + (n.t > (me.notifSeen || 0) ? ' unread' : '') }, el('div', {}, n.m), el('div', { class: 'tiny muted' }, ago(n.t))))
+        : [el('p', { class: 'small muted' }, 'Rien pour l’instant : achats, dons, échanges, butin de fin de partie et succès s’afficheront ici, même s’ils arrivent pendant que tu n’es pas là.')]));
+  }
+  $('#hdrBell').addEventListener('click', async () => {
+    const pop = $('#notifPop');
+    closePops(pop);
+    pop.classList.toggle('hidden');
+    if (!pop.classList.contains('hidden') && (me.notifs || []).some((n) => n.t > (me.notifSeen || 0))) {
+      try { const d = await api('/api/me/notifs/seen', { body: {} }); me.notifSeen = d.user.notifSeen; $('#bellBadge').classList.add('hidden'); } catch (e) { /* hors ligne */ }
+    }
+  });
+  // affichage : taille du texte et thème (gardés dans le navigateur, appliqués dès le chargement par applyView)
+  const VIEW_OPTS = { size: { s: 'Petit', m: 'Normal', l: 'Grand', xl: 'Très grand' }, theme: { sombre: '🌙 Sombre', clair: '☀️ Clair' } };
+  function renderSettings() {
+    const cur = readView();
+    const group = (title, key, opts) => el('div', { class: 'set-group' }, el('div', { class: 'small muted' }, title),
+      el('div', { class: 'row', style: 'gap:6px' }, ...Object.entries(opts).map(([v, lab]) => el('button', { class: 'small' + (cur[key] === v ? ' primary' : ''), onclick: () => { saveView({ ...readView(), [key]: v }); renderSettings(); } }, lab))));
+    $('#settingsPop').replaceChildren(el('b', {}, '⚙️ Affichage'), group('Taille du texte', 'size', VIEW_OPTS.size), group('Thème', 'theme', VIEW_OPTS.theme),
+      el('div', { class: 'tiny muted', style: 'margin-top:8px' }, 'Raccourcis : touches 1 à 5 pour les rubriques.'));
+  }
+  $('#hdrSettings').addEventListener('click', () => { const p = $('#settingsPop'); closePops(p); renderSettings(); p.classList.toggle('hidden'); });
+  $('#hdrIce').addEventListener('click', () => { $('#tabs [data-tab="equip"]').click(); const g = $('.ice-panel'); if (g) g.scrollIntoView({ behavior: 'smooth' }); });
+
   function renderAll() {
     const c = GD.CLASSES[me.cls];
     $('#hdrPseudo').replaceChildren(me.pseudo, me.title ? el('span', { class: 'hdr-title' }, ` « ${me.title} »`) : '');
     $('#hdrLevel').textContent = `Niv. ${me.level}`;
     $('#heroCls').textContent = c.name;
     $('#heroCls').style.color = c.color;
+    renderBell();
+    renderHeroSum();
+    renderGuide();
+    renderRunLog();
+    // pastille des mini-jeux : œufs prêts à éclore, sinon énergie pleine
+    const td = me.todo || {};
+    $('#miniBadge').textContent = td.eggsReady ? String(td.eggsReady) : td.energyFull ? '⚡' : '';
+    $('#miniBadge').title = td.eggsReady ? 'Œuf(s) prêt(s) à éclore' : td.energyFull ? 'Énergie pleine : lance une expédition !' : '';
+    $('#miniBadge').classList.toggle('hidden', !td.eggsReady && !td.energyFull);
     renderClasses();
     renderAttrs();
     renderGear();
@@ -172,6 +320,8 @@
     else txt = `🗓️ Prochaine bataille rapide : ${next.tomorrow ? 'demain' : next.at >= 18 * 60 ? 'ce soir' : 'aujourd’hui'} à ${fmt(next.at)}${every}`;
     if ((r.phase === 'gameover' || r.phase === 'victory') && r.endsIn != null) txt = `🏁 Fin de partie dans ${Math.ceil(r.endsIn / 60)} min · ` + txt.replace('🗓️ ', '');
     chip.textContent = txt;
+    const nx = $('#heroNext');
+    if (nx) nx.textContent = txt;
   }
 
   let lastVoteSig = '';
@@ -663,8 +813,10 @@
   function itemCard(it, opts = {}) {
     const t = GD.TEMPLATES[it.t], usable = GD.canUse(it.t, me.cls);
     const aff = GD.itemAffixes(it);
+    const cv = itemCanvas(it);
+    cv.title = itemTip(it, false);
     return el('div', { class: 'inv-item' + (usable || t.consumable || opts.noLock ? '' : ' locked') + (opts.worn ? ' worn' : ''), style: `--rc:${rarColor(it.r)}` },
-      itemCanvas(it),
+      cv,
       el('div', { class: 'meta' },
         el('span', { class: 'rtag' }, rarName(it.r)), it.fav ? el('span', { class: 'fav-tag', title: 'Favori : protégé du recyclage et de la fusion' }, ' ⭐') : '',
         t.consumable ? '' : el('span', { class: 'power-tag', title: 'Puissance de l’objet (statistiques et effets secondaires)' }, ` ⚜ ${GD.itemPower(it)}`),
@@ -750,6 +902,9 @@
 
   function renderGold() {
     $('#hdrGold').replaceChildren(hail(), `${me.gold} Grêlons`);
+    $('#hdrShards').textContent = `✨ ${me.shards || 0}`;
+    $('#hdrIce').textContent = `🧊 ${me.glacons || 0}`;
+    $('#hdrIce').classList.toggle('glow', (me.glacons || 0) > 0);
     $('#eqGold').replaceChildren(hail(), `${me.gold} Grêlons`);
   }
 
@@ -776,8 +931,8 @@
     const gear = myGear();
     $('#slots').replaceChildren(...GD.SLOTS.map((s) => {
       const it = gear[s];
-      if (!it) return el('div', { class: 'slot empty' }, el('span', { class: 'ic' }, SLOT_ICONS[s]), GD.SLOT_NAMES[s], el('div', { class: 'muted' }, 'vide'));
-      return el('div', { class: 'slot', style: `--rc:${rarColor(it.r)}`, title: `${itemTip(it)}\n(cliquer pour retirer)`, onclick: () => equip(null, s) },
+      if (!it) return el('div', { class: 'slot empty', title: 'Voir les objets pour cet emplacement', onclick: () => showSlot(s) }, el('span', { class: 'ic' }, SLOT_ICONS[s]), GD.SLOT_NAMES[s], el('div', { class: 'muted' }, 'vide'));
+      return el('div', { class: 'slot', style: `--rc:${rarColor(it.r)}`, title: `${itemTip(it, false)}\n(cliquer : voir les objets de cet emplacement)`, onclick: () => showSlot(s) },
         el('span', { class: 'ic' }, itemIcon(it)), el('div', { class: 'rtag' }, rarName(it.r)), GD.itemName(it, me.cls), it.f ? el('span', { class: 'forge-tag' }, ` +${it.f}`) : '');
     }));
     // statistiques de chaque objet porté (et total)
@@ -797,7 +952,8 @@
             el('div', {}, el('b', {}, GD.itemName(it, me.cls)), it.f ? el('span', { class: 'forge-tag' }, ` +${it.f}`) : '', ' ', el('span', { class: 'tiny', style: `color:${rarColor(it.r)}` }, rarName(it.r)), el('span', { class: 'power-tag' }, ` ⚜ ${GD.itemPower(it)}`)),
             t.jewel ? el('div', { class: 'small muted' }, t.setJewel ? `Bijou du set ${GD.SETS[t.set].name}` : 'Bijou') : el('div', { class: 'small muted' }, statsText(it)),
             aff.length ? el('div', { class: 'affix-lines' }, aff.map(([k, v]) => '✦ ' + GD.bonusText(k, v)).join(' · ')) : ''),
-          el('button', { class: 'small', title: 'Forger cet objet (Atelier)', onclick: () => goAtelier(me.equip[s]) }, '🔨'));
+          el('div', { class: 'wr-btns' }, el('button', { class: 'small', title: 'Forger cet objet (Atelier)', onclick: () => goAtelier(me.equip[s]) }, '🔨'),
+            el('button', { class: 'small', title: 'Retirer cet objet', onclick: () => equip(null, s) }, '✖')));
       }),
       el('div', { class: 'worn-total small' }, el('b', {}, 'Total des objets (hors bonus de set) : '),
         [...Object.entries(tot).map(([k, v]) => `+${Math.round(v * 100)} % ${GD.STAT_NAMES[k]}`), ...Object.entries(totAff).map(([k, v]) => GD.bonusText(k, v))].join(' · ') || '—'))
@@ -817,11 +973,24 @@
     }) : [el('span', { class: 'muted' }, 'Porte plusieurs pièces d’un même set pour obtenir des bonus.')]));
 
     // inventaire
-    const inv = me.inventory.slice().sort((a, b) => b.r - a.r || (b.at || 0) - (a.at || 0));
+    const setName = (it) => (GD.SETS[GD.TEMPLATES[it.t].set] || {}).name || '';
+    const SORTS = {
+      rarete: (a, b) => b.r - a.r || GD.itemPower(b) - GD.itemPower(a),
+      puissance: (a, b) => GD.itemPower(b) - GD.itemPower(a) || b.r - a.r,
+      recent: (a, b) => (b.at || 0) - (a.at || 0),
+      set: (a, b) => setName(a).localeCompare(setName(b)) || GD.SLOTS.indexOf(GD.TEMPLATES[a.t].slot) - GD.SLOTS.indexOf(GD.TEMPLATES[b.t].slot),
+      nom: (a, b) => GD.itemName(a, me.cls).localeCompare(GD.itemName(b, me.cls))
+    };
+    const inv = me.inventory.slice().sort(SORTS[invSort] || SORTS.rarete);
     $('#invCount').textContent = `${inv.length} objet(s)`;
+    $('#invSort').value = invSort;
+    $('#invViewCards').classList.toggle('primary', invView !== 'list');
+    $('#invViewList').classList.toggle('primary', invView === 'list');
+    renderEqNav();
     $('#invTools').replaceChildren(
       el('button', { class: 'small primary', onclick: () => goAtelier(), title: 'Fusion et forge des objets' }, '⚒️ Atelier : fusion et forge'),
       el('button', { class: 'small', onclick: recycleBulk, title: 'Recycle tous les objets communs et peu communs qui ne sont ni portés, ni favoris ⭐, ni en vente, ni dans une tenue' }, '♻️ Recycler communs et peu communs'),
+      el('button', { class: 'small', onclick: openTrash, disabled: !(me.trash || []).length, title: `Objets recyclés depuis moins de ${GD.TRASH.MINUTES} minutes : restaurables` }, `🗑️ Corbeille (${(me.trash || []).length})`),
       el('span', { class: 'tiny muted' }, `⭐ favori : protégé du recyclage et de la fusion · 🔨 forge : +${Math.round(GD.FORGE.LINE * 100)} % sur une ligne au choix par niveau, dans l’Atelier`));
     $('#invTabs').replaceChildren(...['all', 'libre', 'mieux', ...GD.SLOTS, 'consumable'].map((s) => el('button', { class: 'small' + (s === invFilter ? ' active' : ''), onclick: () => { invFilter = s; renderEquip(); } },
       s === 'all' ? 'Tout' : s === 'libre' ? '🆕 Sans remplacer' : s === 'mieux' ? '⬆️ Améliorations' : s === 'consumable' ? '📜 Parchemins' : `${SLOT_ICONS[s]} ${GD.SLOT_NAMES[s]}`)));
@@ -836,7 +1005,9 @@
       el('button', { class: 'small' + (invSet === 'fav' ? ' active' : ''), onclick: () => { invSet = 'fav'; renderEquip(); } }, `⭐ Favoris (${favN})`),
       ...Object.keys(GD.SETS).filter((sid) => setCount[sid]).map((sid) => el('button', { class: 'small' + (invSet === sid ? ' active' : ''), onclick: () => { invSet = sid; renderEquip(); } },
         el('span', { class: 'set-dot', style: `background:${GD.SETS[sid].main};border-color:${GD.SETS[sid].trim || GD.SETS[sid].main}` }), `${GD.SETS[sid].name} (${setCount[sid]})`)));
-    const keepSet = (it) => invSet === 'all' || (invSet === 'fav' ? !!it.fav : GD.TEMPLATES[it.t].set === invSet);
+    const q = invQuery.trim().toLowerCase();
+    const keepSet = (it) => (invSet === 'all' || (invSet === 'fav' ? !!it.fav : GD.TEMPLATES[it.t].set === invSet))
+      && (!q || [GD.itemName(it, me.cls), setName(it), rarName(it.r), ...GD.itemAffixes(it).map(([k]) => GD.AFFIXES[k].name)].join(' ').toLowerCase().includes(q));
     // « Sans remplacer » : équipables sur un emplacement vide ; « Améliorations » : plus de gains que de pertes
     const keep = (it) => {
       if (!keepSet(it)) return false;
@@ -850,11 +1021,12 @@
       return GD.TEMPLATES[it.t].slot === invFilter;
     };
     const list = inv.filter(keep);
+    $('#invList').classList.toggle('compact', invView === 'list');
     $('#invList').replaceChildren(...(list.length ? list.map((it) => {
       const t = GD.TEMPLATES[it.t], usable = GD.canUse(it.t, me.cls), isWorn = worn.has(it.uid);
       const lock = (me.locked || {})[it.uid];
       const val = GD.recycleValue(it.r);
-      return itemCard(it, {
+      return (invView === 'list' ? itemRow : itemCard)(it, {
         worn: isWorn, compare: !lock,
         lines: lock ? [LOCK_LABEL[lock]] : [],
         buttons: lock ? [el('button', { class: 'small', onclick: () => goMarket() }, 'Voir')] : [
@@ -866,7 +1038,86 @@
           isWorn || it.fav ? '' : el('button', { class: 'small', title: `Recycler contre ${val} Grêlons et ${GD.recycleShards(it)} éclats de glace`, onclick: () => recycle(it) }, '♻️ ', hail(), String(val)),
           isWorn ? '' : el('button', { class: 'small', onclick: () => goMarket(it.uid) }, '🏪')]
       });
-    }) : [el('p', { class: 'muted' }, invFilter === 'libre' ? 'Aucun objet à mettre sur un emplacement vide.' : invFilter === 'mieux' ? 'Aucun objet meilleur que ceux que tu portes.' : 'Aucun objet. Brise un glaçon pour en obtenir !')]));
+    }) : [el('p', { class: 'muted' }, q ? `Aucun objet ne correspond à « ${invQuery.trim()} ».` : invFilter === 'libre' ? 'Aucun objet à mettre sur un emplacement vide.' : invFilter === 'mieux' ? 'Aucun objet meilleur que ceux que tu portes.' : 'Aucun objet. Brise un glaçon pour en obtenir !')]));
+  }
+
+  /* ---------- Onglet Équipement : raccourcis, sections repliables, inventaire ---------- */
+  let invSort = store('invSort', 'rarete'), invView = store('invView', 'cards'), invQuery = '';
+  const eqCollapsed = store('eqCollapsed', {});
+  const EQ_SECS = [['glacons', '🧊 Glaçons'], ['porte', '🛡️ Porté'], ['atelier', '⚒️ Atelier'], ['inventaire', '🎒 Inventaire']];
+  function setCollapsed(k, v) {
+    eqCollapsed[k] = v; keep('eqCollapsed', eqCollapsed);
+    applyCollapse();
+  }
+  function applyCollapse() {
+    for (const [k] of EQ_SECS) {
+      const sec = $(`[data-sec="${k}"]`);
+      if (!sec) continue;
+      sec.classList.toggle('sec-collapsed', !!eqCollapsed[k]);
+      const head = sec.querySelector('.sec-head');
+      if (!head) continue;
+      let t = head.querySelector('.sec-toggle');
+      if (!t) { t = el('button', { class: 'small sec-toggle', onclick: () => setCollapsed(k, !eqCollapsed[k]) }); head.append(t); }
+      t.textContent = eqCollapsed[k] ? '▸ Afficher' : '▾ Replier';
+      t.title = eqCollapsed[k] ? 'Afficher cette partie' : 'Replier cette partie';
+    }
+  }
+  function goSec(k) {
+    if (eqCollapsed[k]) setCollapsed(k, false);
+    const sec = $(`[data-sec="${k}"]`);
+    if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  function renderEqNav() {
+    const worn = Object.values(me.equip || {}).filter(Boolean).length;
+    const counts = { glacons: me.glacons || 0, porte: `${worn}/${GD.SLOTS.length}`, atelier: '', inventaire: me.inventory.length };
+    $('#eqNav').replaceChildren(...EQ_SECS.map(([k, label]) => el('button', { class: 'small', onclick: () => goSec(k) }, label, counts[k] !== '' ? el('span', { class: 'tiny muted' }, ` ${counts[k]}`) : '')),
+      (me.trash || []).length ? el('button', { class: 'small', onclick: openTrash, title: 'Objets recyclés restaurables' }, `🗑️ ${(me.trash || []).length}`) : '');
+    applyCollapse();
+  }
+  // emplacement cliqué : l'inventaire montre les objets de cet emplacement
+  function showSlot(s) {
+    invFilter = s; invSet = 'all'; invQuery = ''; $('#invSearch').value = '';
+    renderEquip();
+    goSec('inventaire');
+  }
+  $('#invSearch').addEventListener('input', (e) => { invQuery = e.target.value; renderEquip(); });
+  $('#invSort').addEventListener('change', (e) => { invSort = e.target.value; keep('invSort', invSort); renderEquip(); });
+  $('#invViewCards').addEventListener('click', () => { invView = 'cards'; keep('invView', invView); renderEquip(); });
+  $('#invViewList').addEventListener('click', () => { invView = 'list'; keep('invView', invView); renderEquip(); });
+  // ligne compacte (vue « Liste ») : mêmes boutons qu'une carte, détails dans l'infobulle
+  function itemRow(it, opts = {}) {
+    const t = GD.TEMPLATES[it.t], aff = GD.itemAffixes(it);
+    const d = opts.compare && !opts.worn ? gearDiff(it) : null;
+    const gain = d && d.rows.filter((r) => r.v > 0).length, loss = d && d.rows.filter((r) => r.v < 0).length;
+    return el('div', { class: 'inv-row' + (opts.worn ? ' worn' : '') + (GD.canUse(it.t, me.cls) || t.consumable ? '' : ' locked'), style: `--rc:${rarColor(it.r)}`, title: itemTip(it) },
+      el('span', { class: 'ic' }, itemIcon(it)),
+      el('div', { class: 'ir-main' },
+        el('div', {}, el('b', {}, GD.itemName(it, me.cls)), it.f ? el('span', { class: 'forge-tag' }, ` +${it.f}`) : '', it.fav ? ' ⭐' : '', ' ',
+          el('span', { class: 'tiny', style: `color:${rarColor(it.r)}` }, rarName(it.r)), t.consumable ? '' : el('span', { class: 'power-tag' }, ` ⚜ ${GD.itemPower(it)}`),
+          opts.worn ? el('span', { class: 'tiny muted' }, ' · porté') : '', d && d.free ? el('span', { class: 'gd-free' }, '🆕') : '',
+          gain ? el('span', { class: 'tiny', style: 'color:var(--ok)' }, ` ▲${gain}`) : '', loss ? el('span', { class: 'tiny', style: 'color:var(--danger)' }, ` ▼${loss}`) : ''),
+        el('div', { class: 'tiny muted ir-sub' }, t.consumable ? t.desc : [t.jewel ? 'Bijou' : statsText(it), ...aff.map(([k, v]) => GD.bonusText(k, v))].join(' · '), ...(opts.lines || []).map((l) => [' · ', l]))),
+      opts.buttons ? el('div', { class: 'btns' }, ...opts.buttons) : '');
+  }
+  // corbeille : objets recyclés depuis moins de 10 minutes
+  function openTrash() {
+    const list = (me.trash || []).slice().reverse();
+    if (!list.length) { toast('La corbeille est vide.'); return; }
+    const left = (x) => Math.max(0, Math.ceil((x.trashAt + GD.TRASH.MINUTES * 60000 - Date.now()) / 60000));
+    const restore = async (uid) => {
+      try { const d = await api('/api/inventory/restore', { body: { uid } }); setUser(d.user); toast(`↩️ ${d.n} objet${d.n > 1 ? 's' : ''} restauré${d.n > 1 ? 's' : ''}`); $$('.game-dialog-overlay').forEach((o) => o.remove()); }
+      catch (e) { toast(e.message); }
+    };
+    const tot = list.reduce((s, x) => ({ g: s.g + x.gold, s: s.s + x.shards }), { g: 0, s: 0 });
+    ask(el('div', {},
+      el('p', { class: 'small muted' }, `Les objets recyclés restent ici ${GD.TRASH.MINUTES} minutes. Les restaurer rend les Grêlons et les éclats qu’ils ont rapportés.`),
+      el('div', { class: 'trash-list' }, ...list.map((x) => el('div', { class: 'inv-row', style: `--rc:${rarColor(x.r)}`, title: itemTip(x, false) },
+        el('span', { class: 'ic' }, itemIcon(x)),
+        el('div', { class: 'ir-main' }, el('b', {}, GD.itemName(x, me.cls)), ' ', el('span', { class: 'tiny', style: `color:${rarColor(x.r)}` }, rarName(x.r)),
+          el('div', { class: 'tiny muted' }, `rendre ${x.gold} Grêlons et ${x.shards} éclats · encore ${left(x)} min`)),
+        el('button', { class: 'small', onclick: () => restore(x.uid) }, '↩️ Restaurer')))),
+      list.length > 1 ? el('button', { class: 'small primary', style: 'margin-top:8px', onclick: () => restore('all') }, `↩️ Tout restaurer (${tot.g} Grêlons · ${tot.s} éclats)`) : ''),
+    { title: '🗑️ Corbeille', ok: 'Fermer', noCancel: true });
   }
 
   async function equip(uid, slot) {
@@ -885,7 +1136,7 @@
     try {
       const d = await api('/api/inventory/recycle', { body: { uid: it.uid } });
       setUser(d.user);
-      toast(`♻️ +${d.gain} Grêlons · +${d.shards} ✨ éclats`);
+      toast(`♻️ +${d.gain} Grêlons · +${d.shards} ✨ éclats (corbeille 🗑️ : ${GD.TRASH.MINUTES} min pour annuler)`);
     }
     catch (e) { $('#invError').textContent = e.message; }
   }
@@ -916,8 +1167,18 @@
   // objet utilisable en fusion : ni porté, ni favori, ni en vente / échange (la fusion en série évite aussi les tenues)
   const fusable = (it, worn) => !GD.TEMPLATES[it.t].consumable && !worn.has(it.uid) && !it.fav && !(me.locked || {})[it.uid] && it.r <= GD.FUSION.MAX_FROM;
   const itemIcon = (it) => { const t = GD.TEMPLATES[it.t]; return t.jewel || t.consumable ? t.icon : SLOT_ICONS[t.slot]; };
-  const itemTip = (it) => [GD.itemName(it, me.cls) + (it.f ? ` +${it.f}` : ''), `${rarName(it.r)} · ⚜ ${GD.itemPower(it)}`,
-    GD.TEMPLATES[it.t].jewel ? 'Bijou : effets secondaires seulement' : statsText(it), ...GD.itemAffixes(it).map(([k, v]) => '✦ ' + GD.bonusText(k, v))].filter(Boolean).join('\n');
+  function itemTip(it, compare = true) {
+    const t = GD.TEMPLATES[it.t];
+    if (!t) return '';
+    const set = t.set && GD.SETS[t.set] && Object.keys(GD.SETS[t.set].bonus).length ? `Set ${GD.SETS[t.set].name}${t.boss ? ' (butin de boss)' : ''}` : '';
+    const lines = [GD.itemName(it, me.cls) + (it.f ? ` +${it.f}` : ''), `${rarName(it.r)}${t.consumable ? '' : ` · ⚜ ${GD.itemPower(it)}`}`,
+      t.consumable ? t.desc : t.jewel ? 'Bijou : effets secondaires seulement' : statsText(it), ...GD.itemAffixes(it).map(([k, v]) => '✦ ' + GD.bonusText(k, v)), set];
+    if (compare && it.uid && !wornUids().has(it.uid)) {
+      const d = gearDiff(it);
+      if (d) lines.push(d.free ? '— 🆕 emplacement libre' : '— comparé à l’objet porté :', ...d.rows.map((r) => `${r.v > 0 ? '▲' : '▼'} ${r.txt}`));
+    }
+    return lines.filter(Boolean).join('\n');
+  }
   const rarLabel = (r) => el('b', { style: `color:${rarColor(r)}` }, rarName(r));
   const joinDots = (parts) => parts.flatMap((p, i) => (i ? [' · ', p] : [p]));
 
@@ -939,7 +1200,7 @@
     const pool = me.inventory.filter((it) => fusable(it, worn));
     fzSel = fzSel.filter((uid) => pool.some((x) => x.uid === uid));
     root.replaceChildren(
-      el('div', { class: 'panel atelier-head' }, el('div', { class: 'row', style: 'flex-wrap:wrap;gap:8px' },
+      el('div', { class: 'panel atelier-head' }, el('div', { class: 'row sec-head', style: 'flex-wrap:wrap;gap:8px' },
         el('h2', { style: 'margin:0' }, '⚒️ Atelier'), el('span', { class: 'spacer' }),
         el('span', { class: 'chip gold' }, hail(), ` ${me.gold} Grêlons`),
         el('span', { class: 'chip', title: 'Éclats de glace : obtenus en recyclant, ils servent à la forge' }, `✨ ${me.shards || 0} éclats`),
@@ -948,6 +1209,7 @@
       el('div', { class: 'atelier-grid' }, fusionPanel(pool), forgePanel(worn)));
     const cl = $('#atelierRoot .chip-list');
     if (cl) cl.scrollTop = scroll;
+    applyCollapse();
   }
 
   // ---------- Fusion ----------
@@ -1201,7 +1463,7 @@
     const piece = (k) => {
       const t = GD.TEMPLATES[k], r = found[k];
       if (r === undefined) return el('div', { class: 'col-piece missing', title: t.boss ? 'Butin de boss' : 'Pas encore trouvé' }, el('div', { class: 'col-q' }, t.boss ? '🎁' : '❔'), el('div', { class: 'tiny muted' }, GD.SLOT_NAMES[t.slot]));
-      return el('div', { class: 'col-piece', style: `--rc:${rarColor(r)}`, title: `Meilleure rareté trouvée : ${rarName(r)}` }, itemCanvas({ t: k, r, a: [] }, 44, 50), el('div', { class: 'tiny' }, t.jewel ? t.name : GD.itemName({ t: k }, me.cls)), el('div', { class: 'tiny', style: `color:${rarColor(r)}` }, rarName(r)));
+      return el('div', { class: 'col-piece', style: `--rc:${rarColor(r)}`, title: `${itemTip({ t: k, r, a: [] }, false)}\nMeilleure rareté trouvée : ${rarName(r)}` }, itemCanvas({ t: k, r, a: [] }, 44, 50), el('div', { class: 'tiny' }, t.jewel ? t.name : GD.itemName({ t: k }, me.cls)), el('div', { class: 'tiny', style: `color:${rarColor(r)}` }, rarName(r)));
     };
     root.replaceChildren(
       el('div', { class: 'panel' }, el('div', { class: 'row' }, el('h2', { style: 'margin:0' }, '📚 Collection'), el('span', { class: 'spacer' }), el('span', { class: 'chip' }, `${n} / ${all.length} pièces trouvées`)),
@@ -1668,17 +1930,23 @@
   function renderAchBanner(list) {
     const b = $('#achBanner');
     if (!b) return;
-    b.classList.toggle('hidden', !list.length);
-    if (!list.length) { b.replaceChildren(); return; }
+    let hidden = [];
+    try { hidden = JSON.parse(localStorage.getItem('achBannerHidden') || '[]'); } catch (e) { /* */ }
+    const show = list.length && list.some((x) => !hidden.includes(x.id)); // refermé : revient seulement pour un nouveau succès
+    b.classList.toggle('hidden', !show);
+    if (!show) { b.replaceChildren(); return; }
     const a = list[0], tot = sumRewards(list);
     b.replaceChildren(
       el('span', { class: 'ach-banner-icon' }, a.icon),
       el('div', { class: 'ach-banner-text' },
-        el('b', {}, list.length > 1 ? `🏅 ${list.length} nouveaux succès !` : '🏅 Nouveau succès !'),
-        el('div', { class: 'small' }, list.slice(0, 3).map((x) => x.name).join(' · ') + (list.length > 3 ? ' …' : ''), ' ', rewardChip(tot))),
-      el('span', { class: 'spacer' }),
+        el('b', {}, list.length > 1 ? `${list.length} nouveaux succès` : 'Nouveau succès'), ' : ',
+        el('span', { class: 'small' }, list.slice(0, 2).map((x) => x.name).join(' · ') + (list.length > 2 ? ' …' : '')), ' ', rewardChip(tot)),
       el('button', { class: 'small', onclick: () => $('#tabs [data-tab="ach"]').click() }, 'Voir'),
-      el('button', { class: 'small primary', onclick: () => claimAch('tous') }, list.length > 1 ? '🎁 Tout récupérer' : '🎁 Récupérer'));
+      el('button', { class: 'small primary', onclick: () => claimAch('tous') }, list.length > 1 ? '🎁 Tout récupérer' : '🎁 Récupérer'),
+      el('button', { class: 'small ach-banner-x', title: 'Masquer (revient au prochain succès)', onclick: () => {
+        try { localStorage.setItem('achBannerHidden', JSON.stringify(list.map((x) => x.id))); } catch (e) { /* */ }
+        b.classList.add('hidden');
+      } }, '✖'));
   }
 
   function renderAch() {

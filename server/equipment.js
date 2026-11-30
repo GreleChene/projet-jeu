@@ -73,7 +73,26 @@ function create({ db, lockOf, ach }) {
     u.gold = (u.gold || 0) + gold;
     u.shards = (u.shards || 0) + shards;
     ach.add(u, 'recycled');
+    // corbeille : l'objet reste restaurable quelques minutes (en rendant ce qu'il a rapporté)
+    purgeTrash(u);
+    u.trash.push({ it, gold, shards, at: Date.now() });
+    if (u.trash.length > GD.TRASH.MAX) u.trash.splice(0, u.trash.length - GD.TRASH.MAX);
     return { gold, shards };
+  }
+  function purgeTrash(u) { const lim = Date.now() - GD.TRASH.MINUTES * 60000; u.trash = (u.trash || []).filter((x) => x && x.it && x.at > lim); }
+  // Restaurer un objet recyclé (uid) ou toute la corbeille ('all') : on rend les Grêlons et les éclats gagnés
+  function restore(u, uid) {
+    purgeTrash(u);
+    const list = uid === 'all' ? u.trash.slice() : u.trash.filter((x) => x.it.uid === uid);
+    if (!list.length) fail(`Rien à restaurer (la corbeille garde les objets ${GD.TRASH.MINUTES} minutes).`);
+    const gold = list.reduce((s, x) => s + x.gold, 0), shards = list.reduce((s, x) => s + x.shards, 0);
+    if ((u.gold || 0) < gold) fail(`Il faut rendre ${gold} Grêlons.`);
+    if ((u.shards || 0) < shards) fail(`Il faut rendre ${shards} éclats de glace (déjà dépensés ?).`);
+    u.gold -= gold; u.shards -= shards;
+    for (const x of list) if (!find(u, x.it.uid)) u.inventory.push(x.it);
+    u.trash = u.trash.filter((x) => !list.includes(x));
+    const c = ach.ensure(u).c; c.recycled = Math.max(0, (c.recycled || 0) - list.length); // pas de succès « recyclage » en boucle
+    return { n: list.length, gold, shards };
   }
   // Recyclage groupé : tous les objets communs et peu communs (rareté ≤ maxR) qui ne sont ni portés, ni favoris,
   // ni en vente / échange, ni dans une tenue enregistrée (les parchemins sont gardés)
@@ -195,7 +214,7 @@ function create({ db, lockOf, ach }) {
     fail('Action inconnue');
   }
 
-  return { EquipError, rollItem, toggleFav, recycle, bulkList, recycleBulk, forge, fusionInfo, fuse, seriesPool, fuseSeries, outfit, take, newItem, OUTFITS };
+  return { EquipError, rollItem, toggleFav, recycle, bulkList, recycleBulk, forge, fusionInfo, fuse, seriesPool, fuseSeries, restore, purgeTrash, outfit, take, newItem, OUTFITS };
 }
 
 module.exports = { create, EquipError };
