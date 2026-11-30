@@ -692,3 +692,12 @@ header.top { position: relative; }
 .worn-row .ic { font-size: 1.2rem; line-height: 1.4; }
 .worn-row .wr-body { flex: 1; min-width: 0; }
 .worn-total { margin-top: 6px; color: var(--muted); }
+
+/* onglet Équipement : glaçons, équipement porté, Atelier et inventaire l'un sous l'autre */
+.equip-stack { display: flex; flex-direction: column; gap: 14px; margin-bottom: 14px; }
+.equip-stack .slots { max-width: 760px; }
+.inv-sets { margin-top: 6px; }
+.inv-sets button { display: inline-flex; align-items: center; }
+.fg-line { align-items: center; }
+.fg-line .fg-label { flex: 1; }
+.fg-line.forged { border-color: #ffb347; }

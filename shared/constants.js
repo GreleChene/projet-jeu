@@ -506,10 +506,11 @@
   const recycleValue = (r) => Math.max(1, Math.round(GLACONS.PRICE * Math.min(1, (RARITIES[r] || RARITIES[0]).recycle)));
   const SHARDS = [1, 2, 4, 8, 15, 30]; // éclats de glace rendus par le recyclage, selon la rareté
 
-  // Forge : +1 à +5, chaque niveau ajoute 5 % aux statistiques de l'objet (effets secondaires compris).
+  // Forge : +1 à +5 par objet ; chaque niveau renforce UNE ligne au choix (statistique ou effet secondaire) de LINE (+15 %),
+  // niveaux par ligne dans it.fs ({ hp: 2, leech: 1 }), total dans it.f.
   // Niveau L d'un objet de rareté r (rang r + 1) : gold × rang × L² Grêlons et shards × rang × L éclats de glace
   // (de plus en plus cher : +5 sur un légendaire = 3 125 Grêlons et 50 éclats).
-  const FORGE = { MAX: 5, PER: 0.05, gold: 25, shards: 2 };
+  const FORGE = { MAX: 5, LINE: 0.15, gold: 25, shards: 2 };
   const forgeCost = (r, level) => ({ gold: FORGE.gold * (r + 1) * level * level, shards: FORGE.shards * (r + 1) * level });
   // éclats investis pour amener un objet de rareté r au niveau f (la moitié est rendue au recyclage)
   const forgeShardsSpent = (r, f) => { let n = 0; for (let L = 1; L <= (f || 0); L++) n += forgeCost(r, L).shards; return n; };
@@ -518,7 +519,7 @@
   // Fusion : 3 objets de la même rareté → 1 objet de la rareté suivante (au hasard ; du même set si les 3 en sont).
   // Coût en Grêlons et risque d'échec selon la rareté obtenue (index) ; en cas d'échec, 1 ou 2 des 3 objets disparaissent.
   // Les légendaires ne se fusionnent pas (la rareté mystique reste un pur coup de chance).
-  const FUSION = { cost: [0, 20, 50, 120, 300], fail: [0, 0.1, 0.15, 0.2, 0.3], MAX_FROM: 3, SERIES: 50 }; // SERIES : fusions en série au plus
+  const FUSION = { cost: [0, 20, 50, 120, 300], fail: [0, 0.15, 0.25, 0.5, 0.7], MAX_FROM: 3, SERIES: 50 }; // SERIES : fusions en série au plus
 
   // Butin des boss (défense de tour) : chaque boss vaincu a CHANCE de donner à chaque héros (joueur) une pièce
   // du set de boss de son ère ; la rareté est tirée deux fois (la meilleure est gardée). Versé en fin de partie.
@@ -646,9 +647,16 @@
     }
     return out;
   }
+  // Forge d'une ligne (statistique ou effet secondaire) : +15 % par niveau mis sur cette ligne
+  const lineMul = (item, k) => 1 + FORGE.LINE * Math.max(0, Math.min(FORGE.MAX, ((item && item.fs) || {})[k] || 0));
   // Effets secondaires d'un objet, forge comprise
-  const forgeMul = (item) => 1 + FORGE.PER * Math.max(0, Math.min(FORGE.MAX, (item && item.f) || 0));
-  const itemAffixes = (item) => ((item && item.a) || []).filter(([k]) => AFFIXES[k]).map(([k, v]) => [k, +(v * forgeMul(item)).toFixed(4)]);
+  const itemAffixes = (item) => ((item && item.a) || []).filter(([k]) => AFFIXES[k]).map(([k, v]) => [k, +(v * lineMul(item, k)).toFixed(4)]);
+  // Lignes que la forge peut renforcer : statistiques de base, puis effets secondaires
+  const forgeLines = (item) => {
+    const t = TEMPLATES[item && item.t];
+    if (!t || t.consumable) return [];
+    return [...['hp', 'armor', 'dmg', 'speed'].filter((k) => t[k]), ...((item.a || []).map(([k]) => k).filter((k) => AFFIXES[k]))];
+  };
 
   // Bonus propres à une spécialisation (mécaniques de classe), effets secondaires et effets de set, affichés avec leur propre format
   const SKILL_MODS = {
@@ -708,8 +716,8 @@
   function itemStats(item) {
     const t = TEMPLATES[item.t], r = RARITIES[item.r] || RARITIES[0];
     if (!t) return {};
-    const out = {}, f = forgeMul(item);
-    for (const k of ['hp', 'armor', 'dmg', 'speed']) if (t[k]) out[k] = +(t[k] * r.mult * f).toFixed(4);
+    const out = {};
+    for (const k of ['hp', 'armor', 'dmg', 'speed']) if (t[k]) out[k] = +(t[k] * r.mult * lineMul(item, k)).toFixed(4);
     return out;
   }
   // Score de puissance d'un objet (⚜) : statistiques pondérées, effets secondaires compris
@@ -1811,5 +1819,5 @@
   const achRewardText = (r) => [r.gold ? `${r.gold} Grêlons` : '', r.glacons ? `${r.glacons} glaçon${r.glacons > 1 ? 's' : ''}` : '',
     r.egg ? `${r.egg} œuf${r.egg > 1 ? 's' : ''} mystère` : ''].filter(Boolean).join(' + ');
 
-  return { BASTION, bastionCost, bastionCostText, bastionXp, bastionPlanZone, bastionPlanName, bastionPlanKeys, ACH_CATS, ACHIEVEMENTS, COLLECTION_SIZE, achRewardText, bastionBossCap, miniCostText, isTrophyCost, miniGrelons, PETS, petPower, petMaxHp, petStage, petName, petSprite, petFxText, MINI, miniStats, miniUpgradeCost, miniUpgradeIds, miniJackpotMul, miniDecor, RESOURCES, RES_IDS, TOWER_RES, HARVEST, upgradeResCost, canPay, costText, TOWER_SPECS, WALLS, passiveLines, summonEffects, SUMMON_EVERY, SUMMON_RESPAWN, SUMMON_SECOND_RANK, POST_ULT, SUMMONS, SUMMON_CAP, SUMMON_CAP_MAX, SUMMON_RANK_POWER, requiredRank, summonRanks, summonText, ultUnlocked, SKILL_MODS, bonusText, isConsumable, setSize, BUILDING_VARIANTS, MODES, DIFFICULTIES, equivalentWave, eraFor, HOUSE_RESPEC_REFUND, houseSpent, HOUSE_UPGRADES, HOUSE_SPECIALS, houseCost, houseOf, houseHp, houseHeal, houseSpecial, placeBuilding, SKILLS, SKILL_TREE, INITIATION, startedBranch, SKILL_MAX_RANK, skillsOfFamily, skillPoints, skillBonus, BUILDINGS, buildingPos, BALANCE, NET, WORLD, PALETTE, CLASSES, BASE_CLASSES, CLASS_IDS, specsOf, PROGRESSION, ATTRIBUTES, ATTR_IDS, emptyAttrs, computeStats, familyOf, SLOTS, SLOT_NAMES, RARITIES, rollRarity, GLACONS, recycleValue, SETS, TEMPLATES, STAT_NAMES, canUse, itemStats, itemName, gearFor, setBonuses, itemLook, WEAPON_METAL, SET_SLOTS, SET_JEWELS, SHARDS, FORGE, forgeCost, forgeShardsSpent, recycleShards, FUSION, BOSS_LOOT, STAT_WEIGHT, SLOT_BUDGET, AFFIXES, AFFIX_COUNT, JEWEL_AFFIX_COUNT, JEWEL_AFFIX_MUL, rollAffixes, itemAffixes, forgeMul, itemPower, setTemplates, rollBossItem, AI_OPTIONS, DEFAULT_AI, sectorOf, AUTO_EVERY, autoSlots, nextAutoSlot, hhmm, CHAT, LOOK_OPTIONS, DEFAULT_LOOK, randomLook, sanitizeLook, MOBS, MOB_IDS, BOSS_WAVES, UPGRADES, ERAS, eraOfWave };
+  return { BASTION, bastionCost, bastionCostText, bastionXp, bastionPlanZone, bastionPlanName, bastionPlanKeys, ACH_CATS, ACHIEVEMENTS, COLLECTION_SIZE, achRewardText, bastionBossCap, miniCostText, isTrophyCost, miniGrelons, PETS, petPower, petMaxHp, petStage, petName, petSprite, petFxText, MINI, miniStats, miniUpgradeCost, miniUpgradeIds, miniJackpotMul, miniDecor, RESOURCES, RES_IDS, TOWER_RES, HARVEST, upgradeResCost, canPay, costText, TOWER_SPECS, WALLS, passiveLines, summonEffects, SUMMON_EVERY, SUMMON_RESPAWN, SUMMON_SECOND_RANK, POST_ULT, SUMMONS, SUMMON_CAP, SUMMON_CAP_MAX, SUMMON_RANK_POWER, requiredRank, summonRanks, summonText, ultUnlocked, SKILL_MODS, bonusText, isConsumable, setSize, BUILDING_VARIANTS, MODES, DIFFICULTIES, equivalentWave, eraFor, HOUSE_RESPEC_REFUND, houseSpent, HOUSE_UPGRADES, HOUSE_SPECIALS, houseCost, houseOf, houseHp, houseHeal, houseSpecial, placeBuilding, SKILLS, SKILL_TREE, INITIATION, startedBranch, SKILL_MAX_RANK, skillsOfFamily, skillPoints, skillBonus, BUILDINGS, buildingPos, BALANCE, NET, WORLD, PALETTE, CLASSES, BASE_CLASSES, CLASS_IDS, specsOf, PROGRESSION, ATTRIBUTES, ATTR_IDS, emptyAttrs, computeStats, familyOf, SLOTS, SLOT_NAMES, RARITIES, rollRarity, GLACONS, recycleValue, SETS, TEMPLATES, STAT_NAMES, canUse, itemStats, itemName, gearFor, setBonuses, itemLook, WEAPON_METAL, SET_SLOTS, SET_JEWELS, SHARDS, FORGE, forgeCost, forgeShardsSpent, recycleShards, FUSION, BOSS_LOOT, STAT_WEIGHT, SLOT_BUDGET, AFFIXES, AFFIX_COUNT, JEWEL_AFFIX_COUNT, JEWEL_AFFIX_MUL, rollAffixes, itemAffixes, lineMul, forgeLines, itemPower, setTemplates, rollBossItem, AI_OPTIONS, DEFAULT_AI, sectorOf, AUTO_EVERY, autoSlots, nextAutoSlot, hhmm, CHAT, LOOK_OPTIONS, DEFAULT_LOOK, randomLook, sanitizeLook, MOBS, MOB_IDS, BOSS_WAVES, UPGRADES, ERAS, eraOfWave };
 });

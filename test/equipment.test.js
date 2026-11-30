@@ -50,9 +50,13 @@ test('effets secondaires : nombre selon la rareté, bijoux, plafonds, forge', ()
   assert.strictEqual(st.mods.leech, GD.AFFIXES.leech.cap, 'vol de vie plafonné');
   const base = GD.computeStats({ cls: 'paladin', level: 20, gear: {}, attrs: GD.emptyAttrs() });
   assert.ok(st.range > base.range, 'portée augmentée');
-  // forge : +5 % par niveau, effets secondaires compris
-  assert.ok(Math.abs(GD.itemStats({ t: 'rempart_body', r: 0, f: 5 }).hp - GD.itemStats({ t: 'rempart_body', r: 0 }).hp * 1.25) < 1e-3);
-  assert.ok(Math.abs(GD.itemAffixes({ t: 'bijou_anneau', r: 0, f: 2, a: [['crit', 0.02]] })[0][1] - 0.022) < 1e-6);
+  // forge : +15 % par niveau sur la seule ligne choisie
+  const hp0 = GD.itemStats({ t: 'rempart_body', r: 0 });
+  const f5 = GD.itemStats({ t: 'rempart_body', r: 0, f: 5, fs: { hp: 5 } });
+  assert.ok(Math.abs(f5.hp - hp0.hp * 1.75) < 1e-3);
+  assert.strictEqual(f5.armor, hp0.armor, 'les autres lignes ne bougent pas');
+  assert.ok(Math.abs(GD.itemAffixes({ t: 'bijou_anneau', r: 0, f: 2, fs: { crit: 2 }, a: [['crit', 0.02]] })[0][1] - 0.026) < 1e-6);
+  assert.deepStrictEqual(GD.forgeLines({ t: 'rempart_body', a: [['leech', 0.02]] }), ['hp', 'armor', 'leech']);
   assert.strictEqual(GD.itemName({ t: 'bijou_anneau', a: [['leech', 0.02]] }), 'Anneau du vampire');
 });
 
@@ -61,15 +65,18 @@ test('forge : coût en Grêlons et éclats, +5 au plus, succès', () => {
   const it = item('rempart_body', 2); u.inventory.push(it);
   for (let L = 1; L <= 5; L++) {
     const before = { g: u.gold, s: u.shards }, cost = GD.forgeCost(2, L);
-    EQ.forge(u, it.uid);
+    EQ.forge(u, it.uid, L <= 3 ? 'hp' : 'armor');
     assert.strictEqual(it.f, L);
     assert.strictEqual(before.g - u.gold, cost.gold);
     assert.strictEqual(before.s - u.shards, cost.shards);
   }
-  assert.throws(() => EQ.forge(u, it.uid), /maximal/);
+  assert.deepStrictEqual(it.fs, { hp: 3, armor: 2 });
+  assert.throws(() => EQ.forge(u, it.uid, 'hp'), /maximal/);
+  const it3 = item('rempart_body', 2); u.inventory.push(it3);
+  assert.throws(() => EQ.forge(u, it3.uid, 'dmg'), /ligne/, 'une ligne absente de l’objet est refusée');
   assert.strictEqual(u.ach.c.forged5, 1);
   const poor = user({ shards: 0 }), it2 = item('rempart_body', 0); poor.inventory.push(it2);
-  assert.throws(() => EQ.forge(poor, it2.uid), /éclats/);
+  assert.throws(() => EQ.forge(poor, it2.uid, 'hp'), /éclats/);
 });
 
 test('forge : coût progressif (rang × niveau²), plus cher qu’avant', () => {

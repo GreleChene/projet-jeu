@@ -449,7 +449,7 @@ app.post('/api/inventory/recycle-bulk', auth, (req, res) => eqReply(res, req.use
 // favori ⭐ : protège un objet du recyclage et de la fusion
 app.post('/api/inventory/fav', auth, (req, res) => eqReply(res, req.user, () => ({ fav: EQ.toggleFav(req.user, String((req.body || {}).uid || '')) })));
 // forge : +1 niveau (Grêlons + éclats de glace)
-app.post('/api/inventory/forge', auth, (req, res) => eqReply(res, req.user, () => { const r = EQ.forge(req.user, String((req.body || {}).uid || '')); return { level: r.item.f, cost: r.cost }; }));
+app.post('/api/inventory/forge', auth, (req, res) => eqReply(res, req.user, () => { const r = EQ.forge(req.user, String((req.body || {}).uid || ''), String((req.body || {}).line || '')); return { level: r.item.f, cost: r.cost }; }));
 // fusion de 3 objets de même rareté
 app.post('/api/inventory/fuse', auth, (req, res) => eqReply(res, req.user, () => {
   const u = req.user, r = EQ.fuse(u, ((req.body || {}).uids || []).slice(0, 3));
@@ -496,7 +496,7 @@ app.post('/api/glacons/open', auth, (req, res) => {
 });
 
 /* ============================== Place marchande ============================== */
-const pubItem = (it) => (it ? { uid: it.uid, t: it.t, r: it.r, f: it.f || 0, a: it.a || [] } : null);
+const pubItem = (it) => (it ? { uid: it.uid, t: it.t, r: it.r, f: it.f || 0, fs: it.fs || {}, a: it.a || [] } : null);
 const pseudoOf = (id) => (db.userById(id) || {}).pseudo || '?';
 
 app.get('/api/market', auth, (req, res) => {

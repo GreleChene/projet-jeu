@@ -80,7 +80,7 @@
     const out = {};
     for (const s of GD.SLOTS) {
       const it = me.equip && me.equip[s] && me.inventory.find((x) => x.uid === me.equip[s]);
-      out[s] = it ? { t: it.t, r: it.r, f: it.f || 0, a: it.a || [] } : null;
+      out[s] = it ? { t: it.t, r: it.r, f: it.f || 0, fs: it.fs || {}, a: it.a || [] } : null;
     }
     return out;
   }
@@ -122,7 +122,6 @@
     $$('[data-view]').forEach((v) => v.classList.toggle('hidden', v.dataset.view !== b.dataset.tab));
     if (b.dataset.tab === 'ladder') loadLadder();
     if (b.dataset.tab === 'collection') renderCollection();
-    if (b.dataset.tab === 'atelier') renderAtelier();
     if (b.dataset.tab === 'ach') { markAchSeen(); renderAch(); }
     if (b.dataset.tab === 'market') loadMarket();
     if (b.dataset.tab === 'mini' && window.MiniGames) window.MiniGames.open();
@@ -653,7 +652,7 @@
 
   /* ============================== Équipement & glaçons ============================== */
   const SLOT_ICONS = { head: '⛑️', body: '🦺', legs: '👖', feet: '👢', weapon: '🗡️', jewel: '💍' };
-  let invFilter = 'all';
+  let invFilter = 'all', invSet = 'all'; // filtre par emplacement, puis par set / favoris
   const R = (i) => GD.RARITIES[i] || GD.RARITIES[0];
   // La rareté secrète reste « ??? » tant que le joueur ne l'a pas trouvée
   const rarName = (r) => (GD.RARITIES[r] && GD.RARITIES[r].hidden && !me.mysticFound ? '???' : R(r).name);
@@ -697,7 +696,7 @@
       return cv;
     }
     const slot = tpl.slot;
-    const gear = { ...myGear(), [slot]: { t: item.t, r: item.r, f: item.f || 0, a: item.a || [] } };
+    const gear = { ...myGear(), [slot]: { t: item.t, r: item.r, f: item.f || 0, fs: item.fs || {}, a: item.a || [] } };
     heroCanvas(cv, () => ({ cls: me.cls, look: me.look, gear, moving: false }), { scale: scale || 0.95, static: true, y: 0.93 });
     return cv;
   }
@@ -714,7 +713,7 @@
   function gearDiff(it) {
     const t = GD.TEMPLATES[it.t];
     if (!t || t.consumable || !GD.canUse(it.t, me.cls)) return null;
-    const cur = myGear(), next = { ...cur, [t.slot]: { t: it.t, r: it.r, f: it.f || 0, a: it.a || [] } };
+    const cur = myGear(), next = { ...cur, [t.slot]: { t: it.t, r: it.r, f: it.f || 0, fs: it.fs || {}, a: it.a || [] } };
     const base = { cls: me.cls, level: me.level, attrs: me.attrs, skills: me.skills };
     const a = GD.computeStats({ ...base, gear: cur }), b = GD.computeStats({ ...base, gear: next });
     const fr = (v, d) => `${v > 0 ? '+' : '−'}${String(Math.round(Math.abs(v) * d) / d).replace('.', ',')}`; // +1,5 / −3
@@ -823,12 +822,24 @@
     $('#invTools').replaceChildren(
       el('button', { class: 'small primary', onclick: () => goAtelier(), title: 'Fusion et forge des objets' }, '⚒️ Atelier : fusion et forge'),
       el('button', { class: 'small', onclick: recycleBulk, title: 'Recycle tous les objets communs et peu communs qui ne sont ni portés, ni favoris ⭐, ni en vente, ni dans une tenue' }, '♻️ Recycler communs et peu communs'),
-      el('span', { class: 'tiny muted' }, '⭐ favori : protégé du recyclage et de la fusion · 🔨 forge : +5 % de stats par niveau, dans l’Atelier'));
+      el('span', { class: 'tiny muted' }, `⭐ favori : protégé du recyclage et de la fusion · 🔨 forge : +${Math.round(GD.FORGE.LINE * 100)} % sur une ligne au choix par niveau, dans l’Atelier`));
     $('#invTabs').replaceChildren(...['all', 'libre', 'mieux', ...GD.SLOTS, 'consumable'].map((s) => el('button', { class: 'small' + (s === invFilter ? ' active' : ''), onclick: () => { invFilter = s; renderEquip(); } },
       s === 'all' ? 'Tout' : s === 'libre' ? '🆕 Sans remplacer' : s === 'mieux' ? '⬆️ Améliorations' : s === 'consumable' ? '📜 Parchemins' : `${SLOT_ICONS[s]} ${GD.SLOT_NAMES[s]}`)));
     const worn = wornUids();
+    // ligne de filtres par set (sets présents dans l'inventaire) et favoris
+    const setCount = {};
+    for (const it of inv) { const sid = GD.TEMPLATES[it.t].set; if (sid) setCount[sid] = (setCount[sid] || 0) + 1; }
+    const favN = inv.filter((it) => it.fav).length;
+    if (invSet !== 'all' && invSet !== 'fav' && !setCount[invSet]) invSet = 'all';
+    $('#invSets').replaceChildren(
+      el('button', { class: 'small' + (invSet === 'all' ? ' active' : ''), onclick: () => { invSet = 'all'; renderEquip(); } }, 'Tous les sets'),
+      el('button', { class: 'small' + (invSet === 'fav' ? ' active' : ''), onclick: () => { invSet = 'fav'; renderEquip(); } }, `⭐ Favoris (${favN})`),
+      ...Object.keys(GD.SETS).filter((sid) => setCount[sid]).map((sid) => el('button', { class: 'small' + (invSet === sid ? ' active' : ''), onclick: () => { invSet = sid; renderEquip(); } },
+        el('span', { class: 'set-dot', style: `background:${GD.SETS[sid].main};border-color:${GD.SETS[sid].trim || GD.SETS[sid].main}` }), `${GD.SETS[sid].name} (${setCount[sid]})`)));
+    const keepSet = (it) => invSet === 'all' || (invSet === 'fav' ? !!it.fav : GD.TEMPLATES[it.t].set === invSet);
     // « Sans remplacer » : équipables sur un emplacement vide ; « Améliorations » : plus de gains que de pertes
     const keep = (it) => {
+      if (!keepSet(it)) return false;
       if (invFilter === 'all') return true;
       if (invFilter === 'libre' || invFilter === 'mieux') {
         if (worn.has(it.uid) || (me.locked || {})[it.uid]) return false;
@@ -913,8 +924,11 @@
   // ouvre l'Atelier (avec un objet déjà choisi dans la forge)
   function goAtelier(forgeUid) {
     if (forgeUid) fgSel = forgeUid;
-    $('#tabs [data-tab="atelier"]').click();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    const tab = $('#tabs [data-tab="equip"]');
+    if (!tab.classList.contains('active')) tab.click();
+    renderAtelier();
+    const target = forgeUid ? $('#atelierRoot .atelier-forge') : $('#atelierRoot');
+    if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   function renderAtelier() {
@@ -929,7 +943,7 @@
         el('h2', { style: 'margin:0' }, '⚒️ Atelier'), el('span', { class: 'spacer' }),
         el('span', { class: 'chip gold' }, hail(), ` ${me.gold} Grêlons`),
         el('span', { class: 'chip', title: 'Éclats de glace : obtenus en recyclant, ils servent à la forge' }, `✨ ${me.shards || 0} éclats`),
-        el('button', { class: 'small', onclick: () => $('#tabs [data-tab="equip"]').click() }, '🎒 Équipement')),
+        el('button', { class: 'small', onclick: () => { const inv = $('#invList'); if (inv) inv.closest('.panel').scrollIntoView({ behavior: 'smooth' }); } }, '🎒 Inventaire')),
       el('p', { class: 'small muted', style: 'margin:6px 0 0' }, 'Fusionne tes objets en trop pour monter en rareté, et forge tes meilleures pièces. Les objets portés, favoris ⭐ ou en vente ne sont jamais fusionnés.')),
       el('div', { class: 'atelier-grid' }, fusionPanel(pool), forgePanel(worn)));
     const cl = $('#atelierRoot .chip-list');
@@ -1086,7 +1100,7 @@
     const wornL = list.filter((x) => worn.has(x.uid)).sort(byPow), rest = list.filter((x) => !worn.has(x.uid)).sort(byPow);
     const box = el('div', { class: 'panel atelier-forge' },
       el('h3', { style: 'margin-top:0' }, '🔨 Forge'),
-      el('div', { class: 'at-prices' }, `Chaque niveau (+1 à +${GD.FORGE.MAX}) ajoute ${Math.round(GD.FORGE.PER * 100)} % aux statistiques et aux effets secondaires de l’objet. Niveau N : ${GD.FORGE.gold} × rang × N² Grêlons et ${GD.FORGE.shards} × rang × N éclats (rang : `,
+      el('div', { class: 'at-prices' }, `Chaque niveau (${GD.FORGE.MAX} au plus par objet) renforce UNE ligne au choix de +${Math.round(GD.FORGE.LINE * 100)} % (statistique ou effet secondaire). Niveau N : ${GD.FORGE.gold} × rang × N² Grêlons et ${GD.FORGE.shards} × rang × N éclats (rang : `,
         ...joinDots(visR().map((_, i) => el('span', {}, rarLabel(i), ` ${i + 1}`))), ').'),
       list.length ? el('select', { class: 'fg-select', onchange: (e) => { fgSel = e.target.value; renderAtelier(); } },
         wornL.length ? el('optgroup', { label: 'Objets portés' }, ...wornL.map(opt)) : '',
@@ -1094,30 +1108,31 @@
         : el('p', { class: 'muted' }, 'Aucun objet à forger : brise un glaçon !'));
     if (!it) { box.append(recycleBox()); return box; }
     const f = it.f || 0, max = f >= GD.FORGE.MAX, lock = (me.locked || {})[it.uid], t = GD.TEMPLATES[it.t];
-    const next = { ...it, f: f + 1 }, cur = GD.itemStats(it), nxt = GD.itemStats(next), affN = GD.itemAffixes(next);
-    const lines = [
-      ...Object.keys(cur).map((k) => [`${STAT_ICON[k] || ''} ${cap1(GD.STAT_NAMES[k])}`, pctFr(cur[k]), pctFr(nxt[k])]),
-      ...GD.itemAffixes(it).map(([k, v], i) => [`✦ ${GD.AFFIXES[k].name}`, pctFr(v), pctFr(affN[i][1])])
-    ];
     const cost = max ? null : GD.forgeCost(it.r, f + 1);
     const okRes = !!cost && me.gold >= cost.gold && (me.shards || 0) >= cost.shards;
+    // valeur d'une ligne (avec un niveau de plus sur cette seule ligne si plus = true)
+    const valOf = (k, plus) => {
+      const x = plus ? { ...it, fs: { ...(it.fs || {}), [k]: ((it.fs || {})[k] || 0) + 1 } } : it;
+      return GD.AFFIXES[k] && !['hp', 'armor', 'dmg', 'speed'].includes(k) ? (GD.itemAffixes(x).find(([a]) => a === k) || [0, 0])[1] : GD.itemStats(x)[k];
+    };
+    const lines = GD.forgeLines(it).map((k) => ({ k, label: GD.AFFIXES[k] && !STAT_ICON[k] ? `✦ ${GD.AFFIXES[k].name}` : `${STAT_ICON[k]} ${cap1(GD.STAT_NAMES[k])}`, n: (it.fs || {})[k] || 0 }));
     box.append(
       el('div', { class: 'fg-head', style: `--rc:${rarColor(it.r)}` }, itemCanvas(it, 56, 64),
         el('div', {}, el('b', {}, GD.itemName(it, me.cls), f ? el('span', { class: 'forge-tag' }, ` +${f}`) : ''),
           el('div', { class: 'small' }, rarLabel(it.r), el('span', { class: 'power-tag' }, ` ⚜ ${GD.itemPower(it)}`), worn.has(it.uid) ? el('span', { class: 'muted' }, ' · porté') : '',
             t.set && GD.SETS[t.set] && Object.keys(GD.SETS[t.set].bonus).length ? el('span', { class: 'muted' }, ` · set ${GD.SETS[t.set].name}`) : ''),
           el('div', { class: 'fg-pips', title: `Niveau de forge +${f} / +${GD.FORGE.MAX}` }, '★'.repeat(f) + '☆'.repeat(GD.FORGE.MAX - f), el('span', { class: 'small muted' }, ` +${f} / +${GD.FORGE.MAX}`)))),
-      el('div', { class: 'fg-lines' }, ...(lines.length ? lines.map(([label, a, b]) => el('div', { class: 'fg-line' }, el('span', {}, label),
-        el('span', {}, a, max ? el('span', { class: 'muted' }, ' · MAX') : [' → ', el('span', { class: 'next' }, b)])))
+      el('div', { class: 'fg-lines' }, ...(lines.length ? lines.map((L) => el('div', { class: 'fg-line' + (L.n ? ' forged' : '') },
+        el('span', { class: 'fg-label' }, L.label, L.n ? el('span', { class: 'forge-tag', title: `${L.n} niveau${L.n > 1 ? 'x' : ''} de forge sur cette ligne` }, ` ${'▲'.repeat(L.n)}`) : ''),
+        el('span', { class: 'fg-val' }, pctFr(valOf(L.k)), max ? '' : [' → ', el('span', { class: 'next' }, pctFr(valOf(L.k, true)))]),
+        max ? el('span', { class: 'muted small' }, 'MAX') : el('button', { class: 'small primary', disabled: !okRes || !!lock, title: `Renforcer cette ligne (+${Math.round(GD.FORGE.LINE * 100)} %) : ${cost.gold} Grêlons et ${cost.shards} éclats`, onclick: () => doForge(it, cost, L) }, '🔨 +1')))
         : [el('div', { class: 'small muted' }, 'Aucune statistique à renforcer.')])),
       el('div', { class: 'fg-costs' }, ...Array.from({ length: GD.FORGE.MAX }, (_, i) => {
         const c = GD.forgeCost(it.r, i + 1);
         return el('span', { class: i < f ? 'done' : i === f ? 'next' : '', title: i < f ? 'Déjà forgé' : `Coût du niveau +${i + 1}` }, `+${i + 1} : ${c.gold} `, hail(), ` · ${c.shards} ✨`);
       })),
       max ? el('p', { class: 'small', style: 'color:var(--gold)' }, `Niveau maximal atteint (+${GD.FORGE.MAX}).`)
-        : el('div', { class: 'fz-actions', style: 'margin-top:8px' },
-          el('button', { class: 'primary', disabled: !okRes || !!lock, onclick: () => doForge(it, cost) }, `🔨 Forger +${f + 1}`),
-          el('span', { class: 'small' }, hail(), ` ${cost.gold} · ✨ ${cost.shards}`, el('span', { class: 'muted' }, ` (tu as ${me.gold} et ${me.shards || 0} éclats)`))),
+        : el('p', { class: 'small', style: 'margin:8px 0 0' }, `Prochain niveau (+${f + 1}) : `, hail(), ` ${cost.gold} · ✨ ${cost.shards}`, el('span', { class: 'muted' }, ` (tu as ${me.gold} et ${me.shards || 0} éclats) — clique 🔨 +1 sur la ligne à renforcer.`)),
       lock ? el('p', { class: 'small', style: 'color:var(--danger)' }, `Cet objet est ${lock === 'vente' ? 'en vente' : 'proposé en échange'} : il ne peut pas être forgé.`) : '',
       !max && !okRes && !lock ? el('p', { class: 'small', style: 'color:var(--danger)' }, (me.gold < cost.gold ? 'Pas assez de Grêlons. ' : '') + ((me.shards || 0) < cost.shards ? 'Pas assez d’éclats de glace : recycle des objets (♻️) pour en obtenir.' : '')) : '',
       recycleBox());
@@ -1130,12 +1145,12 @@
       el('div', { class: 'small muted' }, `✨ Les éclats de glace s’obtiennent en recyclant : ${GD.SHARDS.slice(0, visR().length).join(' / ')} selon la rareté, plus la moitié des éclats déjà mis dans la forge de l’objet.`),
       el('button', { class: 'small', disabled: !n, onclick: recycleBulk }, `♻️ Recycler communs et peu communs (${n})`));
   }
-  async function doForge(it, cost) {
+  async function doForge(it, cost, line) {
     const f = it.f || 0;
-    if (cost.gold >= 1000 && !(await ask(`Forger ${GD.itemName(it, me.cls)} au niveau +${f + 1} pour ${cost.gold} Grêlons et ${cost.shards} éclats de glace ?`, { title: '🔨 Forge', ok: `Forger +${f + 1}` }))) return;
+    if (cost.gold >= 1000 && !(await ask(`Renforcer « ${line.label.replace(/^\S+ /, '')} » de ${GD.itemName(it, me.cls)} (niveau +${f + 1}) pour ${cost.gold} Grêlons et ${cost.shards} éclats de glace ?`, { title: '🔨 Forge', ok: 'Forger' }))) return;
     try {
-      setUser((await api('/api/inventory/forge', { body: { uid: it.uid } })).user);
-      toast(`🔨 ${GD.itemName(it, me.cls)} +${f + 1} !`);
+      setUser((await api('/api/inventory/forge', { body: { uid: it.uid, line: line.k } })).user);
+      toast(`🔨 ${GD.itemName(it, me.cls)} +${f + 1} : ${line.label.replace(/^\S+ /, '')} renforcé !`);
       if (window.GameAudio) window.GameAudio.sfx('open');
     } catch (e) { toast(e.message); }
   }
@@ -1511,8 +1526,8 @@
         ['Recycler un objet rapporte des Grêlons (plus l’objet est rare, plus il en rapporte, au maximum le prix d’un glaçon : ', hail(), `${G.PRICE}) et des ✨ éclats de glace pour la forge (${GD.SHARDS.slice(0, (me.mysticFound ? GD.RARITIES : visible).length).join(' / ')} selon la rareté, plus la moitié des éclats déjà mis dans la forge de l’objet). Même un mauvais glaçon sert donc à quelque chose.`],
         'Bouton « ♻️ Recycler communs et peu communs » : recycle d’un coup tous les objets communs et peu communs qui ne sont ni portés, ni favoris ⭐, ni en vente, ni dans une tenue enregistrée.'])),
       sec('🔨 Atelier : forge, fusion et effets secondaires', ul([
-        'L’onglet ⚒️ Atelier regroupe la fusion et la forge (le bouton 🔨 d’un objet de l’inventaire l’ouvre directement sur cet objet).',
-        `Forge : améliore un objet de +1 à +${GD.FORGE.MAX} ; chaque niveau ajoute ${Math.round(GD.FORGE.PER * 100)} % à ses statistiques et à ses effets secondaires (l’Atelier montre chaque ligne avant et après). Le niveau N coûte ${GD.FORGE.gold} × rang × N² Grêlons et ${GD.FORGE.shards} × rang × N éclats de glace (rang 1 pour un commun, 2 pour un peu commun…) : par exemple +1 sur un commun = ${GD.forgeCost(0, 1).gold} Grêlons et ${GD.forgeCost(0, 1).shards} éclats, +5 sur un légendaire = ${GD.forgeCost(4, 5).gold} Grêlons et ${GD.forgeCost(4, 5).shards} éclats.`,
+        'L’Atelier ⚒️ (dans l’onglet Équipement) regroupe la fusion et la forge (le bouton 🔨 d’un objet de l’inventaire y amène directement sur cet objet).',
+        `Forge : améliore un objet de +1 à +${GD.FORGE.MAX} ; chaque niveau renforce UNE seule ligne au choix (une statistique ou un effet secondaire) de +${Math.round(GD.FORGE.LINE * 100)} %, et on peut mettre plusieurs niveaux sur la même ligne (l’Atelier montre la valeur avant et après). Le niveau N coûte ${GD.FORGE.gold} × rang × N² Grêlons et ${GD.FORGE.shards} × rang × N éclats de glace (rang 1 pour un commun, 2 pour un peu commun…) : par exemple +1 sur un commun = ${GD.forgeCost(0, 1).gold} Grêlons et ${GD.forgeCost(0, 1).shards} éclats, +5 sur un légendaire = ${GD.forgeCost(4, 5).gold} Grêlons et ${GD.forgeCost(4, 5).shards} éclats.`,
         `Fusion : 3 objets de la même rareté, ni portés, ni favoris, ni en vente → 1 objet de la rareté suivante, tiré au hasard ; si les 3 sont du même set, une pièce de ce set. Clique les objets de la liste, ou « 🎲 Remplir au hasard » (même rareté, même set si possible). Coût : ${[1, 2, 3, 4].map((r) => `${GD.FUSION.cost[r]} Grêlons vers ${GD.RARITIES[r].name.toLowerCase()}`).join(', ')}. Risque d’échec : ${[1, 2, 3, 4].map((r) => `${Math.round(GD.FUSION.fail[r] * 100)} %`).join(' / ')} ; en cas d’échec, 1 ou 2 des 3 objets disparaissent (les Grêlons sont dépensés). Les niveaux de forge sont perdus et les objets légendaires ne se fusionnent pas.`,
         `Fusion en série : jusqu’à ${GD.FUSION.SERIES} fusions d’un coup pour une rareté, avec des objets tirés au hasard (jamais les objets portés, favoris, en vente ou dans une tenue enregistrée) ; elle s’arrête quand il n’y a plus assez d’objets ou de Grêlons.`,
         `Effets secondaires : à partir de la rareté rare, chaque pièce reçoit ${(me.mysticFound ? GD.RARITIES : visible).map((r, i) => GD.AFFIX_COUNT[i] ? `${GD.AFFIX_COUNT[i]} (${r.name.toLowerCase()})` : '').filter(Boolean).join(', ')} effet(s) tiré(s) au hasard : ${Object.values(GD.AFFIXES).map((a) => a.name.toLowerCase()).join(', ')}. Leur valeur varie un peu d’un objet à l’autre : deux objets du même modèle sont différents. Plafonds : vol de vie ${Math.round(GD.AFFIXES.leech.cap * 100)} %, dégâts aux boss ${Math.round(GD.AFFIXES.bossDmg.cap * 100)} %, portée ${Math.round(GD.AFFIXES.range.cap * 100)} %, récolte et PV des invocations ${Math.round(GD.AFFIXES.harvest.cap * 100)} %.`,

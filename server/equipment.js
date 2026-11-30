@@ -88,11 +88,12 @@ function create({ db, lockOf, ach }) {
     return { n: list.length, gold, shards };
   }
 
-  // Forge : +1 niveau (5 au plus), payé en Grêlons et éclats de glace
-  function forge(u, uid) {
+  // Forge : +1 niveau (5 au plus par objet) sur UNE ligne choisie (statistique ou effet secondaire), payé en Grêlons et éclats
+  function forge(u, uid, line) {
     const it = find(u, uid);
     if (!it) fail('Objet introuvable');
     if (GD.isConsumable(it.t)) fail('Un parchemin ne se forge pas.');
+    if (!GD.forgeLines(it).includes(line)) fail('Choisis la ligne à renforcer.');
     const lock = lockOf(u, it.uid);
     if (lock) fail(`Cet objet est en ${lock}.`);
     const f = it.f || 0;
@@ -102,6 +103,7 @@ function create({ db, lockOf, ach }) {
     if ((u.shards || 0) < cost.shards) fail(`Il faut ${cost.shards} éclats de glace (recycle des objets pour en obtenir).`);
     u.gold -= cost.gold; u.shards -= cost.shards;
     it.f = f + 1;
+    it.fs = { ...(it.fs || {}), [line]: ((it.fs || {})[line] || 0) + 1 };
     if (it.f === GD.FORGE.MAX) ach.add(u, 'forged5');
     return { item: it, cost };
   }

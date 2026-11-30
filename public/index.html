@@ -61,7 +61,6 @@
         <button data-tab="hero">🧬 Classe & compétences <span class="badge" id="skillBadge"></span></button>
         <button data-tab="stats">📊 Statistiques <span class="badge hidden" id="ptsBadge"></span></button>
         <button data-tab="equip">🎒 Équipement <span class="badge hidden" id="iceBadge"></span></button>
-        <button data-tab="atelier">⚒️ Atelier</button>
         <button data-tab="collection">📚 Collection</button>
         <button data-tab="market">🏪 Place marchande <span class="badge hidden" id="tradeBadge"></span></button>
         <button data-tab="house">🏠 Amélioration de bâtiment</button>
@@ -152,7 +151,7 @@
 
       <!-- Équipement : glaçons, objets portés, inventaire -->
       <div data-view="equip" class="hidden">
-        <div class="grid two">
+        <div class="equip-stack">
           <div class="panel ice-panel">
             <div class="row"><h2 style="margin:0">Glaçons</h2><span class="spacer"></span><span class="chip" id="eqShards" title="Éclats de glace : obtenus en recyclant, ils servent à la forge"></span><span class="chip gold" id="eqGold"></span></div>
             <p class="small muted">Chaque glaçon renferme un objet (arme, armure ou bijou) : souvent universel, parfois de ta classe… et parfois d’une autre classe, à échanger sur la place marchande. Plus rarement, un 📜 Parchemin de mémoire. Tu gagnes 1 glaçon par boss vaincu (et 1 par niveau), ou tu peux en acheter. Les boss de la défense de tour lâchent parfois une pièce de leur set 🎁.</p>
@@ -179,18 +178,16 @@
             <div class="outfits" id="outfits"></div>
           </div>
         </div>
+        <!-- Atelier : fusion et forge des objets -->
+        <div id="atelierRoot"></div>
         <div class="panel">
           <div class="row"><h2 style="margin:0">Inventaire</h2><span class="spacer"></span><span class="chip" id="invCount"></span></div>
           <div class="row inv-tools" id="invTools"></div>
           <nav class="tabs" id="invTabs" style="margin-top:10px"></nav>
+          <nav class="tabs inv-sets" id="invSets"></nav>
           <div class="inv" id="invList"></div>
           <div class="error" id="invError"></div>
         </div>
-      </div>
-
-      <!-- Atelier : fusion et forge des objets -->
-      <div data-view="atelier" class="hidden">
-        <div id="atelierRoot"></div>
       </div>
 
       <!-- Collection : toutes les pièces d'équipement, trouvées ou non -->

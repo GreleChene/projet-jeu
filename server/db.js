@@ -147,6 +147,16 @@ function migrateUser(u) {
   if (!u.petsV1) { u.pets = { list: [], active: [], main: null, ...(u.pets || {}) }; u.petsV1 = true; }
   // équipement v5 : effets secondaires (tirés pour les objets rares et plus déjà possédés), éclats de glace (forge),
   // tenues enregistrées et collection (modèles déjà trouvés, d'après l'inventaire)
+  // forge ligne par ligne : les anciens niveaux (sur toutes les stats) vont sur la ligne principale de l'objet
+  if (!u.gearV6) {
+    for (const it of u.inventory) {
+      if (!(it.f > 0) || it.fs) continue;
+      const t = TEMPLATES[it.t] || {}, stats = ['dmg', 'hp', 'armor', 'speed'].filter((k) => t[k]).sort((a, b) => t[b] - t[a]);
+      const line = stats[0] || ((it.a || [])[0] || [])[0];
+      if (line) it.fs = { [line]: it.f };
+    }
+    u.gearV6 = true;
+  }
   if (!u.gearV5) {
     for (const it of u.inventory) if (!it.a && TEMPLATES[it.t] && !TEMPLATES[it.t].consumable) it.a = rollAffixes(it.t, it.r, Math.random);
     u.found ||= {};
@@ -166,7 +176,7 @@ function gearOf(u) {
   const out = {};
   for (const s of SLOTS) {
     const it = u.equip && u.equip[s] && u.inventory.find((x) => x.uid === u.equip[s]);
-    out[s] = it ? { t: it.t, r: it.r, f: it.f || 0, a: it.a || [] } : null;
+    out[s] = it ? { t: it.t, r: it.r, f: it.f || 0, fs: it.fs || {}, a: it.a || [] } : null;
   }
   return out;
 }
