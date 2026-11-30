@@ -856,7 +856,7 @@
       text(String(lvl), ux + 22, 104, 12, P.ui.gold, 'left', 'b');
       ux += 36;
     }
-    drawChat(s);
+    drawChat(s, drawHistory(s));
     // journal
     let fy = 30;
     for (const f of feed.slice(-6)) {
@@ -882,9 +882,10 @@
     }
     // boss
     if (s.bosses.length) {
-      const w = 520, n = s.bosses.length;
+      // juste sous le bandeau central (barre de vie de la tour)
+      const w = 600;
       s.bosses.forEach((b, i) => {
-        const y = WORLD.H - 54 - (n - 1 - i) * 46;
+        const y = 158 + i * 46;
         const d = MOBS[MOB_IDS[b[0]]];
         panel(WORLD.CX - w / 2 - 16, y - 26, w + 32, 44);
         text(d.name, WORLD.CX, y - 6, 16, '#ff8fa0', 'center');
@@ -961,8 +962,27 @@
   }
 
   // La salle du Conseil : les derniers messages du tchat du site, à gauche sous la réserve de l'équipe
-  function drawChat(s) {
-    const W = 440, x0 = 14, y0 = 130, LH = 20, PAD = 18;
+  // Les 3 dernières améliorations choisies par l'équipe, sous la réserve ; renvoie le bas du panneau
+  function drawHistory(s) {
+    const H = (s.uh || []).filter((x) => UPGRADES[x[0]]);
+    if (!H.length || s.ph === 'lobby') return 118;
+    const x0 = 14, y0 = 126, W = 300, h = 34 + H.length * 22;
+    panel(x0, y0, W, h, 0.85);
+    text('🗳️ Dernières améliorations', x0 + 16, y0 + 24, 13, P.ui.gold, 'left', 'b');
+    H.slice().reverse().forEach(([id, lvl, w], i) => {
+      const u = UPGRADES[id], y = y0 + 46 + i * 22;
+      ctx.globalAlpha = 1 - i * 0.18;
+      ctx.font = `15px ${FONT_B}`; ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; ctx.fillText(u.icon, x0 + 16, y);
+      const lv = lvl > 1 && !u.towerSpec && !u.challenge && !u.save && !u.nature && !u.revive ? ` niv. ${lvl}` : '';
+      text(`${u.name}${lv}`, x0 + 40, y, 14, '#ffffff', 'left', 'b');
+      text(`m. ${w}`, x0 + W - 16, y, 12, P.ui.muted, 'right', 'b');
+    });
+    ctx.globalAlpha = 1;
+    return y0 + h;
+  }
+
+  function drawChat(s, top) {
+    const W = 440, x0 = 14, y0 = Math.max(130, (top || 0) + 8), LH = 20, PAD = 18;
     // position du panneau (en pixels du stream) pour la zone d'écriture du panneau « Mon héros » (streamhud.js)
     window.StreamChatBox = { on: s.sc !== 0, x: x0, y: y0, w: W, bottom: y0 };
     if (s.sc === 0 || !chatMsgs.length) return;

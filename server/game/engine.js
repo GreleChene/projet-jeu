@@ -111,6 +111,7 @@ class Game {
       resEarned: Object.fromEntries(GD.RES_IDS.map((k) => [k, 0])),
       nodes: [],
       upgrades: Object.fromEntries(Object.keys(UPGRADES).map((k) => [k, 0])),
+      history: [], // derniers choix des votes : [amélioration, niveau, manche]
       pactNext: false,
       pactActive: false,
       queue: [],
@@ -760,19 +761,19 @@ class Game {
     if (!v) return;
     this.run.vote = null;
     if (silent) return;
-    // les bots votent au hasard
-    for (const h of this.heroes.values()) if (h.isBot && !v.votes.has(h.id)) {
-      const ok = v.options.filter((o) => o !== 'pact' && this.canAfford(o));
-      if (ok.length) v.votes.set(h.id, U.pick(ok));
-    }
+    // (les bots et les recrues ne votent pas : seuls les joueurs et le chat Twitch décident)
     const counts = {};
     for (const o of v.votes.values()) counts[o] = (counts[o] || 0) + 1;
-    // sans aucun vote : un choix au hasard (parmi ceux que l'équipe peut payer)
-    const payable = v.options.filter((o) => this.canAfford(o));
+    // sans aucun vote : un choix au hasard (parmi ceux que l'équipe peut payer, jamais le Pacte de sang : il faut le vouloir)
+    const payable = v.options.filter((o) => this.canAfford(o) && o !== 'pact');
     let best = payable.length ? U.pick(payable) : null, bestN = 0;
     for (const o of v.options) if ((counts[o] || 0) > bestN) { best = o; bestN = counts[o]; }
     if (!best) return '';
     this.applyUpgrade(best);
+    // historique des choix de l'équipe : [amélioration, niveau atteint, manche]
+    const r = this.run;
+    r.history.push([best, r.upgrades[best] || 0, r.wave]);
+    if (r.history.length > 10) r.history.shift();
     const u = UPGRADES[best];
     return `Vote : ${u ? u.icon + ' ' + u.name : best}`;
   }
@@ -1458,7 +1459,7 @@ class Game {
       // habitations : [index du type, x, y, PV %, nids des occupants]
       era: GD.eraFor(r.mode, Math.max(1, r.wave)).name, mi: this.modeInfo(),
       bd: r.buildings.map((b) => [BUILDING_INDEX[b.family], Math.round(b.x), Math.round(b.y), Math.ceil((100 * b.hp) / b.max), b.owners.map((id) => (this.heroes.get(id) || {}).nid), b.variant || 0]),
-      sc: this.settings.streamChat === false ? 0 : 1, mu: this.settings.streamMusic === false ? 0 : 1,
+      uh: (r.history || []).slice(-3), sc: this.settings.streamChat === false ? 0 : 1, mu: this.settings.streamMusic === false ? 0 : 1,
       fe: (this.phase === 'gameover' || this.phase === 'victory') && r.endAt ? Math.max(0, Math.ceil((r.endAt - Date.now()) / 1000)) : 0,
       jn: this.canJoin() ? (Number.isFinite(r.joinUntil) ? Math.ceil((r.joinUntil - Date.now()) / 1000) : -1) : 0,
       bosses, h: heroes,
@@ -1480,7 +1481,7 @@ class Game {
     return {
       phase: this.phase, paused: this.paused, speed: this.speed, wave: r.wave, cleared: r.cleared, timer: Math.ceil(r.timer),
       tower: { hp: Math.ceil(r.tower.hp), max: r.tower.max }, res: this.resStock(), resEarned: Object.fromEntries(GD.RES_IDS.map((k) => [k, Math.floor(r.resEarned[k])])),
-      upgrades: r.upgrades, towerSpec: r.towerSpec, heroes: this.heroes.size, mobs: this.mobs.length + r.queue.length + r.bossPending.length,
+      upgrades: r.upgrades, towerSpec: r.towerSpec, heroes: this.heroes.size, history: (r.history || []).slice(-3), mobs: this.mobs.length + r.queue.length + r.bossPending.length,
       canJoin: this.canJoin(), joinEndsAt: Number.isFinite(r.joinUntil) ? r.joinUntil : null,
       voting: !!r.vote, nextVote: this.nextVoteWave(), voteEvery: this.voteEvery(),
       pact: r.pactActive ? 'active' : r.pactNext ? 'next' : null, era: GD.eraFor(r.mode, Math.max(1, r.wave)).name, ...this.modeInfo(),

@@ -620,3 +620,6 @@ header.top { position: relative; }
 
 /* Bastion : plafond de plans des gardiens */
 .bs-boss-caps { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; margin: 8px 0; }
+
+/* Bataille : historique des améliorations votées */
+.up-history { margin-top: 10px; display: flex; flex-direction: column; gap: 2px; }

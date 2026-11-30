@@ -190,7 +190,13 @@
       el('p', { class: 'small muted' }, r.era + (r.phase !== 'lobby' && !r.voting ? ` · prochain vote après la manche ${r.nextVote}` : '')),
       el('label', {}, 'Tour'),
       el('div', { class: 'bar' + (r.tower.hp / r.tower.max < 0.3 ? ' red' : '') }, el('span', { style: `width:${(100 * r.tower.hp) / r.tower.max}%` }), el('div', { class: 'label' }, `${r.tower.hp} / ${r.tower.max}`)),
-      r.pact ? el('p', { style: 'color:var(--danger)' }, r.pact === 'active' ? '💀 Pacte de sang actif : récompenses ×2' : '💀 Pacte de sang à la prochaine manche') : ''
+      r.pact ? el('p', { style: 'color:var(--danger)' }, r.pact === 'active' ? '💀 Pacte de sang actif : récompenses ×2' : '💀 Pacte de sang à la prochaine manche') : '',
+      // les 3 dernières améliorations choisies par l'équipe
+      (r.history || []).length ? el('div', { class: 'up-history' }, el('label', {}, '🗳️ Dernières améliorations'),
+        ...r.history.slice().reverse().filter((x) => GD.UPGRADES[x[0]]).map(([id, lvl, w]) => {
+          const u = GD.UPGRADES[id], lv = lvl > 1 && !u.towerSpec && !u.challenge && !u.save && !u.nature && !u.revive ? ` (niv. ${lvl})` : '';
+          return el('div', { class: 'small' }, `${u.icon} ${u.name}${lv}`, el('span', { class: 'muted' }, ` · manche ${w}`));
+        })) : ''
     );
     // héros
     $('#notInRun').classList.toggle('hidden', !!h);
@@ -1143,7 +1149,7 @@
         `Une reconversion remet les améliorations d’habitation à zéro et rembourse ${Math.round(GD.HOUSE_RESPEC_REFUND * 100)} % des Grêlons dépensés.`,
         'Onglet « Amélioration de bâtiment » : PV, puissance de soin (moyenne des occupants si partagée) et une amélioration spéciale par classe : ' + Object.entries(GD.HOUSE_SPECIALS).map(([f, sp]) => `${sp.icon} ${sp.name} (${GD.CLASSES[f].name})`).join(', ') + '.'])),
       sec('🗳️ Votes d’équipe', el('p', {}, `Toutes les ${voteEvery} manches, pendant la manche, les héros (et le chat Twitch) votent pour dépenser les ressources de l’équipe (🪨 pierre, 🪵 bois, 🫐 baies, récoltées sur la carte). Le vote reste ouvert pendant l’entracte ; l’option la plus votée est appliquée au début de la manche suivante :`),
-        el('p', {}, 'Le premier vote choisit la spécialisation de la tour (gratuit). Ensuite, chaque vote propose 2 de ses 8 améliorations et le Pacte de sang (remplacé par la Résurrection s’il y a un mort). Si l’équipe ne peut payer aucune des deux améliorations, « Économiser » est aussi proposé.'),
+        el('p', {}, 'Le premier vote choisit la spécialisation de la tour (gratuit). Ensuite, chaque vote propose 2 de ses 8 améliorations et le Pacte de sang (remplacé par la Résurrection s’il y a un mort). Si l’équipe ne peut payer aucune des deux améliorations, « Économiser » est aussi proposé. Seuls les joueurs et le chat votent (pas les bots ni les recrues) ; sans aucun vote, un choix payable est tiré au hasard (jamais le Pacte de sang).'),
         ...Object.entries(GD.TOWER_SPECS).map(([k, T]) => el('div', {}, el('b', { style: `color:${T.color}` }, `${T.icon} ${T.name}`), ` — ${T.desc}`,
           ul(Object.values(GD.UPGRADES).filter((u) => u.tower === k).map((u) => `${u.icon} ${u.name} : ${u.desc} (${u.max} niv.)`)))),
         ul([`${GD.UPGRADES.pact.icon} ${GD.UPGRADES.pact.name} : ${GD.UPGRADES.pact.desc}`, `${GD.UPGRADES.nature.icon} ${GD.UPGRADES.nature.name} (proposée au hasard quand la carte a été récoltée) : ${GD.UPGRADES.nature.desc}`, `${GD.UPGRADES.revive.icon} ${GD.UPGRADES.revive.name} : ${GD.UPGRADES.revive.desc} (coûte des baies)`, `${GD.UPGRADES.save.icon} ${GD.UPGRADES.save.name} (quand l’équipe ne peut rien payer) : ${GD.UPGRADES.save.desc}`])),
