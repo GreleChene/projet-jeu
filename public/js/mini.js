@@ -1509,8 +1509,8 @@
     let msg, col = '#ffffff';
     if (s.exitOpen) {
       const left = X.reinfAfter(G.roomNo) - s.t;
-      if (room.boss < 0 && left <= 0) { msg = '⚠️ Renforts en approche !'; col = '#ffb0a0'; }
-      else if (room.boss < 0 && left <= 10) { msg = `⚠️ Renforts dans ${Math.ceil(left)} s`; col = '#ffd0a0'; }
+      if (room.boss < 0 && !room.noReinf && left <= 0) { msg = '⚠️ Renforts en approche !'; col = '#ffb0a0'; }
+      else if (room.boss < 0 && !room.noReinf && left <= 10) { msg = `⚠️ Renforts dans ${Math.ceil(left)} s`; col = '#ffd0a0'; }
       else { msg = room.exit.kind === 'hole' ? '➡️ Cavité ouverte : saute dedans !' : '➡️ Passage ouvert !'; col = '#b8ffb0'; }
     } else if (room.boss >= 0) msg = room.type === 'gardien' ? '👑 Vaincs le gardien pour ouvrir la sortie' : '⚔️ Vaincs l’élite pour ouvrir la sortie';
     else msg = `⏳ Sortie dans ${Math.max(1, Math.ceil(s.exitAt - s.t))} s`;
