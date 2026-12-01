@@ -4,7 +4,7 @@
  *   - une expédition coûte 1 énergie (1 toutes les 6 h, 3 au plus) ; les salles s'enchaînent, la sortie apparaît après 10 s
  *     (une cavité dans la caverne, une ouverture dans un côté ailleurs) ; élite toutes les 5 salles, gardien toutes les 10,
  *     salles d'événement propres à chaque zone (wagonnets fous, marchand perdu, festival des récoltes)
- *   - la récolte est un petit mini-jeu propre à chaque zone (temps ralenti) : de ×0,5 à ×1,5 de ce que contient le point
+ *   - la récolte est un petit mini-jeu propre à chaque zone : de ×0,4 à ×1,5 de ce que prend la récolte
  *   - le héros remplit son sac (récolte, butins des monstres) et le vide dans le seau / la charrette qui le suit ;
  *     renvoyé(e) à la base, son contenu est à l'abri et il/elle revient 2 salles plus tard ; « Rentrer » termine l'expédition
  *   - mort : tout ce qui n'a pas été renvoyé est perdu, sauf 25 % des ressources du sac (et la poche sécurisée)

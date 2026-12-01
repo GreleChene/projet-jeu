@@ -6,7 +6,7 @@
  *    et les salles d'événement (wagonnets fous, marchand perdu, festival des récoltes)
  *  - sac / seau-charrette : cases de 15 ressources ou d'un butin de monstre
  *  - createSim / stepSim : simulation d'une salle (héros et son arme, parade, monstres, gardiens, projectiles,
- *    familiers, récolte en mini-jeu au ralenti, dangers de la zone, renforts). Utilisée par la page (le jeu)
+ *    familiers, récolte en mini-jeu, dangers de la zone, renforts). Utilisée par la page (le jeu)
  *    et par tools/sim/minijeux.js (bot).
  * Le serveur ne simule pas : il valide les rapports (monstres tués, récoltes, ramassages) et garde l'inventaire.
  */
@@ -505,8 +505,7 @@
   //           hv : liste des gestes du mini-jeu de récolte ('strike' ; 'L' / 'R' ; { k: 'pick', slot }) }
   function stepSim(s, dtReal, input) {
     const dr = Math.min(0.05, dtReal), ts = s.timeScale == null ? 1 : s.timeScale;
-    // pendant la récolte, le temps est ralenti comme au seau (sauf au festival : ses 30 s restent 30 s)
-    const dt = dr * (s.hv && !s.room.festival ? Math.min(ts, HV.SLOW) : ts);
+    const dt = dr * ts; // (le panneau du seau ralentit le jeu ; la récolte, non : les monstres continuent d'avancer)
     if (dt <= 0 || s.dead || s.exitReached) return;
     let inp = input || {};
     // nouveau clic (le bouton d'attaque n'était pas déjà enfoncé) : lance une récolte sur un point visé

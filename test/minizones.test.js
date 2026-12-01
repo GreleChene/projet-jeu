@@ -1,5 +1,5 @@
 'use strict';
-// Mini-jeux : récolte en mini-jeu (temps ralenti), mécaniques propres à chaque zone, événements, butins rares,
+// Mini-jeux : récolte en mini-jeu (sans ralenti), mécaniques propres à chaque zone, événements, butins rares,
 // outils de zone et armes d'expédition (indépendantes de la classe) — simulation partagée et validation du serveur
 const test = require('node:test');
 const assert = require('node:assert');
@@ -33,12 +33,12 @@ function play(s, o) {
 }
 const got = (s) => s.ops.filter((op) => op[0] === 'h').reduce((a, op) => a + op[2], 0);
 
-test('zones : récolte de la caverne — 3 coups de pioche, parfait = ×1,5 et une gemme, temps ralenti ; raté = ×0,4 ; récolte rapide', () => {
+test('zones : récolte de la caverne — 3 coups de pioche, parfait = ×1,5 et une gemme, le temps continue ; raté = ×0,4 ; récolte rapide', () => {
   let s = arena('mine', { gem: 1 });
   startHv(s);
   const t0 = s.t;
   for (let i = 0; i < 10; i++) X.stepSim(s, 0.05, {});
-  assert.ok(Math.abs((s.t - t0) - 0.5 * HV.SLOW) < 0.01, 'temps ralenti pendant la récolte (comme au seau)');
+  assert.ok(Math.abs((s.t - t0) - 0.5) < 0.01, 'le temps n’est pas ralenti pendant la récolte');
   play(s);
   assert.strictEqual(got(s), 12, '8 × 1,5 : trois coups parfaits');
   assert.strictEqual(s.zc.pf, 3);

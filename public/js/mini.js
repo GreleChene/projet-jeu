@@ -1,6 +1,6 @@
 /* Onglet « Mini-jeux » : expéditions solo en temps réel, vues du dessus (caverne, forêt, clairière).
  * La salle est simulée dans la page (shared/expedition.js) ; le serveur valide les rapports et garde l'inventaire.
- * Commandes : ZQSD / flèches, clic gauche = attaquer, ou lancer la récolte du point visé (mini-jeu propre à la zone, temps ralenti),
+ * Commandes : ZQSD / flèches, clic gauche = attaquer, ou lancer la récolte du point visé (mini-jeu propre à la zone),
  * clic droit = bouclier (parade), Maj = sprint, Espace = roulade (invulnérable 1 s ; pendant une récolte : on lâche tout),
  * E = compétence, A = potion, F = seau / charrette (ou le marchand), Échap = pause. Sur téléphone : joystick et boutons.
  * Au camp : améliorations, outils de zone, armurerie (armes d'expédition à fabriquer ou à débloquer), familiers. */
@@ -379,7 +379,7 @@
     const skip = el('input', { type: 'checkbox', checked: hvSkip(), onchange: (e) => setHvSkip(e.target.checked) });
     return el('div', {},
       el('div', { class: 'grid three' }, ...cards),
-      el('div', { class: 'panel small' }, el('label', { class: 'fz-skip' }, skip, ' ⚡ Récolte rapide (sans mini-jeu) : un clic maintenu récolte coup après coup, rendement normal (×1), sans ralenti ni bonus — pratique sur téléphone')),
+      el('div', { class: 'panel small' }, el('label', { class: 'fz-skip' }, skip, ' ⚡ Récolte rapide (sans mini-jeu) : un clic maintenu récolte coup après coup, rendement normal (×1), sans bonus — pratique sur téléphone')),
       armoryPanel(),
       petsPanel(),
       el('div', { class: 'panel' }, el('h2', {}, 'Améliorations générales'),
@@ -395,7 +395,7 @@
         el('ul', {},
           el('li', {}, `Une expédition coûte 1 ⚡ (1 énergie toutes les ${M.ENERGY_HOURS} h, ${M.ENERGY_MAX} au plus). Tu diriges ton héros en temps réel, vu du dessus, avec ses statistiques d’expédition (et jusqu’à ${PT.ACTIVE_MAX} familiers).`),
           el('li', {}, `Commandes : ZQSD ou flèches pour bouger (Maj pour sprinter) · clic gauche (maintenu) pour attaquer vers la souris ; un clic sur un point de récolte lance son mini-jeu · clic droit (maintenu) pour le bouclier · E : compétence · A : potion · Maj : sprint · Espace : roulade (un bond, puis ${M.ROLL.invuln} s d’invulnérabilité, ${M.ROLL.cost} d’endurance) · F : seau / charrette (ou le marchand) · Échap : pause. Sur téléphone : joystick et boutons.`),
-          el('li', {}, `Récolte : chaque zone a son mini-jeu (temps ralenti comme au seau) — caverne : coups de pioche au bon moment ; forêt : coups de hache en rythme ; clairière : cueillette des baies mûres. Rendement de ×${String(HVC.MIN).replace('.', ',')} (tout raté) à ×${String(HVC.MAX).replace('.', ',')} (tout parfait), +${Math.round(HVC.TOOL * 100)} % par niveau de l’outil de la zone (pioche, hache, panier, payés avec le butin rare de la zone). Un coup reçu interrompt la récolte ; Espace pour lâcher tout.`),
+          el('li', {}, `Récolte : chaque zone a son mini-jeu (les monstres, eux, continuent d’avancer : choisis le bon moment) — caverne : coups de pioche au bon moment ; forêt : coups de hache en rythme ; clairière : cueillette des baies mûres. Rendement de ×${String(HVC.MIN).replace('.', ',')} (tout raté) à ×${String(HVC.MAX).replace('.', ',')} (tout parfait), +${Math.round(HVC.TOOL * 100)} % par niveau de l’outil de la zone (pioche, hache, panier, payés avec le butin rare de la zone). Un coup reçu interrompt la récolte ; Espace pour lâcher tout.`),
           el('li', {}, `Environ une salle sur ${Math.round(1 / M.ROOMS.event.chance)} est un événement : les wagonnets fous (caverne), le marchand perdu (forêt), le festival des récoltes (clairière).`),
           el('li', {}, `Bouclier : il encaisse les coups avec ses points. Levé juste avant un coup (${Math.round(M.SHIELD.parryWindow * 1000)} ms), c’est une parade parfaite : aucun dégât et le coup est renvoyé (les projectiles repartent vers les monstres).`),
           el('li', {}, `Chaque salle contient des points de récolte et des monstres. La sortie apparaît au bout de ${M.ROOMS.normal.exit} s (une cavité dans la caverne, une ouverture sur un côté ailleurs) ; ${M.REINFORCE.after} s après ton entrée (un peu plus en profondeur), des renforts arrivent toutes les ${M.REINFORCE.every} s, sauf dans les salles d’élite et de gardien. Salles riches (beaucoup de récolte, sortie à ${M.ROOMS.riche.exit} s), salles de repos (fontaine de soin), élite toutes les ${M.ELITE_EVERY} salles et gardien de zone toutes les ${M.BOSS_EVERY} : la sortie ne s’ouvre qu’une fois vaincus, avec une récompense au choix (${Math.round(PT.EGG_CHANCE * 100)} % de chances d’un œuf de familier).`),
@@ -753,7 +753,7 @@
         li('A', `potion de soin (${Math.round(M.POTION_HEAL * 100)} % des PV)`),
         li('Espace', `roulade : un bond rapide, puis ${M.ROLL.invuln} s d’invulnérabilité (coûte ${M.ROLL.cost} d’endurance, qui ne remonte pas pendant ce temps)`),
         li('F', `ouvrir ${cw.the} quand tu es à côté (le temps ralentit)${MD.res === 'bois' ? ' — ou parler au marchand perdu' : ''}`),
-        li('Récolte', ({ mine: 'clique sur un rocher : 3 coups de pioche, clique (ou Q / D) quand le curseur passe dans le vert — au centre doré : coup parfait', foret: 'clique sur un arbre : frappe en rythme, Q (ou clic gauche) sur ◀ et D (ou clic droit) sur ▶ ; l’arbre tombe vers ta souris', champ: 'clique sur un buisson : cueille vite les baies mûres (violettes) et les dorées, pas les vertes ni les empoisonnées (noires)' })[state.run.mode] + ' · le temps est ralenti · Espace : tout lâcher'),
+        li('Récolte', ({ mine: 'clique sur un rocher : 3 coups de pioche, clique (ou Q / D) quand le curseur passe dans le vert — au centre doré : coup parfait', foret: 'clique sur un arbre : frappe en rythme, Q (ou clic gauche) sur ◀ et D (ou clic droit) sur ▶ ; l’arbre tombe vers ta souris', champ: 'clique sur un buisson : cueille vite les baies mûres (violettes) et les dorées, pas les vertes ni les empoisonnées (noires)' })[state.run.mode] + ' · les monstres continuent d’avancer · Espace : tout lâcher'),
         li('Échap', 'pause'),
         G.touchMode ? li('Téléphone', `joystick pour bouger, touche la scène ou ⚔️ pour attaquer, 🔰 bouclier, ✨ compétence, 🧪 potion, ${cw.icon} ${cw.the}`) : ''),
       el('ul', { class: 'small muted' },

@@ -7,7 +7,8 @@
  * Le bot : se bat contre le monstre le plus proche (compétence dès qu'elle est prête), lève le bouclier au bon moment,
  * roule (Espace) pour esquiver les attaques annoncées des gardiens ou quand ses PV sont bas,
  * avec une probabilité --parade (habileté du joueur) ; récolte en jouant aux mini-jeux de récolte avec l'habileté --adresse
- * (--rapide : réglage « récolte rapide », sans mini-jeu) ; vide le sac dans le seau, renvoie le seau presque plein,
+ * quand aucun monstre éveillé n'est tout près, et lâche la récolte (Espace) si un monstre, un tir, un éboulement ou un essaim
+ * arrive (--rapide : réglage « récolte rapide », sans mini-jeu) ; vide le sac dans le seau, renvoie le seau presque plein,
  * évite les éboulements, les pièges et les wagonnets, poursuit les lapins voleurs, fait affaire avec le marchand,
  * prend la sortie quand il n'y a plus rien à faire (ou avant les renforts), boit une potion sous 35 % de PV
  * et rentre avec le seau quand ses PV sont bas sans potion (ou à la salle --rentrer).
@@ -151,8 +152,13 @@ function decide(s) {
     }
     return d;
   };
-  // récolte en cours : on joue au mini-jeu (la forêt : l'arbre tombe sur le monstre le plus proche)
+  // récolte en cours : on joue au mini-jeu (la forêt : l'arbre tombe sur le monstre le plus proche) ;
+  // un monstre qui arrive, un tir, un éboulement ou un essaim : on lâche tout (Espace) en roulant à l'écart
   if (s.hv) {
+    const threat = s.mobs.find((m) => !m.dead && m.aggro && dist(m, h) < m.r + h.r + 70)
+      || s.projs.find((q) => q.owner === 'mob' && Math.hypot(q.x - h.x, q.y - h.y + 16) < 90)
+      || s.rocks.find((r) => Math.hypot(h.x - r.x, h.y - r.y) < r.r + h.r + 12) || s.swarms.find((w) => Math.hypot(w.x - h.x, w.y - h.y) < 90);
+    if (threat) { const a = Math.atan2(h.y - threat.y, h.x - threat.x) || 0; inp.mx = Math.cos(a); inp.my = Math.sin(a); inp.roll = true; return inp; }
     inp.hv = harvestGestures(s);
     if (s.hv.mode === 'foret') {
       const n = s.hv.node, m = s.mobs.filter((x) => !x.dead).sort((a, b) => dist(a, n) - dist(b, n))[0];
@@ -222,11 +228,12 @@ function decide(s) {
   if (drop && since < 25 - 5 && !(s.room.lanes && laneDanger(s, drop.x, drop.y))) { goSafe(s, inp, go, drop.x, drop.y, 2); return inp; }
   // sac plein : vers le seau s'il est là et qu'il a de la place
   if (!roomInBag && s.cart.here && s.cart.items.length < s.cart.cap) { go(s.cart.x, s.cart.y, 40); return inp; }
-  // récolte : un clic sur le point (un nouveau clic à chaque fois)
+  // récolte : un clic sur le point (un nouveau clic à chaque fois), seulement si aucun monstre éveillé n'est tout près
   if (roomInBag && since < 25 - 6) {
     let n = null, nd = 1e9;
     for (const q of s.nodes) if (q.left > 0) { const d = dist(q, h); if (d < nd) { nd = d; n = q; } }
-    if (n) { go(n.x, n.y, 48); inp.ax = n.x; inp.ay = n.y; if (nd < 60) inp.attack = FAST || !s.prevAtk; return inp; }
+    const calm = FAST || !mobs.some((m) => m.aggro && dist(m, h) < 260);
+    if (n) { go(n.x, n.y, 48); inp.ax = n.x; inp.ay = n.y; if (nd < 60 && calm) inp.attack = FAST || !s.prevAtk; return inp; }
   }
   // sortie
   if (exitOpen) {

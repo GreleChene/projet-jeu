@@ -1118,11 +1118,11 @@
       seve: { name: 'Sève dorée', icon: '💧', zone: 'foret', rare: true, zoneLoot: true },
       miel: { name: 'Rayon de miel', icon: '🍯', zone: 'champ', rare: true, zoneLoot: true }
     },
-    /* Récolte en mini-jeu (un par zone) : le temps est ralenti comme au seau. Rendement : de ×0,4 (tout raté) à ×1,5
+    /* Récolte en mini-jeu (un par zone) : le temps continue de s'écouler (les monstres aussi). Rendement : de ×0,4 (tout raté) à ×1,5
      * (tout parfait) de ce que contient le point, +10 % par niveau de l'outil de la zone. Jamais zéro.
      * Réglage « récolte rapide » (page) : pas de mini-jeu, rendement ×1 coup après coup comme avant. */
     HV: {
-      SLOW: 0.2, MIN: 0.4, MAX: 1.5, TOOL: 0.1,
+      MIN: 0.4, MAX: 1.5, TOOL: 0.1,
       CHUNK: [8, 0.4],   // une récolte prend au plus 8 + 0,4 × salle de ce que contient le point (les gros points en demandent plusieurs)
       SCORE: { perfect: 1, good: 0.6, miss: 0 },
       // caverne : 3 coups de pioche au bon moment (un curseur traverse la jauge ; un coup raté fait rebondir la pioche)
