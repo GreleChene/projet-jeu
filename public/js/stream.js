@@ -25,6 +25,14 @@
   }
   window.addEventListener('resize', fit);
   fit();
+  // point de l'écran → coordonnées de la carte (dézoom compris) : visée du contrôle manuel (streamhud.js)
+  window.StreamView = {
+    toWorld(clientX, clientY) {
+      const r = cv.getBoundingClientRect();
+      const px = ((clientX - r.left) / r.width) * WORLD.W, py = ((clientY - r.top) / r.height) * WORLD.H;
+      return { x: WORLD.CX + (px - WORLD.CX) / camZoom, y: WORLD.CY + (py - WORLD.CY) / camZoom };
+    }
+  };
 
   /* ----------------------------- état ----------------------------- */
   let snap = null;
@@ -619,10 +627,11 @@
         ctx.strokeText(`« ${info.tt} »`, h.x, y - 14); ctx.fillStyle = P.ui.gold; ctx.fillText(`« ${info.tt} »`, h.x, y - 14);
         ctx.font = `800 13px ${FONT_B}`;
       }
+      const label = h.f & HF.MANUAL ? `🎮 ${info.name}` : info.name; // héros contrôlé par son joueur
       ctx.lineWidth = 4; ctx.strokeStyle = P.outline;
-      ctx.strokeText(info.name, h.x, y);
-      ctx.fillStyle = info.bot ? P.ui.muted : '#ffffff';
-      ctx.fillText(info.name, h.x, y);
+      ctx.strokeText(label, h.x, y);
+      ctx.fillStyle = info.bot ? P.ui.muted : h.f & HF.MANUAL ? '#9fe6ff' : '#ffffff';
+      ctx.fillText(label, h.x, y);
       if (!dead) {
         bar(h.x - 16, y + 4, 32, 4, h.hp / 100, h.f & HF.ZOMBIE ? P.fx.poison : P.ui.ok);
         // pastille de niveau

@@ -61,6 +61,8 @@ module.exports = {
 
       this.heroPassives(h, c, dt);
       if (!h.alive) continue;
+      if (h.ctl && this.time - h.ctl.at > GD.CONTROL.IDLE) this.setControl(h.id, false); // inactif : l'IA reprend la main
+      if (h.ctl) { this.heroManual(h, c, dt, speedMul); continue; }
       this.heroAI(h, c, dt, speedMul);
     }
   },
@@ -287,6 +289,56 @@ module.exports = {
     }
   },
 
+  // Contrôle manuel : déplacement du joueur, attaque automatique (ciblée au clic gauche : bonus de dégâts),
+  // esquive (Espace : bond rapide + invulnérabilité), ultime à la demande (E)
+  heroManual(h, c, dt, speedMul) {
+    const C = GD.CONTROL, k = h.ctl, speed = h.speed * speedMul * (h.buffs.swift > 0 ? 1.4 : 1);
+    if (h.dodge) { // esquive en cours : bond dans la direction choisie
+      h.dodge.t -= dt;
+      const s = C.DODGE.dist / C.DODGE.dur;
+      h.x += h.dodge.dx * s * dt; h.y += h.dodge.dy * s * dt;
+      if (h.dodge.t <= 0) h.dodge = null;
+      h.atkT -= dt; this.clampHero(h); return;
+    }
+    const len = Math.hypot(k.mx, k.my);
+    if (k.dodge) {
+      k.dodge = false;
+      if (this.time >= (h.dodgeCd || 0)) {
+        let dx = k.mx, dy = k.my, l = len;
+        if (l < 0.1 && Number.isFinite(k.ax)) { dx = k.ax - h.x; dy = k.ay - h.y; l = Math.hypot(dx, dy); }
+        if (l < 0.1) { dx = Math.cos(h.facing); dy = Math.sin(h.facing); l = 1; }
+        h.dodge = { dx: dx / l, dy: dy / l, t: C.DODGE.dur };
+        h.invUntil = this.time + C.DODGE.inv; h.dodgeCd = this.time + C.DODGE.cd;
+        h.facing = Math.atan2(dy, dx);
+        this.fx(['text', Math.round(h.x), Math.round(h.y - 50), 'Esquive !', '#9fe6ff']);
+        return;
+      }
+    }
+    if (len > 0.1) { h.x += (k.mx / len) * speed * dt; h.y += (k.my / len) * speed * dt; h.facing = Math.atan2(k.my, k.mx); }
+    else if (this.phase === 'intermission' && !this.mobs.length) { this.heroRest(h, dt, speed); this.clampHero(h); return; }
+    else h.resting = false;
+    if (k.ult) {
+      k.ult = false;
+      if (h.ult >= 1 && c.ult && h.ultUnlocked) { this.useUlt(h, c); if (!h.alive || h.dashing || h.chain) return; }
+    }
+    // cible : au clic gauche, le monstre le plus proche du curseur (à portée) ; sinon le plus proche du héros
+    const reach = (m) => m.hp > 0 && !m.hidden && U.dist(h, m) <= h.range + m.size + 4;
+    let t = null, aimed = false, best = Infinity;
+    if (k.fire && Number.isFinite(k.ax)) {
+      for (const m of this.mobs) { if (!reach(m)) continue; const d = (m.x - k.ax) ** 2 + (m.y - k.ay) ** 2; if (d < best) { best = d; t = m; } }
+      aimed = !!t;
+    }
+    if (!t) { best = Infinity; for (const m of this.mobs) { if (!reach(m)) continue; const d = U.dist(h, m); if (d < best) { best = d; t = m; } } }
+    if (t) {
+      h.target = t;
+      h.aimBonus = aimed ? C.AIM_BONUS : 0;
+      this.heroAttack(h, c, t, dt);
+      h.aimBonus = 0;
+      if (len > 0.1) h.facing = Math.atan2(k.my, k.mx);
+    } else h.atkT -= dt;
+    this.clampHero(h);
+  },
+
   heroAI(h, c, dt, speedMul) {
     const ai = h.ai;
     const ratio = h.hp / h.maxHp;
@@ -388,7 +440,7 @@ module.exports = {
     h.attackAnim = 0.22;
     h.facing = Math.atan2(t.y - h.y, t.x - h.x);
     const crit = Math.random() < h.crit;
-    let dmg = h.dmg * this.dmgMul(h) * (crit ? 2 : 1);
+    let dmg = h.dmg * this.dmgMul(h) * (crit ? 2 : 1) * (1 + (h.aimBonus || 0)); // attaque ciblée (contrôle manuel)
     let onHit = null;
     // Tir de loin (arc long) : plus la cible est loin, plus ça fait mal
     if (c.farshot) dmg *= 1 + Math.min(c.farshot.max, Math.floor(U.dist(h, t) / c.farshot.per) * 0.01);
@@ -440,6 +492,7 @@ module.exports = {
   /* --------------------------- Dégâts / soins --------------------------- */
   damageHero(h, n, onHit, raw, src) {
     if (!h.alive) return;
+    if (!raw && h.invUntil > this.time) return; // esquive : aucun coup ne touche
     if (src && src.type) h.lastHitBy = src.type; // historique des morts : dernier monstre qui l'a frappé
     if (!raw) {
       n *= (1 - h.armor) * (h.buffs.shield > 0 ? 0.5 : 1);

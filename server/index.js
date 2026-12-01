@@ -921,6 +921,15 @@ io.on('connection', (socket) => {
     if (typeof ack === 'function') ack(h && !h.error ? { ok: true } : { error: (h && h.error) || 'Impossible de rejoindre.' });
   });
   socket.on('vote', (opt) => { if (okRate()) game.castVote(socket.data.userId, String(opt)); });
+  // contrôle manuel du héros (page /stream) : prendre / rendre la main, puis commandes (20 par seconde au plus)
+  socket.on('ctl:on', (on, ack) => {
+    if (!okRate()) return;
+    const err = game.setControl(socket.data.userId, !!on);
+    if (!err) socket.data.ctl = !!on;
+    if (typeof ack === 'function') ack(err ? { error: err } : { ok: true });
+  });
+  socket.on('ctl', (input) => { if (socket.data.ctl && AC.allow('c:' + socket.id, 20, 30)) game.controlInput(socket.data.userId, input); });
+  socket.on('disconnect', () => { if (socket.data.ctl) game.setControl(socket.data.userId, false); });
 
   // La salle du Conseil (tchat)
   socket.join('chat');

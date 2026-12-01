@@ -1447,7 +1447,8 @@ class Game {
       if (h.status.poison) f |= HF.POISON;
       if (h.status.burn) f |= HF.BURN;
       if (h.ult >= 1 && CLASSES[h.cls].ult) f |= HF.ULT;
-      if (h.dashing) f |= HF.DASH;
+      if (h.dashing || h.dodge) f |= HF.DASH;
+      if (h.ctl) f |= HF.MANUAL;
       heroes.push([h.nid, round(h.x), round(h.y), Math.ceil((100 * h.hp) / h.maxHp), f, Math.round(h.facing * 100), h.level]);
     }
     const mobs = this.mobs.map((m) => {
@@ -1518,6 +1519,29 @@ class Game {
     };
   }
 
+  // Contrôle manuel (page /stream) : prendre / rendre la main ; renvoie une erreur ou null
+  setControl(userId, on) {
+    const h = this.heroes.get(userId);
+    if (!h || h.isBot) return 'Ton héros n’est pas dans la bataille.';
+    if (!on) { if (h.ctl) { h.ctl = null; h.dodge = null; this.rosterVersion++; } return null; }
+    if (!h.alive) return 'Ton héros est tombé.';
+    if (!h.ctl) h.ctl = { mx: 0, my: 0, ax: NaN, ay: NaN, fire: false, dodge: false, ult: false, at: this.time };
+    return null;
+  }
+  // commandes du joueur (bornées) : déplacement mx, my ∈ [-1, 1], visée ax, ay (coordonnées de la carte), fire, dodge, ult
+  controlInput(userId, i) {
+    const h = this.heroes.get(userId);
+    if (!h || !h.ctl || !i || typeof i !== 'object') return;
+    const num = (v, lo, hi) => (Number.isFinite(+v) ? Math.max(lo, Math.min(hi, +v)) : 0);
+    const k = h.ctl, margin = 400;
+    k.mx = num(i.mx, -1, 1); k.my = num(i.my, -1, 1);
+    if (Number.isFinite(+i.ax) && Number.isFinite(+i.ay)) { k.ax = num(i.ax, -margin, WORLD.W + margin); k.ay = num(i.ay, -margin, WORLD.H + margin); }
+    k.fire = !!i.fire;
+    if (i.dodge) k.dodge = true;
+    if (i.ult) k.ult = true;
+    if (k.mx || k.my || k.fire || i.dodge || i.ult) k.at = this.time; // une vraie commande repousse le retour de l'IA
+  }
+
   playerState(userId) {
     const h = this.heroes.get(userId);
     const r = this.run;
@@ -1532,7 +1556,7 @@ class Game {
     }
     if (h) {
       out.hero = {
-        alive: h.alive, hp: Math.ceil(h.hp), maxHp: h.maxHp, ult: Math.min(1, h.ult), hasUlt: !!CLASSES[h.cls].ult && !!h.ultUnlocked, ultName: (h.ultUnlocked && CLASSES[h.cls].ultName) || null,
+        alive: h.alive, hp: Math.ceil(h.hp), maxHp: h.maxHp, ult: Math.min(1, h.ult), ctl: !!h.ctl, dodgeIn: Math.max(0, +((h.dodgeCd || 0) - this.time).toFixed(1)), hasUlt: !!CLASSES[h.cls].ult && !!h.ultUnlocked, ultName: (h.ultUnlocked && CLASSES[h.cls].ultName) || null,
         zombie: h.zombie, kills: h.runKills, xp: h.runXp, gold: h.runGold,
         buffs: Object.fromEntries(Object.entries(h.buffs).filter(([, v]) => v > 0).map(([k, v]) => [k, Math.ceil(v)])),
         status: Object.keys(h.status), dmg: Math.round(h.dmg), armor: Math.round(h.armor * 100), glacons: h.runGlacons || 0,

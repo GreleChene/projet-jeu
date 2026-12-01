@@ -22,6 +22,15 @@
     .shud-sub { margin: 10px 0 5px; color: #a596b8; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
     .shud-note { color: #a596b8; font-size: 12px; margin-top: 6px; text-align: center; }
     .shud-ai { display: flex; flex-direction: column; gap: 4px; }
+    .shud-ctl { margin-top: 8px; }
+    .shud-ctlbtn { width: 100%; padding: 7px 6px; font-weight: 900 !important; background: #3a6b8c !important; }
+    .shud-ctlbtn.on { background: #6b4a8c !important; }
+    .shud-pad { position: fixed; left: 0; right: 0; bottom: 0; height: 0; z-index: 6; }
+    .shud-joy { position: fixed; left: 18px; bottom: 18px; width: 130px; height: 130px; border-radius: 50%; background: rgba(18,12,10,.35); border: 3px solid rgba(255,255,255,.35); touch-action: none; }
+    .shud-knob { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%; background: rgba(242,193,78,.85); border: 3px solid #120c0a; pointer-events: none; }
+    .shud-padbtns { position: fixed; right: 18px; bottom: 18px; display: flex; gap: 12px; }
+    .shud-pbtn { width: 74px; height: 74px; border-radius: 50%; font: 900 26px 'Nunito', system-ui, sans-serif; color: #fff; background: rgba(44,35,57,.85); border: 3px solid #120c0a; display: flex; flex-direction: column; align-items: center; justify-content: center; touch-action: none; }
+    .shud-pbtn small { font-size: 10px; }
     .shud-ai-row { display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: #a596b8; }
     .shud-ai-row select { font: 700 12px "Nunito", system-ui, sans-serif; color: #f3ead7; background: #2c2339; border: 2px solid #120c0a; border-radius: 6px; padding: 3px 4px; width: 100%; }
     .shud-hp { position: relative; height: 16px; margin-top: 8px; background: #15111c; border: 2px solid #120c0a; border-radius: 6px; overflow: hidden; }

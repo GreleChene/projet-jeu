@@ -1,5 +1,6 @@
 /* Panneau « 🎮 Mon héros » de la page du stream : un joueur connecté qui regarde la bataille sur /stream peut
- * voter (vote d'équipe) et régler toute l'IA de son héros (posture, cible, ultime, côté à garder) sans repasser par la page joueur.
+ * voter (vote d'équipe), régler toute l'IA de son héros (posture, cible, ultime, côté à garder) sans repasser par la page joueur,
+ * et prendre le contrôle de son héros (déplacement, attaque ciblée, esquive, ultime : 'ctl:on' / 'ctl').
  * - jamais dans OBS (window.obsstudio), ni avec ?hud=0 dans l'adresse, ni pour un visiteur non connecté ;
  * - repliable (retenu par le navigateur) ;
  * - données : l'état du joueur envoyé par le serveur ('state', comme sur la page joueur) sur la connexion du stream
@@ -69,7 +70,7 @@
     if (!me) { root.remove(); return; }
     if (!root.isConnected) document.body.append(root);
     const r = live && live.run, h = live && live.hero, v = live && live.vote;
-    const s = JSON.stringify([open, me.ai, r && [r.phase, r.canJoin], h && [h.alive, h.hasUlt, h.ultName], v && [v.options, v.counts, v.mine]]);
+    const s = JSON.stringify([open, me.ai, ctl.on, ctl.busy, r && [r.phase, r.canJoin], h && [h.alive, h.hasUlt, h.ultName, h.ctl, h.dodgeIn > 0], v && [v.options, v.counts, v.mine]]);
     if (s === sig && !force) { updHp(h); return; }
     sig = s;
     const head = el('div', { class: 'shud-head' },
@@ -84,6 +85,7 @@
       parts.push(el('div', { class: 'shud-hp' }, el('span', {}), el('i', {})));
       // ultime : seulement s'il est débloqué
       if (h.hasUlt) parts.push(el('div', { class: 'shud-hp shud-ult' }, el('span', {}), el('i', {})));
+      parts.push(ctlBlock(h)); // contrôle manuel
     } else if (r && r.canJoin) {
       parts.push(el('button', { class: 'shud-join', onclick: () => socket.emit('join', (a) => toast(a && a.error ? a.error : '⚔️ Ton héros rejoint la bataille !')) }, '⚔️ Rejoindre la bataille'));
     } else {
@@ -125,6 +127,91 @@
       ult.classList.toggle('ready', ready);
       ult.lastChild.textContent = `✨ ${h.ultName || 'Ultime'}${ready ? ' — PRÊT !' : ` ${Math.floor(u * 100)} %`}`;
     }
+  }
+
+  /* ---- contrôle manuel du héros : ZQSD / flèches (joystick sur téléphone), clic gauche = attaque ciblée,
+     Espace = esquive, E = ultime ; l'IA reprend la main après un moment sans commande ---- */
+  const CT = GD.CONTROL;
+  const ctl = { on: false, keys: new Set(), fire: false, ax: NaN, ay: NaN, joy: [0, 0], was: false, busy: false };
+  const KEYS = { KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
+  const typing = (e) => { const t = e.target; return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable); };
+  function moveVec() {
+    let x = ctl.joy[0], y = ctl.joy[1];
+    for (const k of ctl.keys) { const v = KEYS[k]; if (v) { x += v[0]; y += v[1]; } }
+    const l = Math.hypot(x, y);
+    return l > 1 ? [x / l, y / l] : [x, y];
+  }
+  function send(extra) {
+    if (!ctl.on) return;
+    const [mx, my] = moveVec();
+    socket.emit('ctl', { mx: +mx.toFixed(2), my: +my.toFixed(2), ax: Math.round(ctl.ax), ay: Math.round(ctl.ay), fire: ctl.fire, ...(extra || {}) });
+  }
+  // 15 envois par seconde tant qu'une commande est active (et un dernier pour l'arrêt)
+  setInterval(() => {
+    if (!ctl.on) return;
+    const [mx, my] = moveVec(), active = !!(mx || my || ctl.fire);
+    if (active || ctl.was) send();
+    ctl.was = active;
+  }, 66);
+  async function setCtl(on) {
+    if (ctl.busy) return;
+    ctl.busy = true;
+    socket.emit('ctl:on', on, (r) => {
+      ctl.busy = false;
+      if (r && r.error) { toast(r.error); return; }
+      ctl.on = on; ctl.since = Date.now(); ctl.keys.clear(); ctl.fire = false; ctl.joy = [0, 0];
+      toast(on ? '🎮 Tu contrôles ton héros !' : '🤖 L’IA reprend la main');
+      pad(); render(true);
+    });
+    setTimeout(() => { ctl.busy = false; }, 3000);
+  }
+  window.addEventListener('keydown', (e) => {
+    if (!ctl.on || typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (KEYS[e.code]) { ctl.keys.add(e.code); e.preventDefault(); send(); }
+    else if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) send({ dodge: true }); }
+    else if (e.code === 'KeyE') { e.preventDefault(); if (!e.repeat) send({ ult: true }); }
+  });
+  window.addEventListener('keyup', (e) => { if (KEYS[e.code] && ctl.keys.delete(e.code)) send(); });
+  window.addEventListener('blur', () => { ctl.keys.clear(); ctl.fire = false; ctl.joy = [0, 0]; });
+  // visée et attaque ciblée : clic gauche maintenu (ou doigt posé) sur la carte
+  function aimAt(e) { const V = window.StreamView; if (!V) return; const p = V.toWorld(e.clientX, e.clientY); ctl.ax = p.x; ctl.ay = p.y; }
+  const view = document.getElementById('view');
+  if (view) {
+    view.addEventListener('pointerdown', (e) => { if (!ctl.on || (e.pointerType === 'mouse' && e.button !== 0)) return; aimAt(e); ctl.fire = true; send(); });
+    view.addEventListener('contextmenu', (e) => { if (ctl.on) e.preventDefault(); });
+  }
+  window.addEventListener('pointermove', (e) => { if (ctl.on && (ctl.fire || e.pointerType === 'mouse')) aimAt(e); });
+  window.addEventListener('pointerup', () => { if (ctl.fire) { ctl.fire = false; send(); } });
+  // téléphone / tablette : joystick à gauche, esquive et ultime à droite
+  const touchUI = el('div', { class: 'shud-pad' },
+    el('div', { class: 'shud-joy' }, el('div', { class: 'shud-knob' })),
+    el('div', { class: 'shud-padbtns' },
+      el('button', { class: 'shud-pbtn', onclick: () => send({ dodge: true }) }, '💨', el('small', {}, 'Esquive')),
+      el('button', { class: 'shud-pbtn', onclick: () => send({ ult: true }) }, '✨', el('small', {}, 'Ultime'))));
+  const joy = touchUI.querySelector('.shud-joy'), knob = touchUI.querySelector('.shud-knob');
+  let joyId = null;
+  function joyMove(e) {
+    const r = joy.getBoundingClientRect(), R = r.width / 2;
+    let x = (e.clientX - r.left - R) / R, y = (e.clientY - r.top - R) / R;
+    const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
+    ctl.joy = [Math.abs(x) < 0.15 ? 0 : x, Math.abs(y) < 0.15 ? 0 : y];
+    knob.style.transform = `translate(${x * R * 0.6}px, ${y * R * 0.6}px)`;
+  }
+  joy.addEventListener('pointerdown', (e) => { joyId = e.pointerId; joy.setPointerCapture(e.pointerId); joyMove(e); send(); e.stopPropagation(); });
+  joy.addEventListener('pointermove', (e) => { if (e.pointerId === joyId) joyMove(e); });
+  const joyEnd = (e) => { if (e.pointerId !== joyId) return; joyId = null; ctl.joy = [0, 0]; knob.style.transform = ''; send(); };
+  joy.addEventListener('pointerup', joyEnd); joy.addEventListener('pointercancel', joyEnd);
+  const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  function pad() { if (ctl.on && coarse) { if (!touchUI.isConnected) document.body.append(touchUI); } else touchUI.remove(); }
+  // panneau : bouton « prendre le contrôle / rendre la main » et aide des commandes
+  function ctlBlock(h) {
+    if (!h || !h.alive) return '';
+    // le serveur a rendu la main à l'IA (inactivité) : après un court délai, le temps que l'état suive
+    if (ctl.on && !h.ctl && Date.now() - (ctl.since || 0) > 4000) { ctl.on = false; pad(); toast('🤖 L’IA a repris la main (aucune commande depuis un moment)'); }
+    return el('div', { class: 'shud-ctl' },
+      el('button', { class: 'shud-ctlbtn' + (ctl.on ? ' on' : ''), disabled: ctl.busy, onclick: () => setCtl(!ctl.on) }, ctl.on ? '🤖 Rendre la main à l’IA' : '🎮 Prendre le contrôle'),
+      ctl.on ? el('div', { class: 'shud-note' }, coarse ? 'Joystick : bouger · doigt sur la carte : attaque ciblée (+15 %) · 💨 esquive · ✨ ultime'
+        : 'ZQSD / flèches : bouger · clic gauche : attaque ciblée (+15 %) · Espace : esquive · E : ultime', h.dodgeIn > 0 ? ` · esquive dans ${h.dodgeIn} s` : '') : '');
   }
 
   /* ---- zone d'écriture sous le tchat du stream (reliée à la salle du Conseil) ---- */
