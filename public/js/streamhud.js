@@ -144,8 +144,9 @@
   function send(extra) {
     if (!ctl.on) return;
     const [mx, my] = moveVec();
-    socket.emit('ctl', { mx: +mx.toFixed(2), my: +my.toFixed(2), ax: Math.round(ctl.ax), ay: Math.round(ctl.ay), fire: ctl.fire, ...(extra || {}) });
+    socket.emit('ctl', { mx: +mx.toFixed(2), my: +my.toFixed(2), ax: Math.round(ctl.ax), ay: Math.round(ctl.ay), fire: ctl.fire, auto: coarse, ...(extra || {}) });
   }
+  const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches; // téléphone / tablette : attaque automatique
   // 15 envois par seconde tant qu'une commande est active (et un dernier pour l'arrêt)
   setInterval(() => {
     if (!ctl.on) return;
@@ -201,7 +202,6 @@
   joy.addEventListener('pointermove', (e) => { if (e.pointerId === joyId) joyMove(e); });
   const joyEnd = (e) => { if (e.pointerId !== joyId) return; joyId = null; ctl.joy = [0, 0]; knob.style.transform = ''; send(); };
   joy.addEventListener('pointerup', joyEnd); joy.addEventListener('pointercancel', joyEnd);
-  const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
   function pad() { if (ctl.on && coarse) { if (!touchUI.isConnected) document.body.append(touchUI); } else touchUI.remove(); }
   // panneau : bouton « prendre le contrôle / rendre la main » et aide des commandes
   function ctlBlock(h) {
@@ -210,8 +210,8 @@
     if (ctl.on && !h.ctl && Date.now() - (ctl.since || 0) > 4000) { ctl.on = false; pad(); toast('🤖 L’IA a repris la main (aucune commande depuis un moment)'); }
     return el('div', { class: 'shud-ctl' },
       el('button', { class: 'shud-ctlbtn' + (ctl.on ? ' on' : ''), disabled: ctl.busy, onclick: () => setCtl(!ctl.on) }, ctl.on ? '🤖 Rendre la main à l’IA' : '🎮 Prendre le contrôle'),
-      ctl.on ? el('div', { class: 'shud-note' }, coarse ? 'Joystick : bouger · doigt sur la carte : attaque ciblée (+15 %) · 💨 esquive · ✨ ultime'
-        : 'ZQSD / flèches : bouger · clic gauche : attaque ciblée (+15 %) · Espace : esquive · E : ultime', h.dodgeIn > 0 ? ` · esquive dans ${h.dodgeIn} s` : '') : '');
+      ctl.on ? el('div', { class: 'shud-note' }, coarse ? 'Joystick : bouger · attaque automatique · doigt sur la carte : attaque ciblée (+15 %) · 💨 esquive · ✨ ultime'
+        : 'ZQSD / flèches : bouger · clic gauche : attaquer (+15 %, maintenu = en continu) · Espace : esquive · E : ultime', h.dodgeIn > 0 ? ` · esquive dans ${h.dodgeIn} s` : '') : '');
   }
 
   /* ---- zone d'écriture sous le tchat du stream (reliée à la salle du Conseil) ---- */

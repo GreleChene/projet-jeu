@@ -321,14 +321,16 @@ module.exports = {
       k.ult = false;
       if (h.ult >= 1 && c.ult && h.ultUnlocked) { this.useUlt(h, c); if (!h.alive || h.dashing || h.chain) return; }
     }
-    // cible : au clic gauche, le monstre le plus proche du curseur (à portée) ; sinon le plus proche du héros
+    // cible : au clic gauche, le monstre le plus proche du curseur (à portée) ; sinon (attaque automatique, téléphone) le plus proche
     const reach = (m) => m.hp > 0 && !m.hidden && U.dist(h, m) <= h.range + m.size + 4;
     let t = null, aimed = false, best = Infinity;
     if (k.fire && Number.isFinite(k.ax)) {
       for (const m of this.mobs) { if (!reach(m)) continue; const d = (m.x - k.ax) ** 2 + (m.y - k.ay) ** 2; if (d < best) { best = d; t = m; } }
       aimed = !!t;
     }
-    if (!t) { best = Infinity; for (const m of this.mobs) { if (!reach(m)) continue; const d = U.dist(h, m); if (d < best) { best = d; t = m; } } }
+    if (!t && k.auto) { best = Infinity; for (const m of this.mobs) { if (!reach(m)) continue; const d = U.dist(h, m); if (d < best) { best = d; t = m; } } }
+    // sans attaque automatique : un clic dans le vide donne quand même un coup (animation) vers le curseur
+    if (!t && k.fire && h.atkT <= 0) { h.atkT = h.cd; h.attackAnim = 0.22; if (Number.isFinite(k.ax)) h.facing = Math.atan2(k.ay - h.y, k.ax - h.x); }
     if (t) {
       h.target = t;
       h.aimBonus = aimed ? C.AIM_BONUS : 0;
@@ -344,6 +346,7 @@ module.exports = {
     const ratio = h.hp / h.maxHp;
     // entracte : repos dans l'habitation (pas de récolte)
     if (this.phase === 'intermission' && !this.mobs.length) {
+      if (GD.harvestPrio(ai.stance) && ratio >= 0.5 && this.harvestMove(h, dt, speedMul)) { h.resting = false; this.clampHero(h); return; }
       this.heroRest(h, dt, h.speed * speedMul);
       this.clampHero(h); return;
     }

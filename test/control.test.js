@@ -30,7 +30,7 @@ test('contrôle manuel : prendre la main, se déplacer, rendre la main ; les bot
   assert.strictEqual(h.ctl, null);
 });
 
-test('attaque ciblée : le monstre visé, avec un bonus de dégâts ; sinon le plus proche, sans bonus', () => {
+test('attaque ciblée : le monstre visé, avec un bonus ; sans clic : rien sur ordinateur, le plus proche sur téléphone', () => {
   const { g, h } = setup();
   g.setControl(h.id, true);
   const mob = (x, y, nid) => ({ nid, type: 'gobelin', hp: 1e6, maxHp: 1e6, x, y, size: 12, status: {}, speed: 0, dmg: 0, range: 0, cd: 99 });
@@ -45,9 +45,24 @@ test('attaque ciblée : le monstre visé, avec un bonus de dégâts ; sinon le p
   h.atkT = 0;
   g.controlInput(h.id, { mx: 0, my: 0, fire: false });
   g.updateHeroes(0.05);
-  assert.strictEqual(h.target, near, 'sans clic : le plus proche');
+  assert.strictEqual(near.hp, 1e6, 'sur ordinateur, pas d’attaque automatique sans clic');
+  h.atkT = 0;
+  g.controlInput(h.id, { mx: 0, my: 0, fire: false, auto: true });
+  g.updateHeroes(0.05);
+  assert.strictEqual(h.target, near, 'téléphone (attaque automatique) : le plus proche');
   const hitNear = 1e6 - near.hp;
   assert.ok(Math.abs(hitAimed / hitNear - (1 + GD.CONTROL.AIM_BONUS)) < 0.05, `bonus de ${GD.CONTROL.AIM_BONUS * 100} % (${hitAimed} / ${hitNear})`);
+});
+
+test('récolte pendant l’entracte : une posture de récolte va aux points de récolte au lieu de se reposer', () => {
+  const { g, h } = setup();
+  g.phase = 'intermission'; g.mobs = [];
+  h.ai.stance = 'harvest_bois';
+  const n = g.run.nodes.find((x) => x.res === 'bois' && x.amt > 0);
+  assert.ok(n, 'un point de bois');
+  const before = g.run.res.bois || 0;
+  for (let i = 0; i < 20 * 40; i++) { g.updateHeroes(0.05); g.updateHarvest(0.05); }
+  assert.ok((g.run.res.bois || 0) > before, 'du bois récolté pendant l’entracte');
 });
 
 test('esquive : bond, invulnérable un instant, recharge ; inactif trop longtemps : l’IA reprend la main', () => {

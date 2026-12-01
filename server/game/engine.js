@@ -713,7 +713,7 @@ class Game {
       }
       h.harvesting = best ? best.id : -1;
       if (!best) continue;
-      const take = Math.min(best.amt, H.RATE * ((h.harvestMul && h.harvestMul[best.res]) || 1) * dt);
+      const take = Math.min(best.amt, H.RATE * ((h.harvestMul && h.harvestMul[best.res]) || 1) * (this.phase === 'intermission' ? H.PAUSE_MUL : 1) * dt);
       best.amt -= take;
       this.addRes(best.res, take);
       h.runHarvest = (h.runHarvest || 0) + take;
@@ -904,6 +904,7 @@ class Game {
         r.timer -= dt;
         this.updateHeroes(dt);
         this.updateAllies(dt);
+        this.updateHarvest(dt); // on peut aussi récolter pendant l'entracte
         this.updateProjectiles(dt);
         this.updateZones(dt);
         if (r.timer <= 0) {
@@ -1525,7 +1526,7 @@ class Game {
     if (!h || h.isBot) return 'Ton héros n’est pas dans la bataille.';
     if (!on) { if (h.ctl) { h.ctl = null; h.dodge = null; this.rosterVersion++; } return null; }
     if (!h.alive) return 'Ton héros est tombé.';
-    if (!h.ctl) h.ctl = { mx: 0, my: 0, ax: NaN, ay: NaN, fire: false, dodge: false, ult: false, at: this.time };
+    if (!h.ctl) h.ctl = { mx: 0, my: 0, ax: NaN, ay: NaN, fire: false, dodge: false, ult: false, auto: false, at: this.time };
     return null;
   }
   // commandes du joueur (bornées) : déplacement mx, my ∈ [-1, 1], visée ax, ay (coordonnées de la carte), fire, dodge, ult
@@ -1537,6 +1538,7 @@ class Game {
     k.mx = num(i.mx, -1, 1); k.my = num(i.my, -1, 1);
     if (Number.isFinite(+i.ax) && Number.isFinite(+i.ay)) { k.ax = num(i.ax, -margin, WORLD.W + margin); k.ay = num(i.ay, -margin, WORLD.H + margin); }
     k.fire = !!i.fire;
+    k.auto = !!i.auto; // attaque automatique : seulement sur téléphone (sur ordinateur, on attaque au clic)
     if (i.dodge) k.dodge = true;
     if (i.ult) k.ult = true;
     if (k.mx || k.my || k.fire || i.dodge || i.ult) k.at = this.time; // une vraie commande repousse le retour de l'IA

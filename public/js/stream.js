@@ -46,6 +46,7 @@
   // Caméra : vue normale hors des vagues ; pendant une vague, dézoom au-delà des bords pour voir arriver les monstres
   const ZOOM_CALM = 1, ZOOM_WAVE = GD.WORLD.WAVE_ZOOM; // réglé dans shared/constants.js (les monstres apparaissent à ce bord)
   let camZoom = ZOOM_CALM;
+  let towerAlpha = 1; // transparence de la tour quand quelque chose est derrière
   // Abords de la carte (visibles seulement pendant le dézoom) : vrai terrain généré autour de la carte
   const OUT_M = Math.max(GD.WORLD.SPAWN_MX, GD.WORLD.SPAWN_MY) + 40;
   // Bande de petits nuages gris le long des bords de la carte (les monstres en sortent pendant les vagues)
@@ -350,7 +351,13 @@
     drawZones(0);
     // entités triées en profondeur
     const list = [];
-    list.push({ y: WORLD.CY + 20, d: () => A.drawTower(ctx, WORLD.CX, WORLD.CY, { t: time, up: snap.up, spec: snap.ts, hp: snap.tw[0] / snap.tw[1], scale: TOWER_SCALE, aim: towerAim(), spin: millSpin, shake: trackHit('tour', snap.tw[0], WORLD.CX, WORLD.CY - 60) }) });
+    // un monstre (ou un héros) caché derrière la tour : la tour devient transparente pour le laisser voir
+    let hidden = false;
+    const behind = (x, y) => Math.abs(x - WORLD.CX) < 95 && y < WORLD.CY + 20 && y > WORLD.CY - 250;
+    for (const m of mobs.values()) if (behind(m.x, m.y)) { hidden = true; break; }
+    if (!hidden) for (const h of heroes.values()) if (behind(h.x, h.y)) { hidden = true; break; }
+    towerAlpha += ((hidden ? 0.42 : 1) - towerAlpha) * 0.15;
+    list.push({ y: WORLD.CY + 20, d: () => { ctx.save(); ctx.globalAlpha = towerAlpha; A.drawTower(ctx, WORLD.CX, WORLD.CY, { t: time, up: snap.up, spec: snap.ts, hp: snap.tw[0] / snap.tw[1], scale: TOWER_SCALE, aim: towerAim(), spin: millSpin, shake: trackHit('tour', snap.tw[0], WORLD.CX, WORLD.CY - 60) }); ctx.restore(); } });
     // habitations des héros : [type, x, y, PV %, nid du propriétaire]
     for (const [ti, bx, by, hp, , variant] of snap.bd || []) {
       const def = GD.BUILDINGS[ti], fam = GD.CLASSES[def.family];
@@ -483,6 +490,16 @@
     const f = r[5];
     const elite = !ally && f & MF.ELITE, boss = !ally && f & MF.BOSS;
     const size = d.size * (elite ? 1.3 : 1) * MOB_SCALE;
+    // aura rougeâtre sous les monstres (les invocations des héros n'en ont pas) : on les distingue d'un coup d'œil
+    if (!ally) {
+      ctx.save();
+      const cy = m.y - size * 0.6, R = size * (boss ? 2.1 : 1.8), g = ctx.createRadialGradient(m.x, cy, 2, m.x, cy, R);
+      g.addColorStop(0, 'rgba(235,45,35,0.5)'); g.addColorStop(0.6, 'rgba(235,45,35,0.28)'); g.addColorStop(1, 'rgba(235,45,35,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(m.x, cy, R, R * 0.85, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(220,40,30,0.35)'; ctx.strokeStyle = 'rgba(240,60,45,0.9)'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.ellipse(m.x, m.y + 1, size * 1.25, size * 0.45, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
     A.drawMob(ctx, type, m.x, m.y, { size, t: time, seed: m.seed, facing: r[6] / 100, attack: Math.max(0, m.attackT), elite, boss, frozen: !ally && f & MF.FROZEN });
     if (m.flash > 0) {
       ctx.save(); ctx.globalAlpha = Math.min(0.55, m.flash * 5); ctx.fillStyle = '#ffffff';
