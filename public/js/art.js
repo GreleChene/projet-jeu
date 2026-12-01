@@ -157,6 +157,157 @@
    * coiffure, peau), équipement (style + rareté), arme de classe. Regard vers la droite.
    * Chaque combinaison est mise en cache par image d'animation.
    * ================================================================================== */
+
+  /* ------------------------------ garde-robe : apparence ------------------------------ */
+  // Cosmétiques portés (o.cos, compact : voir GD.wardrobeCos) appliqués au héros en pixels.
+  const WRI = (id) => (id && GD.WARDROBE && GD.WARDROBE.ITEMS[id]) || null;
+  // chapeaux des tenues : « couvrants » (on ne voit plus que les mèches sous le bord)
+  const HAT_COVER = { tricorne: 1, kabuto: 1, visiere: 1, chapeau_explo: 1, bonnet_noel: 1, haut_forme: 1, bonnet_lutin: 1, champignon: 1 };
+  // pièces d'armure d'une tenue (copies : les teintures les modifient)
+  function cosPieces(fit) {
+    const cp = (p) => (p ? { ...p } : { style: 'common', tier: 0 });
+    return { head: fit.hat && fit.hat !== 'cornes' ? cp(null) : cp(fit.pieces.head), body: cp(fit.pieces.body), legs: cp(fit.pieces.legs), feet: cp(fit.pieces.feet) };
+  }
+  // clé de cache : seulement ce qui change les pixels du héros
+  function cosPixKey(cos) { return cos ? [cos.o, cos.w, cos.c, cos.v, cos.h, cos.dm, cos.dt].map((v) => v || '').join(',') : ''; }
+
+  // Chapeaux des tenues (grille du héros, regard vers la droite) ; M couleur du chapeau, T bordures
+  function drawHatPx(G, hat, Y, M, T) {
+    const Md = shade(M, -0.28), Ml = shade(M, 0.22), gold = '#f2c14e';
+    switch (hat) {
+      case 'tricorne': {
+        const B = '#2a2226';
+        G.rect(10, Y + 1, 10, 3, B); G.rect(11, Y, 8, 1, B); G.rect(11, Y + 1, 3, 1, shade(B, 0.25));
+        G.rect(7, Y + 4, 16, 1, shade(B, -0.2)); G.rect(7, Y + 3, 3, 1, T); G.rect(20, Y + 3, 3, 1, T); G.px(22, Y + 2, T); G.px(7, Y + 2, T);
+        G.px(15, Y + 2, '#f3ead7'); G.px(14, Y + 3, '#f3ead7'); G.px(16, Y + 3, '#f3ead7'); // tête de mort
+        break;
+      }
+      case 'kabuto': {
+        const B = '#2a2630';
+        G.rect(10, Y + 1, 10, 4, B); G.rect(11, Y, 8, 1, B); G.rect(11, Y + 1, 3, 1, shade(B, 0.3));
+        G.rect(8, Y + 5, 4, 1, M); G.rect(7, Y + 6, 4, 1, M); G.rect(7, Y + 7, 3, 1, Md); // couvre-nuque laqué
+        G.rect(16, Y + 5, 5, 1, B);
+        for (const [x, y] of [[17, Y], [16, Y - 1], [18, Y - 1], [15, Y - 2], [19, Y - 2], [14, Y - 3], [20, Y - 3]]) G.px(x, y, gold); // cimier
+        G.px(17, Y + 1, gold);
+        break;
+      }
+      case 'couronne':
+        G.rect(11, Y + 2, 8, 2, gold); G.rect(11, Y + 3, 8, 1, '#c99a3a'); G.rect(11, Y + 2, 8, 1, '#fff3a0');
+        for (const x of [11, 14, 17]) { G.px(x, Y + 1, gold); G.px(x + (x === 17 ? 1 : 0), Y, gold); }
+        G.px(12, Y + 3, '#e2504c'); G.px(15, Y + 3, '#2f6fd1'); G.px(18, Y + 3, '#e2504c');
+        break;
+      case 'visiere':
+        G.rect(10, Y + 1, 10, 5, M); G.rect(11, Y, 8, 1, M); G.rect(11, Y + 1, 3, 1, Ml); G.rect(10, Y + 6, 2, 4, M);
+        G.rect(13, Y + 8, 8, 2, T); G.rect(14, Y + 8, 3, 1, shade(T, 0.45)); G.px(11, Y + 8, T); G.px(11, Y - 1, T); G.px(11, Y - 2, shade(T, 0.4));
+        break;
+      case 'cristal': {
+        const C = '#9fe8ff', Cd = '#5ab4d8';
+        G.rect(10, Y + 3, 10, 2, Cd); G.rect(10, Y + 3, 10, 1, C);
+        for (const [x, top] of [[11, Y + 1], [13, Y - 2], [14, Y - 1], [17, Y - 1], [19, Y + 1]]) for (let y = top; y < Y + 3; y++) G.px(x, y, y === top ? '#ffffff' : C);
+        G.px(12, Y + 2, C); G.px(16, Y + 2, C); G.px(18, Y + 2, Cd);
+        break;
+      }
+      case 'chapeau_explo':
+        G.rect(11, Y, 8, 4, M); G.rect(13, Y, 3, 1, Md); G.rect(11, Y + 3, 8, 1, shade(M, -0.45)); G.rect(11, Y, 2, 3, Ml);
+        G.rect(7, Y + 4, 16, 1, shade(M, -0.15));
+        break;
+      case 'bonnet_noel': {
+        const Rr = '#c0392b';
+        G.rect(10, Y + 1, 9, 3, Rr); G.rect(11, Y, 6, 1, Rr); G.rect(8, Y + 1, 2, 2, Rr); G.px(7, Y + 2, Rr); G.px(6, Y + 3, Rr); G.px(6, Y + 4, shade(Rr, -0.2));
+        G.rect(11, Y + 1, 3, 1, shade(Rr, 0.25));
+        G.rect(10, Y + 4, 10, 2, '#ffffff'); G.rect(10, Y + 5, 10, 1, '#dfe8f0');
+        G.rect(4, Y + 4, 2, 2, '#ffffff'); G.px(5, Y + 6, '#dfe8f0'); // pompon
+        break;
+      }
+      case 'haut_forme': {
+        const B = '#26242c';
+        G.rect(10, Y - 4, 10, 8, B); G.rect(11, Y - 4, 1, 7, shade(B, 0.3)); G.rect(10, Y + 2, 10, 1, '#c0392b'); G.rect(8, Y + 4, 14, 1, shade(B, -0.2));
+        break;
+      }
+      case 'bonnet_lutin': {
+        const Gc = '#2e9e57';
+        G.rect(10, Y + 2, 10, 2, Gc); G.rect(9, Y + 1, 8, 1, Gc); G.rect(8, Y, 6, 1, Gc); G.rect(7, Y - 1, 4, 1, Gc); G.px(6, Y - 2, Gc);
+        G.rect(10, Y + 2, 4, 1, shade(Gc, 0.25)); G.rect(10, Y + 4, 10, 1, '#c0392b'); G.px(5, Y - 2, gold); G.px(5, Y - 1, '#c99a3a'); // grelot
+        break;
+      }
+      case 'cornes':
+        for (const [x, y, k] of [[10, Y + 3, 0], [10, Y + 2, 0], [9, Y + 1, 0], [8, Y, 1], [8, Y - 1, 1], [19, Y + 3, 0], [19, Y + 2, 0], [20, Y + 1, 0], [21, Y, 1], [21, Y - 1, 1]]) G.px(x, y, k ? shade(T, 0.35) : T);
+        break;
+      case 'champignon':
+        G.rect(7, Y + 4, 16, 1, Md); G.rect(8, Y + 3, 14, 1, M); G.rect(9, Y + 2, 12, 1, M); G.rect(10, Y + 1, 10, 1, M); G.rect(12, Y, 6, 1, M); G.rect(12, Y, 3, 1, Ml);
+        for (const [x, y] of [[11, Y + 2], [15, Y + 1], [18, Y + 3], [13, Y + 3], [19, Y + 2]]) G.px(x, y, '#f3ead7');
+        break;
+      case 'plumes':
+        G.rect(10, Y + 4, 10, 1, gold); G.rect(10, Y + 3, 10, 1, '#c99a3a');
+        [10, 12, 14, 16, 18].forEach((x, i) => { const h = [3, 5, 6, 5, 3][i], c = [T, '#ffb03a', M, '#ffb03a', T][i]; for (let k = 0; k < h; k++) G.px(x, Y + 2 - k, k === h - 1 ? '#fff3a0' : c); });
+        break;
+    }
+  }
+
+  // Accessoires du visage (sur le visage, avant le couvre-chef)
+  function drawFaceAccPx(G, acc, Y, hair, haD) {
+    switch (acc) {
+      case 'barbe': G.rect(12, Y + 9, 1, 4, hair); G.rect(12, Y + 12, 8, 2, hair); G.rect(13, Y + 14, 6, 1, hair); G.rect(14, Y + 15, 4, 1, haD); G.px(19, Y + 12, haD); break;
+      case 'moustache': G.rect(14, Y + 10, 5, 1, hair); G.px(13, Y + 11, hair); G.px(18, Y + 11, haD); break;
+      case 'cicatrice': for (const [x, y] of [[16, Y + 7], [17, Y + 7], [19, Y + 10], [19, Y + 11], [18, Y + 12]]) G.px(x, y, '#c8554f'); break;
+      case 'lunettes': {
+        const F = '#3a3440';
+        G.rect(13, Y + 7, 7, 1, F); G.px(13, Y + 8, F); G.px(13, Y + 9, F); G.px(16, Y + 8, F); G.rect(13, Y + 10, 3, 1, F); G.rect(16, Y + 10, 3, 1, F); G.px(19, Y + 8, F); G.px(19, Y + 9, F); G.rect(11, Y + 8, 2, 1, F);
+        break;
+      }
+      case 'lunettes_soleil': {
+        const D = '#16141e';
+        G.rect(13, Y + 8, 3, 2, D); G.rect(16, Y + 8, 3, 2, D); G.rect(13, Y + 7, 6, 1, D); G.rect(11, Y + 8, 2, 1, D); G.px(14, Y + 8, '#6a8aff'); G.px(17, Y + 8, '#6a8aff');
+        break;
+      }
+      case 'cache_oeil': G.line(11, Y + 5, 16, Y + 7, '#3a2a22'); G.rect(17, Y + 7, 3, 3, '#1a1214'); G.px(18, Y + 7, '#3a3036'); break;
+    }
+  }
+
+  // Accessoires de tête (par-dessus le casque ou le chapeau)
+  function drawHeadAccPx(G, acc, Y, skin, skD, skL) {
+    switch (acc) {
+      case 'oreilles_elfe': G.rect(10, Y + 8, 2, 3, skin); G.px(9, Y + 7, skin); G.px(8, Y + 6, skL); G.px(11, Y + 9, skD); G.px(10, Y + 10, skD); break;
+      case 'bandeau': { const B = '#c0392b'; G.rect(10, Y + 5, 10, 1, B); G.px(9, Y + 6, B); G.px(8, Y + 5, shade(B, -0.25)); G.px(8, Y + 7, B); G.px(7, Y + 8, shade(B, -0.25)); break; }
+      case 'bois_cerf': {
+        const A1 = '#8a5a30', A2 = '#c9a46a';
+        for (const [x, y, k] of [[12, Y + 2, 0], [11, Y + 1, 0], [11, Y, 0], [10, Y - 1, 0], [9, Y - 2, 1], [12, Y - 1, 1], [12, Y - 2, 1], [17, Y + 2, 0], [18, Y + 1, 0], [18, Y, 0], [19, Y - 1, 0], [20, Y - 2, 1], [17, Y - 1, 1], [17, Y - 2, 1]]) G.px(x, y, k ? A2 : A1);
+        break;
+      }
+      case 'cornes': for (const [x, y, k] of [[10, Y + 3, 0], [9, Y + 2, 0], [9, Y + 1, 0], [10, Y, 1], [19, Y + 3, 0], [20, Y + 2, 0], [20, Y + 1, 0], [19, Y, 1]]) G.px(x, y, k ? '#b8251a' : '#3a1512'); break;
+      case 'aureole': G.rect(12, Y - 3, 6, 1, '#ffd23a'); G.px(11, Y - 2, '#fff3a0'); G.px(18, Y - 2, '#fff3a0'); G.rect(12, Y - 1, 6, 1, '#e0a83a'); break;
+      case 'couronne_fleurs':
+        G.rect(10, Y + 3, 10, 1, '#3f8a2a'); G.px(10, Y + 2, '#5cb84a'); G.px(16, Y + 2, '#5cb84a');
+        for (const [x, c] of [[12, '#ff7ad9'], [14, '#ffd23a'], [17, '#ffffff'], [19, '#ff7ad9']]) { G.px(x, Y + 2, c); G.px(x, Y + 1, shade(c, 0.3)); }
+        break;
+    }
+  }
+
+  // Motif de la cape (j : rangée depuis le haut de la cape, w : largeur de la rangée)
+  function capePx(cp, x, j, w, base) {
+    const c1 = cp.c1 ? shade(cp.c1, -0.15) : base, row = j % 3 ? c1 : shade(c1, -0.15), c2 = cp.c2 || '#f3ead7';
+    const h = ((x * 73856093) ^ (j * 19349663)) >>> 0;
+    switch (cp.pattern) {
+      case 'bicolore': return j >= 6 ? (j % 3 ? c2 : shade(c2, -0.12)) : row;
+      case 'rayee': return (j >> 1) % 2 ? c2 : row;
+      case 'damier': return ((x >> 1) + (j >> 1)) % 2 ? c2 : row;
+      case 'etoilee': return j % 4 === 1 && (x + j) % 3 === 0 ? c2 : row;
+      case 'sapin': return j === 0 ? '#ffd23a' : j % 3 === 2 && (x + j) % 2 === 0 ? c2 : row;
+      case 'blason': return j >= 9 && j <= 13 && x >= 5 && x <= 8 ? ((x === 6 || x === 7) && j >= 10 && j <= 12 ? shade(c2, -0.45) : j === 13 && (x === 5 || x === 8) ? row : c2) : row;
+      case 'galaxie': return h % 7 === 0 ? c2 : h % 13 === 0 ? '#ffffff' : row;
+    }
+    return row;
+  }
+  // Armes : couleurs imposées (pal) et rayures (sucre d'orge)
+  function stripedGrid(G, stripe, cols) {
+    const px = (x, y, c) => G.px(x, y, cols.has(c) && (Math.round(x) + Math.round(y)) % 3 === 0 ? stripe : c);
+    return {
+      px, get: G.get, g: G.g,
+      rect(x, y, w, h, c) { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) px(x + i, y + j, c); },
+      line(x0, y0, x1, y1, c) { const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) || 1; for (let i = 0; i <= n; i++) px(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, c); }
+    };
+  }
+
   const HW = 34, HH = 38, Y0 = 4; // grille ; Y0 = marge en haut pour chapeaux et armes levées
   function pixGrid() {
     const g = new Array(HW * HH).fill(null);
@@ -176,7 +327,11 @@
     const G = pixGrid(), Y = Y0;
     const c = GD.CLASSES[o.cls] || GD.CLASSES.habitant;
     const L = GD.sanitizeLook(o.look);
-    const head = piece(eq.head), body = piece(eq.body), legs = piece(eq.legs), feet = piece(eq.feet);
+    let head = piece(eq.head), body = piece(eq.body), legs = piece(eq.legs), feet = piece(eq.feet);
+    // garde-robe : une tenue remplace l'apparence de toute l'armure (les statistiques ne changent pas), les teintures recolorent
+    const cos = o.cos || null, fit = WRI(cos && cos.o), hat = fit && fit.pieces ? fit.hat : null;
+    if (fit && fit.pieces) ({ head, body, legs, feet } = cosPieces(fit));
+    if (cos && (cos.dm || cos.dt)) for (const pc of [head, body, legs, feet]) if (pc.tier) { if (cos.dm) pc.main = cos.dm; if (cos.dt) pc.trim = cos.dt; }
     const wTier = eq.weapon ? GD.RARITIES[eq.weapon.r].shape : 0;
     const cape = P.capes[L.cape];
     const skin = o.zombie ? '#9bc27a' : P.skin[L.skin], skD = shade(skin, -0.2), skL = shade(skin, 0.18);
@@ -187,8 +342,10 @@
     const lo = frame === 1 ? -1 : 0, lb = frame === 2 ? -2 : 0;
 
     // ---- cape (derrière)
-    const capeC = shade(cape, -0.15);
-    for (let y = Y + 15; y <= Y + 26; y++) { const w = 2 + Math.floor((y - Y - 15) / 3); G.rect(10 - w, y, w + 1, 1, y % 3 ? capeC : shade(capeC, -0.15)); }
+    const capeC = shade(cape, -0.15), cp = WRI(cos && cos.c);
+    // cape de la garde-robe : plus longue et plus ample, pour que son motif se voie (même derrière un bouclier)
+    if (cp) for (let y = Y + 14; y <= Y + 28; y++) { const w = Math.min(7, 2 + Math.floor((y - Y - 14) / 2.2)); for (let x = 10 - w; x <= 10; x++) G.px(x, y, capePx(cp, x, y - Y - 14, w, capeC)); }
+    else for (let y = Y + 15; y <= Y + 26; y++) { const w = 2 + Math.floor((y - Y - 15) / 3); G.rect(10 - w, y, w + 1, 1, y % 3 ? capeC : shade(capeC, -0.15)); }
     // ---- bouclier dans le dos
     if (c.shield) {
       for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) if (i * i + j * j <= 10) G.px(7 + i, Y + 19 + j, i * i + j * j >= 7 ? shade(c.color, -0.3) : c.color);
@@ -209,7 +366,7 @@
     if (feet.tier >= 3) { G.px(15 - lo, Y + 28 - bootH + 1, feet.trim); G.px(16 - lo, Y + 28 - bootH + 1, feet.trim); }
     if (feet.rune) G.px(16 - lo, Y + 28, '#2fd6e0');
     // ---- torse selon le style d'armure
-    const tun = body.tier ? body.main : cape, tunD = shade(tun, -0.22), tunL = shade(tun, 0.2);
+    const tun = body.tier ? body.main : (cos && cos.dm) || cape, tunD = shade(tun, -0.22), tunL = shade(tun, 0.2);
     const st = body.style, t = body.tier;
     if (t && st === 'cloth') {
       // robe longue qui couvre le haut des jambes
@@ -247,7 +404,10 @@
     G.rect(11, Y + 9, 1, 2, skD); // oreille
     // ---- cheveux (cachés par certains casques)
     const hidesHair = head.tier > 0 && !(head.style === 'leather' && head.tier === 1) && !(head.style === 'cloth' && head.tier === 4);
-    if (!hidesHair) {
+    if (!hidesHair && hat && HAT_COVER[hat]) {
+      if (L.hairStyle === 2) { G.rect(8, Y + 6, 3, 11, haD); G.rect(9, Y + 6, 2, 10, hair); }
+      G.rect(10, Y + 6, 2, 3, hair); G.rect(10, Y + 9, 1, 2, haD);
+    } else if (!hidesHair) {
       const hs = L.hairStyle;
       if (hs === 2) { G.rect(8, Y + 6, 3, 11, haD); G.rect(9, Y + 6, 2, 10, hair); }
       if (hs !== 3) {
@@ -288,15 +448,21 @@
     else if (M === 3) { G.rect(14, my, 4, 2, '#4a1a24'); G.rect(14, my, 4, 1, '#ffffff'); G.px(16, my + 1, '#d9506a'); }
     else { G.rect(14, my + 1, 4, 1, dark); G.px(16, my + 2, '#ffffff'); }
     if (o.zombie) { G.px(12, Y + 11, '#5c7a3d'); G.px(13, Y + 12, '#5c7a3d'); }
-    // ---- couvre-chef
+    const vis = WRI(cos && cos.v);
+    if (vis) drawFaceAccPx(G, vis.acc, Y, hair, haD);
+    // ---- couvre-chef (casque porté, ou chapeau de la tenue)
     drawHeadgearPx(G, head, Y, cape);
+    if (hat) drawHatPx(G, hat, Y, (cos && cos.dm) || fit.hatCol || body.main || '#5e3a1f', (cos && cos.dt) || body.trim || '#f2c14e');
+    const hac = WRI(cos && cos.h);
+    if (hac) drawHeadAccPx(G, hac.acc, Y, skin, skD, skL);
     // ---- bras avant + arme
     const hx = 19, hy = Y + 19;
     if (!atk) { G.rect(18, Y + 16, 2, 3, sleeve); G.rect(19, Y + 18, 2, 2, skin); }
     else { G.rect(18, Y + 16, 4, 2, sleeve); G.rect(21, Y + 16, 2, 2, skin); }
     const wpx = o.weaponPx || c.weapon; // arme imposée (mini-jeux : arme d'expédition, indépendante de la classe)
-    drawWeaponPx(G, wpx, atk ? 22 : hx + 1, atk ? Y + 16 : hy - 1, atk, wTier, o.weaponCol || c.color);
-    if (wpx === 'daggers') drawWeaponPx(G, 'daggers', 10, Y + 22, false, wTier, c.color);
+    const wpal = (WRI(cos && cos.w) || {}).pal || null; // garde-robe : couleurs de l'arme
+    drawWeaponPx(G, wpx, atk ? 22 : hx + 1, atk ? Y + 16 : hy - 1, atk, wTier, o.weaponCol || c.color, wpal);
+    if (wpx === 'daggers') drawWeaponPx(G, 'daggers', 10, Y + 22, false, wTier, c.color, wpal);
     return G.g;
   }
 
@@ -349,9 +515,11 @@
   }
 
   // Armes en pixels. (x, y) = main ; atk = arme pointée vers l'avant, sinon levée.
-  function drawWeaponPx(G, w, x, y, atk, tier, col) {
-    const M = GD.WEAPON_METAL[tier] || GD.WEAPON_METAL[0], Md = shade(M, -0.35), W = tier >= 4 ? '#c99a3a' : tier === 3 ? '#e0c79a' : '#8a5a30', Wd = shade(W, -0.3);
-    const gold = tier >= 2 ? P.ui.gold : '#5e3a1f';
+  function drawWeaponPx(G, w, x, y, atk, tier, col, pal) {
+    let M = GD.WEAPON_METAL[tier] || GD.WEAPON_METAL[0], W = tier >= 4 ? '#c99a3a' : tier === 3 ? '#e0c79a' : '#8a5a30', gold = tier >= 2 ? P.ui.gold : '#5e3a1f';
+    if (pal) { M = pal.metal || M; W = pal.wood || W; gold = pal.accent || gold; col = pal.gem || col; } // garde-robe
+    const Md = shade(M, -0.35), Wd = shade(W, -0.3);
+    if (pal && pal.stripe) G = stripedGrid(G, pal.stripe, new Set([M, Md, W, Wd]));
     // direction : levée = vers le haut-droite, attaque = vers la droite
     const dx = atk ? 1 : 0.5, dy = atk ? 0 : -1;
     const along = (k, ox, oy, c) => G.px(x + dx * k + (ox || 0), y + dy * k + (oy || 0), c);
@@ -362,7 +530,7 @@
       case 'sword': shaft(-1, 0, Wd); along(1, atk ? 0 : -1, atk ? -1 : 0, gold); along(1, atk ? 0 : 1, atk ? 1 : 0, gold); along(1, 0, 0, gold); for (let k = 2; k <= 9 + L; k++) { along(k, 0, 0, M); along(k, atk ? 0 : 1, atk ? 1 : 0, Md); } break;
       case 'hammer': shaft(-1, 7, W); for (let i = -2; i <= 2; i++) { along(8, atk ? 0 : i, atk ? i : 0, tier ? M : P.ui.gold); along(9, atk ? 0 : i, atk ? i : 0, Md); } break;
       case 'lance': shaft(-3, 11, W); along(12, 0, 0, M); along(13, 0, 0, M); along(14 + L, 0, 0, Md); along(12, atk ? 0 : 1, atk ? 1 : 0, Md); along(4, atk ? 0 : 1, atk ? 1 : 0, col); break;
-      case 'staff': shaft(-3, 8, W); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if (i * i + j * j < 2) along(10, i, j, tier >= 4 ? '#2fd6e0' : col); along(10, 0, 0, '#ffffff'); if (tier >= 2) { along(9, -1, 0, gold); along(9, 1, 0, gold); } break;
+      case 'staff': shaft(-3, 8, W); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if (i * i + j * j < 2) along(10, i, j, tier >= 4 && !(pal && pal.gem) ? '#2fd6e0' : col); along(10, 0, 0, '#ffffff'); if (tier >= 2) { along(9, -1, 0, gold); along(9, 1, 0, gold); } break;
       case 'whip': shaft(0, 2, '#3a2433'); for (let k = 3; k <= 12; k++) G.px(x + k * (atk ? 1 : 0.6), y + (atk ? Math.round(Math.sin(k) * 1.5) : -k * 0.5 + (k > 8 ? (k - 8) : 0)), k % 2 ? W : Wd); break;
       case 'scythe': shaft(-2, 9, tier >= 3 ? '#3a2e3e' : Wd); for (let k = 0; k < 6 + L; k++) G.px(x + dx * 9 - k + (atk ? 0 : 0), y + dy * 9 + Math.floor(k * k / 8) + (atk ? -k * 0.3 : 0), k % 2 ? M : Md); break;
       case 'bow': case 'longbow': {
@@ -441,7 +609,7 @@
   const HERO_CACHE = new Map();
   function heroPixelCanvas(o, eq, frame, p) {
     const L = GD.sanitizeLook(o.look);
-    const key = o.cls + '|' + Object.values(L).join('.') + '|' + heroGearKey(eq) + '|' + frame + '|' + p + '|' + (o.zombie ? 1 : 0) + '|' + (o.attack > 0.2 ? 1 : 0) + '|' + (o.weaponPx || '') + (o.weaponCol || '');
+    const key = o.cls + '|' + Object.values(L).join('.') + '|' + heroGearKey(eq) + '|' + frame + '|' + p + '|' + (o.zombie ? 1 : 0) + '|' + (o.attack > 0.2 ? 1 : 0) + '|' + (o.weaponPx || '') + (o.weaponCol || '') + '|' + cosPixKey(o.cos);
     let c = HERO_CACHE.get(key);
     if (c) return c;
     if (HERO_CACHE.size > 1500) HERO_CACHE.clear();
@@ -477,16 +645,25 @@
     if (o.stealth) ctx.globalAlpha = 0.35;
     shadow(ctx, 0, 1, 7 * p, 2.4 * p);
     if (mythic) { ctx.save(); ctx.globalAlpha *= 0.35 + 0.15 * Math.sin(t * 4); ctx.translate(0, -14 * p); glow(ctx, '#2fd6e0', 12 * p); ctx.restore(); }
+    const fit = WRI(o.cos && o.cos.o); // garde-robe : tenue lumineuse (néon, cristal, légende)
+    if (fit && fit.glow) { ctx.save(); ctx.globalAlpha *= 0.28 + 0.12 * Math.sin(t * 3 + (o.seed || 0)); ctx.translate(0, -14 * p); glow(ctx, fit.glow, 11 * p); ctx.restore(); }
     ctx.scale(flip, 1);
     ctx.imageSmoothingEnabled = false;
     // monture (chevalier) : le cheval est dessiné sous le cavalier, qui est surélevé
-    const mount = o.mounted && GD.CLASSES[o.cls] && GD.CLASSES[o.cls].mount ? pixelSprite(GD.CLASSES[o.cls].mount) : null;
+    const mType = o.mounted ? o.mountPx || (GD.CLASSES[o.cls] && GD.CLASSES[o.cls].mount) : null; // mountPx : aperçu d'une monture (garde-robe)
+    const mount = mType ? pixelSprite(mType) : null;
     let lift = 0;
     if (mount) {
       const mp = Math.max(1, Math.round(p * 0.8));
       const fi = moving ? mount.sp.walk[Math.floor(t * 6 + (o.seed || 0)) % mount.sp.walk.length] : 0;
-      const mc = pixelCanvas(mount.key, mount.sp, mount.pal, fi, mp);
+      const mo = WRI(o.cos && o.cos.mo); // garde-robe : couleurs de la monture (et corne de licorne)
+      const mc = pixelCanvas(mount.key + (mo ? '|' + o.cos.mo : ''), mount.sp, mo ? { ...mount.pal, ...mo.pal } : mount.pal, fi, mp);
       ctx.drawImage(mc, -24 * mp, -mc.height + mp * 2);
+      if (mo && mo.horn) {
+        const hx0 = -24 * mp + 43 * mp, hy0 = -mc.height + mp * 2 + 3 * mp;
+        for (let i = 0; i < 4; i++) { ctx.fillStyle = '#120c0a'; ctx.fillRect(hx0 + i * mp - mp * 0.5, hy0 - i * mp * 1.3 - mp * 0.5, mp * 2, mp * 2); }
+        for (let i = 0; i < 4; i++) { ctx.fillStyle = i % 2 ? '#fff3a0' : mo.horn; ctx.fillRect(hx0 + i * mp, hy0 - i * mp * 1.3, mp, mp); }
+      }
       lift = MOUNT_LIFT * mp;
     }
     ctx.drawImage(c, -15 * p + (mount ? -2 * p : 0), -(Y0 + 31) * p + bob - lift);
@@ -504,6 +681,173 @@
   }
 
   function drawHero(ctx, x, y, o) { drawHeroPixel(ctx, x, y, o); }
+
+
+  /* ------------------------------ garde-robe : effets du stream (et de l'aperçu) ------------------------------ */
+  // Les effets créent des particules génériques via emit(o) :
+  //   part (carré, retombe sauf float), glyph (caractère), ring (anneau), pillar (colonne de lumière), puff (fumée),
+  //   bolt (éclair venu du ciel), portal (portail qui s'ouvre puis se referme).
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const pickOne = (a) => a[Math.floor(Math.random() * a.length)];
+  const rainbowCol = (t) => `hsl(${Math.floor((t * 160) % 360)},95%,62%)`;
+  const colA = (c, a) => (c[0] === '#' ? rgba(c, a) : c.replace('hsl(', 'hsla(').replace(')', ',' + a + ')'));
+
+  // À chaque image : traces de pas quand le héros marche, étincelles de l'aura (st : compteurs propres au héros)
+  function cosTick(cos, st, x, y, top, dt, moving, time, emit) {
+    if (!cos) return;
+    const tr = WRI(cos.tr), au = WRI(cos.au), k = top / 60;
+    if (tr && tr.fx && moving) {
+      st.tr = (st.tr || 0) + dt * 12;
+      while (st.tr >= 1) {
+        st.tr--;
+        const f = tr.fx, col = f.rainbow ? rainbowCol(time + Math.random() * 0.3) : pickOne(f.cols);
+        if (f.ch) emit({ k: 'glyph', s: f.ch, x: x + rnd(-8, 8) * k, y: y - rnd(0, 6) * k, vx: rnd(-12, 12) * k, vy: (f.up ? -rnd(25, 45) : -rnd(4, 12)) * k, dur: rnd(0.7, 1.1), color: col, size: rnd(10, 14) * Math.max(0.7, k) });
+        else emit({ k: 'part', x: x + rnd(-9, 9) * k, y: y - rnd(0, 5) * k, vx: rnd(-14, 14) * k, vy: (f.up ? -rnd(40, 70) : -rnd(5, 15)) * k, float: true, dur: rnd(0.4, 0.7), color: col, size: rnd(2.5, 4.5) * Math.max(0.7, k) });
+      }
+    }
+    if (au) {
+      st.au = (st.au || 0) + dt * 3;
+      while (st.au >= 1) {
+        st.au--;
+        const col = au.col === 'rainbow' ? rainbowCol(time + Math.random()) : pickOne([au.col, au.col2]);
+        emit({ k: 'part', x: x + rnd(-14, 14) * k, y: y - rnd(4, top * 0.8), vx: 0, vy: -rnd(20, 40) * k, float: true, dur: rnd(0.6, 1.1), color: col, size: 3 * Math.max(0.7, k) });
+      }
+    }
+  }
+
+  // Aura (sous et autour du héros) : halo, anneau au sol, points qui tournent
+  function drawCosAura(ctx, x, y, top, cos, time, seed) {
+    const au = WRI(cos && cos.au);
+    if (!au) return;
+    const rb = au.col === 'rainbow', s = seed || 0;
+    const c1 = rb ? `hsl(${Math.floor((time * 90 + s * 40) % 360)},95%,62%)` : au.col, c2 = rb ? `hsl(${Math.floor((time * 90 + s * 40 + 150) % 360)},95%,70%)` : au.col2;
+    const pulse = 0.75 + 0.25 * Math.sin(time * 2.6 + s), cy = y - top * 0.45;
+    ctx.save();
+    const g = ctx.createRadialGradient(x, cy, 2, x, cy, top * 0.7);
+    g.addColorStop(0, colA(c1, 0.42 * pulse)); g.addColorStop(0.6, colA(c1, 0.18 * pulse)); g.addColorStop(1, colA(c1, 0));
+    ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x, cy, top * 0.5, top * 0.7, 0, 0, TAU); ctx.fill();
+    const rx = top * 0.44, ry = top * 0.15;
+    ctx.globalAlpha = 0.85 * pulse; ctx.lineWidth = Math.max(2, top / 22); ctx.strokeStyle = c1;
+    ctx.beginPath(); ctx.ellipse(x, y + 1, rx, ry, 0, 0, TAU); ctx.stroke();
+    ctx.fillStyle = c2;
+    for (let i = 0; i < 6; i++) { const a = time * 1.6 + i * TAU / 6, d = Math.max(2, top / 28); ctx.fillRect(x + Math.cos(a) * rx - d / 2, y + 1 + Math.sin(a) * ry - d / 2, d, d); }
+    ctx.restore();
+  }
+
+  // Ultime : explosion de couleurs (ou feu d'artifice dans le ciel)
+  function cosUlt(cos, x, y, top, emit) {
+    const u = WRI(cos && cos.ul);
+    if (!u || !u.fx) return false;
+    const f = u.fx, n = f.n || 20, k = top / 60, cy = y - top * 0.5;
+    if (f.ring) { emit({ k: 'ring', x, y, r: top * 2.2, color: f.ring, dur: 0.7, w: 8 }); emit({ k: 'ring', x, y, r: top * 1.2, color: f.ring, dur: 0.5, w: 5 }); }
+    if (f.sky) {
+      for (let b = 0; b < f.sky; b++) {
+        const bx = x + rnd(-1.1, 1.1) * top, by = y - top * rnd(1.3, 2), col = f.cols[b % f.cols.length];
+        emit({ k: 'ring', x: bx, y: by, r: top * 0.7, color: col, dur: 0.45, w: 4 });
+        for (let i = 0; i < n / f.sky; i++) { const a = Math.random() * TAU, v = rnd(80, 190) * k; emit({ k: 'part', x: bx, y: by, vx: Math.cos(a) * v, vy: Math.sin(a) * v, dur: rnd(0.7, 1.1), color: pickOne(f.cols), size: rnd(3, 5) * Math.max(0.7, k) }); }
+      }
+      return true;
+    }
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * TAU, v = rnd(60, 180) * k;
+      if (f.ch) emit({ k: 'glyph', s: f.ch, x, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.7 - 40 * k, dur: rnd(0.9, 1.4), color: pickOne(f.cols), size: rnd(12, 18) * Math.max(0.7, k) });
+      else emit({ k: 'part', x, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 80 * k, dur: rnd(0.6, 1), color: pickOne(f.cols), size: rnd(3, 5) * Math.max(0.7, k) });
+    }
+    return true;
+  }
+
+  // Entrée en scène (le héros rejoint la bataille)
+  function cosEntrance(cos, x, y, top, emit) {
+    const e = WRI(cos && cos.en);
+    if (!e || !e.fx) return false;
+    const col = e.fx.col, k = top / 60, cy = y - top * 0.5;
+    const sparks = (n, cols, v, up) => { for (let i = 0; i < n; i++) { const a = Math.random() * TAU, s = rnd(0.4, 1) * v * k; emit({ k: 'part', x, y: cy, vx: Math.cos(a) * s, vy: Math.sin(a) * s - (up || 0) * k, dur: rnd(0.5, 0.9), color: pickOne(cols), size: rnd(3, 5) * Math.max(0.7, k) }); } };
+    switch (e.fx.kind) {
+      case 'eclair': emit({ k: 'bolt', x, y, h: top * 6, color: col, dur: 0.5, seed: Math.random() * 99 }); emit({ k: 'ring', x, y, r: top * 1.6, color: col, dur: 0.5, w: 8 }); sparks(16, [col, '#ffffff'], 200, 60); break;
+      case 'portail':
+        emit({ k: 'portal', x, y, h: top * 1.3, color: col, dur: 1.1 });
+        for (let i = 0; i < 14; i++) { const a = i * TAU / 14; emit({ k: 'part', x: x + Math.cos(a) * top * 0.6, y: cy + Math.sin(a) * top * 0.6, vx: -Math.sin(a) * 90 * k, vy: Math.cos(a) * 90 * k, float: true, dur: 0.8, color: i % 2 ? col : '#e8c8ff', size: 4 * Math.max(0.7, k) }); }
+        break;
+      case 'flocons':
+        emit({ k: 'ring', x, y, r: top * 1.5, color: '#ffffff', dur: 0.6, w: 6 }); emit({ k: 'puff', x, y: y - 6 * k, r: top * 0.45, dur: 0.7 });
+        for (let i = 0; i < 22; i++) { const a = Math.random() * TAU, v = rnd(50, 150) * k; emit({ k: 'glyph', s: '❄', x, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.6, dur: rnd(0.9, 1.4), color: pickOne([col, '#bfe6ff', '#ffffff']), size: rnd(11, 16) * Math.max(0.7, k) }); }
+        break;
+      case 'fumee':
+        for (let i = 0; i < 3; i++) emit({ k: 'puff', x: x + rnd(-10, 10) * k, y: y - rnd(0, 14) * k, r: top * rnd(0.35, 0.55), dur: rnd(0.8, 1.2), color: '#8a8494' });
+        for (let i = 0; i < 16; i++) emit({ k: 'part', x: x + rnd(-16, 16) * k, y: y - rnd(0, top * 0.6), vx: rnd(-20, 20) * k, vy: -rnd(20, 50) * k, float: true, dur: rnd(0.8, 1.3), color: pickOne(['#4a4450', '#6a6474', col]), size: rnd(4, 7) * Math.max(0.7, k) });
+        break;
+      case 'ciel':
+        emit({ k: 'pillar', x, y, h: top * 3, color: col, dur: 1 }); emit({ k: 'ring', x, y, r: top * 1.4, color: col, dur: 0.6, w: 8 });
+        sparks(14, [col, '#ffffff'], 150, 40);
+        break;
+      case 'fanfare':
+        emit({ k: 'ring', x, y, r: top * 1.8, color: col, dur: 0.7, w: 8 });
+        for (let i = 0; i < 12; i++) emit({ k: 'glyph', s: pickOne(['♪', '♫']), x: x + rnd(-1, 1) * top * 0.8, y: cy + rnd(-10, 10) * k, vx: rnd(-25, 25) * k, vy: -rnd(40, 80) * k, dur: rnd(1, 1.5), color: pickOne(['#ffd23a', col, '#ffffff']), size: rnd(13, 18) * Math.max(0.7, k) });
+        sparks(24, [col, '#ffd23a', '#ffffff', '#ff7ad9'], 220, 120);
+        break;
+      default: return false;
+    }
+    return true;
+  }
+
+  // Mouvement des particules (aperçu de la garde-robe ; le stream a le sien)
+  function stepCosFx(list, dt) {
+    for (const f of list) {
+      f.t = (f.t || 0) + dt;
+      if (f.k === 'part' || f.k === 'glyph') { f.x += (f.vx || 0) * dt; f.y += (f.vy || 0) * dt; if (f.k === 'part' && !f.float) f.vy += 400 * dt; }
+    }
+    return list.filter((f) => f.t < f.dur);
+  }
+  // Dessin d'une particule (aperçu : tous les types ; stream : glyph, bolt, portal et les autres s'il n'a pas les siens)
+  function drawCosFx(ctx, f) {
+    const k = Math.min(1, (f.t || 0) / f.dur);
+    ctx.save();
+    switch (f.k) {
+      case 'part': ctx.globalAlpha = 1 - k; ctx.fillStyle = f.color; ctx.fillRect(f.x - f.size / 2, f.y - f.size / 2, f.size, f.size); break;
+      case 'glyph':
+        ctx.globalAlpha = 1 - k * k; ctx.font = `900 ${Math.round(f.size)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(18,12,10,.65)'; ctx.strokeText(f.s, f.x, f.y); ctx.fillStyle = f.color; ctx.fillText(f.s, f.x, f.y);
+        break;
+      case 'ring':
+        ctx.globalAlpha = (1 - k) * 0.9; ctx.strokeStyle = f.color; ctx.lineWidth = (f.w || 6) * (1 - k) + 1;
+        ctx.beginPath(); ctx.ellipse(f.x, f.y, Math.max(1, f.r * k), Math.max(1, f.r * k * 0.6), 0, 0, TAU); ctx.stroke();
+        break;
+      case 'pillar': {
+        const h = f.h || 140, w = h * 0.12, gr = ctx.createLinearGradient(0, f.y, 0, f.y - h);
+        gr.addColorStop(0, colA(f.color, 0.7 * (1 - k))); gr.addColorStop(1, colA(f.color, 0));
+        ctx.fillStyle = gr; ctx.fillRect(f.x - w, f.y - h, w * 2, h);
+        ctx.fillStyle = colA('#ffffff', 0.5 * (1 - k)); ctx.fillRect(f.x - w * 0.3, f.y - h, w * 0.6, h);
+        break;
+      }
+      case 'puff':
+        ctx.globalAlpha = (1 - k) * 0.6; ctx.fillStyle = f.color || '#d8d0e0';
+        for (let i = 0; i < 5; i++) { const a = i * 1.26; ctx.beginPath(); ctx.arc(f.x + Math.cos(a) * f.r * k, f.y + Math.sin(a) * f.r * k * 0.6, f.r * 0.5 * (1 - k * 0.5), 0, TAU); ctx.fill(); }
+        break;
+      case 'bolt': {
+        const h = f.h || 300, n = 9;
+        ctx.globalAlpha = k < 0.15 ? 1 : 1 - (k - 0.15) / 0.85;
+        ctx.beginPath(); ctx.moveTo(f.x + Math.sin(f.seed) * 20, f.y - h);
+        for (let i = 1; i <= n; i++) ctx.lineTo(f.x + (i === n ? 0 : Math.sin(f.seed + i * 2.3) * 14), f.y - h + (h * i) / n);
+        ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        ctx.strokeStyle = colA(f.color, 0.45); ctx.lineWidth = 12; ctx.stroke();
+        ctx.strokeStyle = f.color; ctx.lineWidth = 5; ctx.stroke();
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.stroke();
+        break;
+      }
+      case 'portal': {
+        const o = k < 0.3 ? k / 0.3 : k > 0.7 ? (1 - k) / 0.3 : 1, h = (f.h || 80) * o, w = h * 0.42, cy = f.y - (f.h || 80) * 0.55;
+        if (h < 1) break;
+        const gr = ctx.createRadialGradient(f.x, cy, 1, f.x, cy, h * 0.6);
+        gr.addColorStop(0, colA('#ffffff', 0.85)); gr.addColorStop(0.45, colA(f.color, 0.75)); gr.addColorStop(1, colA(f.color, 0.1));
+        ctx.fillStyle = gr; ctx.beginPath(); ctx.ellipse(f.x, cy, w, h * 0.6, 0, 0, TAU); ctx.fill();
+        ctx.strokeStyle = f.color; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(f.x, cy, w, h * 0.6, 0, 0, TAU); ctx.stroke();
+        ctx.strokeStyle = colA('#ffffff', 0.7); ctx.lineWidth = 1.5;
+        for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.ellipse(f.x, cy, w * (0.3 + i * 0.22), h * 0.6 * (0.3 + i * 0.22), (f.t || 0) * 3 + i, 0.5, 2.6); ctx.stroke(); }
+        break;
+      }
+    }
+    ctx.restore();
+  }
 
   function drawGrave(ctx, x, y, t) {
     ctx.save(); ctx.translate(x, y);
@@ -1902,5 +2246,5 @@
     ctx.restore();
   }
 
-  window.Art = { mobTop, mobFit, heroPortrait, heroTop: (s, mounted) => 29 * Math.max(1, Math.round(s * 1.45)) + (mounted ? MOUNT_LIFT * Math.max(1, Math.round(Math.max(1, Math.round(s * 1.45)) * 0.8)) : 0), drawBuilding, shade, rgba, circle, ellipse, rrect, poly, line, shadow, glow, drawHero, drawGrave, drawMob, drawTower, drawDamage, drawResNode, drawPet, drawCart, drawProjectile, drawCrown, buildTerrain, drawLavaGlow, drawWeapon };
+  window.Art = { mobTop, mobFit, heroPortrait, heroTop: (s, mounted) => 29 * Math.max(1, Math.round(s * 1.45)) + (mounted ? MOUNT_LIFT * Math.max(1, Math.round(Math.max(1, Math.round(s * 1.45)) * 0.8)) : 0), drawBuilding, shade, rgba, circle, ellipse, rrect, poly, line, shadow, glow, drawHero, drawGrave, drawMob, drawTower, drawDamage, drawResNode, drawPet, drawCart, drawProjectile, drawCrown, buildTerrain, drawLavaGlow, drawWeapon, cosTick, drawCosAura, cosUlt, cosEntrance, stepCosFx, drawCosFx };
 })();

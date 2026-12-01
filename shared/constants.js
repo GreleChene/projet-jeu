@@ -1829,6 +1829,167 @@
   const bastionPlanKeys = (zone) => Object.entries(BASTION.BUILDINGS).filter(([, T]) => !zone || T.zone === zone).flatMap(([t, T]) => [...(T.plan ? [t] : []), ...Object.keys(T.specs).map((s) => `${t}/${s}`)]);
 
   /* ------------------------------------------------------------------ */
+  /* Garde-robe (sous-onglet de Héros) : cosmétiques, purement visuels (aucune statistique).            */
+  /* Sources : boutique (Grêlons), succès, boss de la défense de tour, mode solo (mini-jeux, Bastion),  */
+  /* saison d'hiver (boutique, de décembre à février), abonnés Twitch (selon le palier), glaçons (rare). */
+  /* ------------------------------------------------------------------ */
+  const WR_P = (style, tier, main, trim, rune) => ({ style, tier, main, trim, rune: !!rune });
+  // tenue complète : casque (ou chapeau spécial « hat »), torse, pantalon, chaussures
+  const WR_FIT = (head, body, legs, feet, hat) => ({ pieces: { head, body, legs, feet }, hat: hat || null });
+  const WR_SAME = (p, hat) => WR_FIT(p, p, p, { ...p, tier: Math.min(p.tier, 3) }, hat);
+  const WARDROBE = {
+    SLOTS: {
+      tenue: { name: 'Tenues', one: 'Tenue', icon: '🛡️', desc: 'L’apparence de toute ton armure (tes statistiques ne changent pas).' },
+      arme: { name: 'Armes', one: 'Arme', icon: '⚔️', desc: 'Les couleurs de ton arme.' },
+      cape: { name: 'Capes', one: 'Cape', icon: '🧣', desc: 'Un motif sur ta cape.' },
+      visage: { name: 'Visage', one: 'Visage', icon: '🥸', desc: 'Barbe, lunettes, cicatrice…' },
+      tete: { name: 'Tête', one: 'Tête', icon: '👑', desc: 'Cornes, auréole, oreilles…' },
+      teinture: { name: 'Teintures', one: 'Teinture', icon: '🎨', desc: 'La couleur principale et celle des bordures de ton armure.' },
+      trace: { name: 'Traces de pas', one: 'Traces de pas', icon: '👣', desc: 'Ce que laisse ton héros en marchant, sur le stream.' },
+      aura: { name: 'Auras', one: 'Aura', icon: '✨', desc: 'Un halo autour de ton héros, sur le stream.' },
+      ultime: { name: 'Effets d’ultime', one: 'Effet d’ultime', icon: '💥', desc: 'Une explosion de couleurs quand tu lances ton ultime.' },
+      entree: { name: 'Entrées en scène', one: 'Entrée en scène', icon: '🎬', desc: 'Ton apparition quand tu rejoins une bataille.' },
+      monture: { name: 'Montures', one: 'Monture', icon: '🐎', desc: 'L’allure de ton cheval (chevalier, une fois son ultime débloqué).' }
+    },
+    SOURCES: {
+      boutique: { name: 'Boutique', icon: '🛒' }, succes: { name: 'Succès', icon: '🏅' }, boss: { name: 'Boss', icon: '👹' },
+      solo: { name: 'Mode solo', icon: '🎲' }, saison: { name: 'Hiver', icon: '❄️' }, abonne: { name: 'Abonnés Twitch', icon: '💜' }, glacon: { name: 'Glaçons', icon: '🧊' }
+    },
+    PRESETS: 3,           // tenues enregistrées (apparence + cosmétiques)
+    GLACON_CHANCE: 0.03,  // chance qu'un glaçon ouvert contienne aussi un cosmétique rare (pas encore possédé)
+    ITEMS: {
+      /* ---------- tenues ---------- */
+      t_chevalier_noir: { slot: 'tenue', src: 'boutique', price: 1500, name: 'Chevalier noir', ...WR_SAME(WR_P('heavy', 3, '#2b2833', '#c0392b')) },
+      t_pirate: { slot: 'tenue', src: 'boutique', price: 1200, name: 'Pirate', ...WR_FIT(null, WR_P('leather', 2, '#8a2a2a', '#f2c14e'), WR_P('leather', 2, '#3a2a1e', '#5e3a1f'), WR_P('leather', 2, '#1a1214', '#f2c14e'), 'tricorne') },
+      t_samourai: { slot: 'tenue', src: 'boutique', price: 1500, name: 'Samouraï', ...WR_FIT(null, WR_P('heavy', 2, '#b23a3a', '#1a1214'), WR_P('heavy', 2, '#2a2630', '#b23a3a'), WR_P('leather', 1, '#2a2630', '#1a1214'), 'kabuto') },
+      t_dore: { slot: 'tenue', src: 'boutique', price: 3000, name: 'Doré royal', ...WR_FIT(null, WR_P('heavy', 4, '#f2c14e', '#fff3a0'), WR_P('heavy', 4, '#f2c14e', '#fff3a0'), WR_P('heavy', 3, '#e0a83a', '#fff3a0'), 'couronne') },
+      t_neon: { slot: 'tenue', src: 'boutique', price: 2000, name: 'Néon', ...WR_FIT(null, WR_P('leather', 3, '#1a1a2e', '#ff2bd6'), WR_P('leather', 2, '#1a1a2e', '#39ff14'), WR_P('leather', 2, '#1a1a2e', '#ff2bd6'), 'visiere'), glow: '#ff2bd6' },
+      t_cristal: { slot: 'tenue', src: 'boutique', price: 2500, name: 'Cristal', ...WR_FIT(null, WR_P('heavy', 3, '#9fe8ff', '#ffffff', true), WR_P('heavy', 3, '#9fe8ff', '#ffffff', true), WR_P('heavy', 2, '#7fd0f0', '#ffffff'), 'cristal'), glow: '#9fe8ff' },
+      t_explorateur: { slot: 'tenue', src: 'boutique', price: 800, name: 'Explorateur', ...WR_FIT(null, WR_P('leather', 2, '#c9b07a', '#5e3a1f'), WR_P('leather', 1, '#7a5a3a', '#5e3a1f'), WR_P('leather', 2, '#5e3a1f', '#3a2414'), 'chapeau_explo'), hatCol: '#b89b5a' },
+      t_mage_etoile: { slot: 'tenue', src: 'boutique', price: 1000, name: 'Mage étoilé', ...WR_FIT(WR_P('cloth', 3, '#2b3a8a', '#ffd23a'), WR_P('cloth', 3, '#2b3a8a', '#ffd23a'), WR_P('cloth', 2, '#2b3a8a', '#ffd23a'), WR_P('cloth', 1, '#1a1a3a', '#ffd23a')) },
+      t_pere_noel: { slot: 'tenue', src: 'saison', price: 1200, name: 'Habit du Père Noël', ...WR_FIT(null, WR_P('leather', 3, '#c0392b', '#ffffff'), WR_P('leather', 2, '#c0392b', '#ffffff'), WR_P('heavy', 1, '#1a1214', '#ffffff'), 'bonnet_noel') },
+      t_bonhomme: { slot: 'tenue', src: 'saison', price: 1200, name: 'Bonhomme de neige', ...WR_FIT(null, WR_P('cloth', 2, '#f4f8ff', '#2a2a2a'), WR_P('cloth', 1, '#f4f8ff', '#2a2a2a'), WR_P('cloth', 1, '#f4f8ff', '#2a2a2a'), 'haut_forme') },
+      t_lutin: { slot: 'tenue', src: 'saison', price: 900, name: 'Lutin d’hiver', ...WR_FIT(null, WR_P('leather', 2, '#2e9e57', '#c0392b'), WR_P('leather', 1, '#c0392b', '#2e9e57'), WR_P('leather', 2, '#2e9e57', '#ffd23a'), 'bonnet_lutin') },
+      t_veteran: { slot: 'tenue', src: 'succes', ach: 'wins_10', name: 'Armure du vétéran', ...WR_SAME(WR_P('heavy', 3, '#7f8c8d', '#c0392b')) },
+      t_legende: { slot: 'tenue', src: 'succes', ach: 'bestWave_90', name: 'Tenue de légende', ...WR_SAME(WR_P('heavy', 4, '#f3ead7', '#2fd6e0', true)), glow: '#2fd6e0' },
+      t_dompteur: { slot: 'tenue', src: 'succes', ach: 'petRarity_4', name: 'Tenue du dompteur de légendes', ...WR_SAME(WR_P('leather', 3, '#8a4a2a', '#f2c14e')) },
+      t_forgeron: { slot: 'tenue', src: 'succes', ach: 'forged5_10', name: 'Tablier du maître forgeron', ...WR_SAME(WR_P('worker', 3, '#4a4a56', '#ff8a2a')) },
+      t_mineur: { slot: 'tenue', src: 'solo', ach: 'best_mine_20', name: 'Tenue du mineur de fond', ...WR_SAME(WR_P('worker', 3, '#8a6a4a', '#ffd76a')) },
+      t_forestier: { slot: 'tenue', src: 'solo', ach: 'best_foret_20', name: 'Tenue du garde forestier', ...WR_FIT(null, WR_P('leather', 3, '#2f6b2a', '#8a5a30'), WR_P('leather', 2, '#4a3a22', '#8a5a30'), WR_P('leather', 2, '#3a2414', '#8a5a30'), 'chapeau_explo'), hatCol: '#3f7a32' },
+      t_moissonneur: { slot: 'tenue', src: 'solo', ach: 'best_champ_20', name: 'Tenue du moissonneur', ...WR_FIT(WR_P('worker', 1, '#e2c56a', '#b23a48'), WR_P('worker', 2, '#d9b07a', '#5e7a3a'), WR_P('worker', 2, '#5e7a3a', '#3a2414'), WR_P('worker', 1, '#5e3a1f', '#3a2414')) },
+      t_chatelain: { slot: 'tenue', src: 'solo', ach: 'bastionWins_1', name: 'Armure du châtelain', ...WR_SAME(WR_P('heavy', 3, '#5a6a8a', '#f2c14e')) },
+      /* ---------- armes (couleurs de l'arme de ta classe) ---------- */
+      a_or: { slot: 'arme', src: 'boutique', price: 900, name: 'Arme dorée', pal: { metal: '#ffd23a', wood: '#c99a3a', accent: '#fff3a0', gem: '#ffd23a' } },
+      a_neon: { slot: 'arme', src: 'boutique', price: 1100, name: 'Arme néon', pal: { metal: '#ff2bd6', wood: '#1a1a2e', accent: '#39ff14', gem: '#39ff14', glow: '#ff2bd6' } },
+      a_obsidienne: { slot: 'arme', src: 'boutique', price: 1000, name: 'Arme d’obsidienne', pal: { metal: '#2a2030', wood: '#1a1214', accent: '#ff5a1a', gem: '#ff5a1a', glow: '#ff5a1a' } },
+      a_sucre_orge: { slot: 'arme', src: 'saison', price: 700, name: 'Sucre d’orge', pal: { metal: '#ffffff', wood: '#ffffff', accent: '#2e9e57', gem: '#e2504c', stripe: '#e2504c' } },
+      a_cristal: { slot: 'arme', src: 'solo', ach: 'gems_50', name: 'Arme de cristal', pal: { metal: '#9fe8ff', wood: '#7fd0f0', accent: '#ffffff', gem: '#9fe8ff', glow: '#9fe8ff' } },
+      a_givre: { slot: 'arme', src: 'boss', boss: 'sorciere_givre', name: 'Arme de givre', pal: { metal: '#d6f0ff', wood: '#7cb8e8', accent: '#ffffff', gem: '#bfe6ff', glow: '#bfe6ff' } },
+      /* ---------- capes ---------- */
+      c_bicolore: { slot: 'cape', src: 'boutique', price: 400, name: 'Cape bicolore', pattern: 'bicolore', c2: '#f3ead7' },
+      c_rayee: { slot: 'cape', src: 'boutique', price: 500, name: 'Cape rayée', pattern: 'rayee', c2: '#f3ead7' },
+      c_etoilee: { slot: 'cape', src: 'boutique', price: 600, name: 'Cape étoilée', pattern: 'etoilee', c1: '#1f2a5a', c2: '#ffd23a' },
+      c_damier: { slot: 'cape', src: 'boutique', price: 500, name: 'Cape à damier', pattern: 'damier', c2: '#1a1214' },
+      c_sapin: { slot: 'cape', src: 'saison', price: 500, name: 'Cape du sapin', pattern: 'sapin', c1: '#2e7d32', c2: '#e2504c' },
+      c_blason: { slot: 'cape', src: 'solo', ach: 'bastionZones_3', name: 'Cape du seigneur des trois terres', pattern: 'blason', c2: '#f2c14e' },
+      c_galaxie: { slot: 'cape', src: 'glacon', name: 'Cape galaxie', pattern: 'galaxie', c1: '#1a1440', c2: '#b48cff' },
+      /* ---------- visage ---------- */
+      v_barbe: { slot: 'visage', src: 'boutique', price: 300, name: 'Barbe', acc: 'barbe' },
+      v_moustache: { slot: 'visage', src: 'boutique', price: 300, name: 'Moustache', acc: 'moustache' },
+      v_lunettes: { slot: 'visage', src: 'boutique', price: 400, name: 'Lunettes', acc: 'lunettes' },
+      v_cache_oeil: { slot: 'visage', src: 'boutique', price: 400, name: 'Cache-œil', acc: 'cache_oeil' },
+      v_cicatrice: { slot: 'visage', src: 'succes', ach: 'deaths_100', name: 'Cicatrice de guerre', acc: 'cicatrice' },
+      v_lunettes_soleil: { slot: 'visage', src: 'glacon', name: 'Lunettes de soleil', acc: 'lunettes_soleil' },
+      /* ---------- tête ---------- */
+      h_oreilles_elfe: { slot: 'tete', src: 'boutique', price: 500, name: 'Oreilles d’elfe', acc: 'oreilles_elfe' },
+      h_bandeau: { slot: 'tete', src: 'boutique', price: 300, name: 'Bandeau', acc: 'bandeau' },
+      h_bois_cerf: { slot: 'tete', src: 'saison', price: 600, name: 'Bois de renne', acc: 'bois_cerf' },
+      h_cornes: { slot: 'tete', src: 'boss', boss: 'seigneur_diablotin', name: 'Cornes du seigneur diablotin', acc: 'cornes' },
+      h_couronne_fleurs: { slot: 'tete', src: 'solo', ach: 'festivals_5', name: 'Couronne de fleurs', acc: 'couronne_fleurs' },
+      h_aureole: { slot: 'tete', src: 'succes', ach: 'level_100', name: 'Auréole', acc: 'aureole' },
+      /* ---------- teintures (armure : couleur principale ou bordures) ---------- */
+      d_rubis: { slot: 'teinture', src: 'boutique', price: 250, name: 'Rubis', color: '#c0392b' },
+      d_saphir: { slot: 'teinture', src: 'boutique', price: 250, name: 'Saphir', color: '#2f6fd1' },
+      d_emeraude: { slot: 'teinture', src: 'boutique', price: 250, name: 'Émeraude', color: '#2e9e57' },
+      d_amethyste: { slot: 'teinture', src: 'boutique', price: 250, name: 'Améthyste', color: '#8e44ad' },
+      d_argent: { slot: 'teinture', src: 'boutique', price: 250, name: 'Argent', color: '#c4cbd4' },
+      d_onyx: { slot: 'teinture', src: 'boutique', price: 250, name: 'Onyx', color: '#2a2633' },
+      d_neige: { slot: 'teinture', src: 'boutique', price: 250, name: 'Neige', color: '#f4f8ff' },
+      d_rose: { slot: 'teinture', src: 'boutique', price: 250, name: 'Rose', color: '#ff7ad9' },
+      d_ambre: { slot: 'teinture', src: 'boutique', price: 250, name: 'Ambre', color: '#e67e22' },
+      d_turquoise: { slot: 'teinture', src: 'boutique', price: 250, name: 'Turquoise', color: '#16a2a8' },
+      d_or: { slot: 'teinture', src: 'succes', ach: 'legendary_10', name: 'Or pur', color: '#f2c14e' },
+      /* ---------- traces de pas (stream) : caractère qui s'envole ou particules colorées ---------- */
+      tr_flammes: { slot: 'trace', src: 'boutique', price: 800, name: 'Pas de feu', fx: { cols: ['#ff8a1a', '#ffd23a', '#e2504c'], up: true } },
+      tr_bulles: { slot: 'trace', src: 'boutique', price: 700, name: 'Bulles', fx: { ch: '○', cols: ['#9fd8ff', '#ffffff'], up: true } },
+      tr_flocons: { slot: 'trace', src: 'saison', price: 700, name: 'Flocons', fx: { ch: '❄', cols: ['#e8f6ff', '#bfe6ff'] } },
+      tr_petales: { slot: 'trace', src: 'solo', ach: 'goldBerries_25', name: 'Pétales', fx: { ch: '✿', cols: ['#ff9fd0', '#ffd6ec', '#ffffff'] } },
+      tr_etincelles: { slot: 'trace', src: 'succes', ach: 'kills_10000', name: 'Étincelles', fx: { cols: ['#fff3a0', '#ffd23a', '#ffffff'], up: true } },
+      tr_notes: { slot: 'trace', src: 'succes', ach: 'chatMsgs_100', name: 'Notes de musique', fx: { ch: '♪', cols: ['#ffd34d', '#ff9fd0', '#9fd8ff'], up: true } },
+      tr_etoiles: { slot: 'trace', src: 'abonne', sub: 1, name: 'Poussière d’étoiles', fx: { ch: '★', cols: ['#b48cff', '#e0c8ff', '#9146ff'], up: true } },
+      tr_braises: { slot: 'trace', src: 'boss', boss: 'geant_magma', name: 'Braises du géant', fx: { cols: ['#ff5a1a', '#ffb03a', '#3a1510'], up: true } },
+      tr_arc_en_ciel: { slot: 'trace', src: 'glacon', name: 'Arc-en-ciel', fx: { rainbow: true } },
+      /* ---------- auras (stream) ---------- */
+      au_braise: { slot: 'aura', src: 'boutique', price: 1200, name: 'Aura de braise', col: '#ff8a1a', col2: '#ffd23a' },
+      au_givre: { slot: 'aura', src: 'saison', price: 1200, name: 'Aura de givre', col: '#9fe8ff', col2: '#ffffff' },
+      au_nature: { slot: 'aura', src: 'solo', ach: 'felled_100', name: 'Aura de la forêt', col: '#5cb84a', col2: '#c8f0a8' },
+      au_ombre: { slot: 'aura', src: 'boss', boss: 'liche_putride', name: 'Aura de la liche', col: '#3a1a4a', col2: '#a8ff5e' },
+      au_abonne: { slot: 'aura', src: 'abonne', sub: 1, name: 'Aura des abonnés', col: '#9146ff', col2: '#e0c8ff' },
+      au_divine: { slot: 'aura', src: 'succes', ach: 'achCount_50', name: 'Aura divine', col: '#fff3a0', col2: '#ffffff' },
+      au_prisme: { slot: 'aura', src: 'glacon', name: 'Aura prismatique', col: 'rainbow', col2: '#ffffff' },
+      /* ---------- effets d'ultime (stream) ---------- */
+      ul_feu_artifice: { slot: 'ultime', src: 'boutique', price: 1000, name: 'Feu d’artifice', fx: { cols: ['#ff4d4d', '#ffd23a', '#5ab4f0', '#7fe07a', '#ff7ad9'], n: 45, sky: 3 } },
+      ul_coeurs: { slot: 'ultime', src: 'boutique', price: 900, name: 'Pluie de cœurs', fx: { ch: '❤', cols: ['#ff4d6d', '#ff9fd0'], n: 16 } },
+      ul_neige: { slot: 'ultime', src: 'saison', price: 900, name: 'Tempête de neige', fx: { ch: '❄', cols: ['#ffffff', '#bfe6ff'], n: 20 } },
+      ul_runes: { slot: 'ultime', src: 'succes', ach: 'bossKills_100', name: 'Runes anciennes', fx: { ch: 'ᚱ', cols: ['#2fd6e0', '#9fe8ff'], n: 14, ring: '#2fd6e0' } },
+      ul_etoiles: { slot: 'ultime', src: 'glacon', name: 'Étoiles filantes', fx: { ch: '★', cols: ['#fff3a0', '#ffd23a', '#ffffff'], n: 18 } },
+      ul_phenix: { slot: 'ultime', src: 'boss', boss: 'phenix_noir', name: 'Flammes du phénix', fx: { cols: ['#ff3d1a', '#ffb03a', '#2a1a1a'], n: 46, ring: '#ff3d1a' } },
+      ul_eclairs: { slot: 'ultime', src: 'boss', boss: 'golem_obsidienne', name: 'Éclairs d’obsidienne', fx: { ch: '⚡', cols: ['#ffd23a', '#ff5a1a'], n: 12, ring: '#ff5a1a' } },
+      /* ---------- entrées en scène (stream) ---------- */
+      en_eclair: { slot: 'entree', src: 'boutique', price: 900, name: 'Coup de foudre', fx: { kind: 'eclair', col: '#ffe066' } },
+      en_portail: { slot: 'entree', src: 'boutique', price: 1000, name: 'Portail', fx: { kind: 'portail', col: '#b14cff' } },
+      en_flocons: { slot: 'entree', src: 'saison', price: 800, name: 'Bourrasque de neige', fx: { kind: 'flocons', col: '#e8f6ff' } },
+      en_fumee: { slot: 'entree', src: 'solo', ach: 'rails_5', name: 'Nuage de suie', fx: { kind: 'fumee', col: '#8a8494' } },
+      en_ciel: { slot: 'entree', src: 'succes', ach: 'games_200', name: 'Tombé du ciel', fx: { kind: 'ciel', col: '#9fd8ff' } },
+      en_fanfare: { slot: 'entree', src: 'abonne', sub: 2, name: 'Fanfare des abonnés', fx: { kind: 'fanfare', col: '#9146ff' } },
+      /* ---------- montures (chevalier monté) : couleurs du cheval ---------- */
+      mo_noir: { slot: 'monture', src: 'boutique', price: 2000, name: 'Cheval noir', pal: { F: '#2a2430', f: '#17131c', L: '#3a3440', M: '#0e0a10', R: '#6a1f2c', r: '#4a1420', H: '#0e0a10' } },
+      mo_givre: { slot: 'monture', src: 'saison', price: 1800, name: 'Destrier de givre', pal: { F: '#cfe8ff', f: '#9cc0e0', L: '#eaf6ff', M: '#5ab4f0', R: '#2f6fd1', r: '#1f4f9a', H: '#5a7a9a' } },
+      mo_feu: { slot: 'monture', src: 'boss', boss: 'cerbere', name: 'Cheval de feu', pal: { F: '#b23a1a', f: '#7a2010', L: '#e8702a', M: '#ffd23a', R: '#2a1a1a', r: '#1a1010', H: '#3a1510' } },
+      mo_dore: { slot: 'monture', src: 'solo', ach: 'bastionWins_10', name: 'Destrier doré', pal: { F: '#e8c25a', f: '#b08a2a', L: '#f6dc8a', M: '#fff3c0', R: '#7a1f2c', r: '#5a1420', H: '#8a6a2a' } },
+      mo_licorne: { slot: 'monture', src: 'abonne', sub: 3, name: 'Licorne', pal: { F: '#f6f2ff', f: '#d6cfe6', L: '#ffffff', M: '#ff7ad9', R: '#7ad0ff', r: '#4aa0d0', H: '#c8b8e8' }, horn: '#ffd23a' }
+    }
+  };
+  // Tenues des boss de la défense de tour (avoir participé à la mort du boss) : couleurs du boss
+  for (const [type, of, style, tier, trim, hat] of [
+    ['sanglier_geant', 'du Sanglier géant', 'leather', 2, '#c9a040', 'cornes'], ['yeti', 'du Yéti', 'leather', 3, '#7cb8e8', null], ['loup_alpha', 'du Loup alpha', 'leather', 3, '#c0392b', null],
+    ['golem_ancien', 'du Golem de givre ancien', 'heavy', 3, '#e8f6ff', null], ['sorciere_givre', 'de la Sorcière du givre', 'cloth', 3, '#2f6fd1', null], ['treant_colossal', 'du Tréant colossal', 'leather', 3, '#8a5a30', null],
+    ['crapaud_roi', 'du Crapaud-roi', 'cloth', 2, '#f2c14e', 'couronne'], ['araignee_reine', 'de l’Araignée reine', 'leather', 3, '#b14cff', 'couronne'], ['champignon_titan', 'du Champignon titan', 'cloth', 2, '#f3ead7', 'champignon'],
+    ['abomination', 'de l’Abomination', 'heavy', 2, '#a8ff5e', 'cornes'], ['liche_putride', 'de la Liche putride', 'cloth', 4, '#a8ff5e', null], ['mere_spore', 'de la Mère-Spore', 'cloth', 3, '#c6ff5e', 'champignon'],
+    ['seigneur_diablotin', 'du Seigneur diablotin', 'heavy', 3, '#1a1214', 'cornes'], ['salamandre_ancienne', 'de la Salamandre ancienne', 'leather', 3, '#ffd23a', null], ['cerbere', 'de Cerbère', 'heavy', 3, '#ff5a1a', 'cornes'],
+    ['golem_obsidienne', 'du Golem d’obsidienne', 'heavy', 4, '#ff5a1a', null], ['phenix_noir', 'du Phénix noir', 'cloth', 3, '#ff3d1a', 'plumes'], ['geant_magma', 'du Géant de magma', 'heavy', 3, '#ff8a1a', null]
+  ]) {
+    const col = (MOBS[type] && MOBS[type].color) || '#888888';
+    const main = { liche_putride: '#2a2433', mere_spore: '#6a8a2a', yeti: '#e8eef5', phenix_noir: '#2a1a1a', geant_magma: '#4a2a22' }[type] || col;
+    WARDROBE.ITEMS['t_boss_' + type] = { slot: 'tenue', src: 'boss', boss: type, name: `Tenue ${of}`, ...WR_SAME(WR_P(style, tier, main, trim, tier >= 4), hat), hatCol: main };
+  }
+  const WR_IDS = Object.keys(WARDROBE.ITEMS);
+  const wardrobeItem = (id) => WARDROBE.ITEMS[id] || null;
+  // saison des cosmétiques d'hiver (boutique) : de décembre à février
+  const wardrobeSeason = (date) => { const m = (date || new Date()).getMonth(); return m === 11 || m <= 1 ? 'hiver' : null; };
+  // nombre de cosmétiques d'une source (succès de collection)
+  const wardrobeCount = (src) => WR_IDS.filter((id) => WARDROBE.ITEMS[id].src === src).length;
+  // Cosmétiques portés → objet compact pour le dessin (page, mini-jeux, stream) :
+  // o tenue · w arme · c cape · v visage · h tête · dm / dt teintures (couleurs) · tr trace · au aura · ul ultime · en entrée · mo monture
+  function wardrobeCos(eq) {
+    const e = eq || {}, ok = (k) => (e[k] && WARDROBE.ITEMS[e[k]] && WARDROBE.ITEMS[e[k]].slot === k ? e[k] : undefined);
+    const dye = (id) => (id && WARDROBE.ITEMS[id] && WARDROBE.ITEMS[id].slot === 'teinture' ? WARDROBE.ITEMS[id].color : undefined);
+    const out = { o: ok('tenue'), w: ok('arme'), c: ok('cape'), v: ok('visage'), h: ok('tete'), dm: dye(e.dyeMain), dt: dye(e.dyeTrim), tr: ok('trace'), au: ok('aura'), ul: ok('ultime'), en: ok('entree'), mo: ok('monture') };
+    for (const k of Object.keys(out)) if (out[k] === undefined) delete out[k];
+    return Object.keys(out).length ? out : null;
+  }
+
+  /* ------------------------------------------------------------------ */
   /* Succès (onglet « Succès ») : chaque succès débloque un titre que le joueur peut équiper :      */
   /* il s'affiche au-dessus de son héros sur le stream, dans le classement et en haut de sa page.   */
   /* stat : statistique suivie (server/achievements.js) ; goal : objectif ; hidden : succès secret. */
@@ -1841,6 +2002,7 @@
     familiers: { name: 'Familiers', icon: '🐾' },
     bastion: { name: 'Bastion', icon: '🧱' },
     collection: { name: 'Collection', icon: '📚' },
+    garderobe: { name: 'Garde-robe', icon: '👗' },
     divers: { name: 'Divers', icon: '🎉' }
   };
   const nfmt = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '\u202f'); // 10 000
@@ -1924,7 +2086,7 @@
   achSeries('mini', 'felled', '🪓', (n) => `Abats ${nfmt(n)} arbres (forêt)`, [[100, 'Timber !', 'Bûcheron'], [1000, 'Déforestation', 'Fléau des forêts']]);
   achSeries('mini', 'treeHits', '🌲', (n) => `Écrase ${n} monstres sous un arbre qui tombe (forêt)`, [[10, 'Attention à la chute', 'Bûcheron redoutable'], [100, 'Chute fatale', 'Faucheur sylvestre']]);
   achSeries('mini', 'saps', '💧', (n) => `Récolte ${n} gouttes de sève dorée (forêt)`, [[5, 'Sève précieuse', 'Alchimiste sylvestre']]);
-  achSeries('mini', 'trades', '🧙', (n) => `Fais ${n} échanges avec le marchand perdu (forêt)`, [[5, 'Bon client', 'Ami des marchands']]);
+  achSeries('mini', 'merchant', '🧙', (n) => `Fais ${n} échanges avec le marchand perdu (forêt)`, [[5, 'Bon client', 'Ami des marchands']]);
   achSeries('mini', 'rabbits', '🐰', (n) => `Rattrape ${n} lapins voleurs (clairière)`, [[10, 'Attrape-lapins', 'Attrape-lapins'], [100, 'Terreur des terriers', 'Terreur des terriers']]);
   achSeries('mini', 'honey', '🍯', (n) => `Pille ${n} ruches (clairière)`, [[10, 'Doux butin', 'Apiculteur intrépide']]);
   achSeries('mini', 'goldBerries', '🌟', (n) => `Cueille ${n} baies dorées (clairière)`, [[25, 'Baie dorée', 'Gourmet doré']]);
@@ -1935,6 +2097,13 @@
   achSeries('familiers', 'eggs', '🥚', (n) => (n === 1 ? 'Fais éclore un œuf' : `Fais éclore ${n} œufs`), [[1, 'Couvée', 'Couveur'], [10, 'Éleveur', 'Éleveur']]);
   achSeries('familiers', 'petLevel', '📈', (n) => `Monte un familier au niveau ${n}`, [[10, 'Compagnon fidèle', 'Compagnon fidèle'], [20, 'Dresseur émérite', 'Dresseur émérite']]);
   achSeries('familiers', 'petRarity', '✨', () => 'Obtiens un familier légendaire (ou mieux)', [[4, 'Bête légendaire', 'Dompteur de légendes']]);
+  // garde-robe : cosmétiques possédés, et chaque collection complète
+  achSeries('garderobe', 'cosmetics', '👗', (n) => `Possède ${n} cosmétiques dans la garde-robe`, [[10, 'Coquet', 'Coquet'], [40, 'Élégant', 'Élégant'], [100, 'Icône de mode', 'Icône de mode']]);
+  for (const [src, name, title] of [['boutique', 'Client privilégié', 'Client privilégié'], ['succes', 'Tenue d’apparat', 'Tenue d’apparat'], ['boss', 'Trophées vestimentaires', 'Couturier des boss'],
+    ['solo', 'Élégance aventurière', 'Aventurier élégant'], ['saison', 'Esprit de l’hiver', 'Esprit de l’hiver'], ['abonne', 'Fidèle parmi les fidèles', 'Abonné fidèle'], ['glacon', 'Trésors des glaçons', 'Chanceux des glaçons']]) {
+    const n = wardrobeCount(src);
+    achSeries('garderobe', 'wr_' + src, WARDROBE.SOURCES[src].icon, () => `Réunis tous les cosmétiques « ${WARDROBE.SOURCES[src].name} » de la garde-robe (${n})`, [[n, name, title]]);
+  }
   // Bastion
   achSeries('bastion', 'bastionGames', '🧱', (n) => (n === 1 ? 'Termine une partie de Bastion' : `Termine ${n} parties de Bastion`),
     [[1, 'Premières pierres', 'Bâtisseur'], [10, 'Maître d’œuvre', 'Maître d’œuvre'], [50, 'Architecte', 'Architecte']]);
@@ -1964,6 +2133,8 @@
   };
   // collections des sets de boss : bien plus dures (le Chaos ne tombe qu'en toute fin de partie)
   for (const sid of Object.keys(SETS)) if (SETS[sid].boss) ACH_REWARD_OVERRIDE[`col_${sid}_${setSize(sid)}`] = sid === 'chaos' ? 3 : 2;
+  // garde-robe : collections complètes (tous les boss jusqu'au géant de magma, toute la boutique, la chance des glaçons…)
+  for (const [src, k] of [['boutique', 2], ['succes', 2], ['boss', 3], ['solo', 2], ['saison', 1], ['abonne', 1], ['glacon', 2]]) ACH_REWARD_OVERRIDE[`wr_${src}_${wardrobeCount(src)}`] = k;
   for (const a of ACHIEVEMENTS) {
     const o = ACH_REWARD_OVERRIDE[a.id];
     a.reward = typeof o === 'object' ? o : ACH_REWARD_TIERS[Math.min(ACH_REWARD_TIERS.length - 1, o !== undefined ? o : a.tier)];
@@ -1971,5 +2142,5 @@
   const achRewardText = (r) => [r.gold ? `${r.gold} Grêlons` : '', r.glacons ? `${r.glacons} glaçon${r.glacons > 1 ? 's' : ''}` : '',
     r.egg ? `${r.egg} œuf${r.egg > 1 ? 's' : ''} mystère` : ''].filter(Boolean).join(' + ');
 
-  return { BASTION, bastionCost, bastionCostText, bastionXp, bastionPlanZone, bastionPlanName, bastionPlanKeys, ACH_CATS, ACHIEVEMENTS, COLLECTION_SIZE, achRewardText, bastionBossCap, miniCostText, isTrophyCost, miniGrelons, miniRoomInfo, miniToolLvl, miniHarvestCap, miniWeapon, miniWeaponUnlocked, miniArmory, miniUnlockText, miniStockOf, miniCanPay, PETS, petPower, petMaxHp, petStage, petName, petSprite, petFxText, MINI, miniStats, miniUpgradeCost, miniUpgradeIds, miniJackpotMul, miniDecor, RESOURCES, RES_IDS, TOWER_RES, HARVEST, upgradeResCost, canPay, costText, TOWER_SPECS, WALLS, passiveLines, summonEffects, SUMMON_EVERY, SUMMON_RESPAWN, SUMMON_SECOND_RANK, POST_ULT, SUMMONS, SUMMON_CAP, SUMMON_CAP_MAX, SUMMON_RANK_POWER, requiredRank, summonRanks, summonText, ultUnlocked, SKILL_MODS, bonusText, isConsumable, setSize, BUILDING_VARIANTS, MODES, DIFFICULTIES, equivalentWave, eraFor, HOUSE_RESPEC_REFUND, houseSpent, HOUSE_UPGRADES, HOUSE_SPECIALS, houseCost, houseOf, houseHp, houseHeal, houseSpecial, placeBuilding, SKILLS, SKILL_TREE, INITIATION, startedBranch, SKILL_MAX_RANK, skillsOfFamily, skillPoints, skillBonus, BUILDINGS, buildingPos, BALANCE, NET, WORLD, PALETTE, CLASSES, BASE_CLASSES, CLASS_IDS, specsOf, PROGRESSION, ATTRIBUTES, ATTR_IDS, emptyAttrs, computeStats, familyOf, SLOTS, SLOT_NAMES, RARITIES, rollRarity, GLACONS, recycleValue, SETS, TEMPLATES, STAT_NAMES, canUse, itemStats, itemName, gearFor, setBonuses, itemLook, WEAPON_METAL, SET_SLOTS, SET_JEWELS, SHARDS, TRASH, GUIDE, FORGE, forgeCost, forgeShardsSpent, recycleShards, FUSION, BOSS_LOOT, STAT_WEIGHT, SLOT_BUDGET, AFFIXES, AFFIX_COUNT, JEWEL_AFFIX_COUNT, JEWEL_AFFIX_MUL, rollAffixes, itemAffixes, lineMul, forgeLines, itemPower, setTemplates, rollBossItem, AI_OPTIONS, DEFAULT_AI, CONTROL, harvestPrio, sectorOf, AUTO_EVERY, autoSlots, nextAutoSlot, hhmm, CHAT, LOOK_OPTIONS, DEFAULT_LOOK, randomLook, sanitizeLook, MOBS, MOB_IDS, BOSS_WAVES, UPGRADES, ERAS, eraOfWave };
+  return { BASTION, bastionCost, bastionCostText, bastionXp, bastionPlanZone, bastionPlanName, bastionPlanKeys, ACH_CATS, ACHIEVEMENTS, COLLECTION_SIZE, achRewardText, bastionBossCap, miniCostText, isTrophyCost, miniGrelons, WARDROBE, wardrobeItem, wardrobeSeason, wardrobeCount, wardrobeCos, miniRoomInfo, miniToolLvl, miniHarvestCap, miniWeapon, miniWeaponUnlocked, miniArmory, miniUnlockText, miniStockOf, miniCanPay, PETS, petPower, petMaxHp, petStage, petName, petSprite, petFxText, MINI, miniStats, miniUpgradeCost, miniUpgradeIds, miniJackpotMul, miniDecor, RESOURCES, RES_IDS, TOWER_RES, HARVEST, upgradeResCost, canPay, costText, TOWER_SPECS, WALLS, passiveLines, summonEffects, SUMMON_EVERY, SUMMON_RESPAWN, SUMMON_SECOND_RANK, POST_ULT, SUMMONS, SUMMON_CAP, SUMMON_CAP_MAX, SUMMON_RANK_POWER, requiredRank, summonRanks, summonText, ultUnlocked, SKILL_MODS, bonusText, isConsumable, setSize, BUILDING_VARIANTS, MODES, DIFFICULTIES, equivalentWave, eraFor, HOUSE_RESPEC_REFUND, houseSpent, HOUSE_UPGRADES, HOUSE_SPECIALS, houseCost, houseOf, houseHp, houseHeal, houseSpecial, placeBuilding, SKILLS, SKILL_TREE, INITIATION, startedBranch, SKILL_MAX_RANK, skillsOfFamily, skillPoints, skillBonus, BUILDINGS, buildingPos, BALANCE, NET, WORLD, PALETTE, CLASSES, BASE_CLASSES, CLASS_IDS, specsOf, PROGRESSION, ATTRIBUTES, ATTR_IDS, emptyAttrs, computeStats, familyOf, SLOTS, SLOT_NAMES, RARITIES, rollRarity, GLACONS, recycleValue, SETS, TEMPLATES, STAT_NAMES, canUse, itemStats, itemName, gearFor, setBonuses, itemLook, WEAPON_METAL, SET_SLOTS, SET_JEWELS, SHARDS, TRASH, GUIDE, FORGE, forgeCost, forgeShardsSpent, recycleShards, FUSION, BOSS_LOOT, STAT_WEIGHT, SLOT_BUDGET, AFFIXES, AFFIX_COUNT, JEWEL_AFFIX_COUNT, JEWEL_AFFIX_MUL, rollAffixes, itemAffixes, lineMul, forgeLines, itemPower, setTemplates, rollBossItem, AI_OPTIONS, DEFAULT_AI, CONTROL, harvestPrio, sectorOf, AUTO_EVERY, autoSlots, nextAutoSlot, hhmm, CHAT, LOOK_OPTIONS, DEFAULT_LOOK, randomLook, sanitizeLook, MOBS, MOB_IDS, BOSS_WAVES, UPGRADES, ERAS, eraOfWave };
 });

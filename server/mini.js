@@ -303,7 +303,7 @@ function trade(u, run, id) {
   if (W.heal) run.hp = Math.min(run.max, run.hp + Math.round(run.max * W.heal));
   if (W.dmg) run.buff.dmg += W.dmg;
   cur.trades.push(id);
-  ach.add(u, 'trades');
+  ach.add(u, 'merchant');
   log(run, `🧙 Échange avec le marchand : ${O.icon} ${O.name}`);
 }
 

@@ -42,7 +42,7 @@ En production, placez le serveur derrière un proxy HTTPS (Caddy ou Nginx) qui t
 
 ### Interface de la page joueur
 
-- **Navigation en 5 rubriques** (touches **1 à 5**) : 🎮 **Jouer** (Bataille, Mini-jeux, Bastion) · 🧙 **Héros** (Classe & compétences, Statistiques, IA, Personnalisation, Habitation) · 🎒 **Objets** (Équipement, Collection, Place marchande) · 👥 **Communauté** (La salle du Conseil, Succès, Classement) · ⚙️ **Compte** (Compte, Règles). Chaque rubrique rouvre le dernier onglet utilisé. Sur téléphone, les rubriques forment une **barre fixe en bas de l'écran** et les onglets défilent horizontalement.
+- **Navigation en 5 rubriques** (touches **1 à 5**) : 🎮 **Jouer** (Bataille, Mini-jeux, Bastion) · 🧙 **Héros** (Classe & compétences, Statistiques, IA, Personnalisation, Garde-robe, Habitation) · 🎒 **Objets** (Équipement, Collection, Place marchande) · 👥 **Communauté** (La salle du Conseil, Succès, Classement) · ⚙️ **Compte** (Compte, Règles). Chaque rubrique rouvre le dernier onglet utilisé. Sur téléphone, les rubriques forment une **barre fixe en bas de l'écran** et les onglets défilent horizontalement.
 - **Pastilles « à faire »** sur les rubriques et les onglets : points de compétence ou de stat à placer, glaçons à briser, échanges reçus, messages du Conseil, récompenses de succès, et pour les Mini-jeux un œuf prêt à éclore ou l'énergie pleine (⚡).
 - **Accès rapide** : un bouton **« ⚔️ Rejoindre la bataille »** apparaît dans l'en-tête (il clignote doucement) dès que les inscriptions sont ouvertes, quel que soit l'onglet, et **« 📺 Stream »** ouvre la vue du stream depuis n'importe où (aussi sous la carte « Mon héros »).
 - **En-tête compact** : pseudo, niveau, Grêlons, ✨ éclats, 🧊 glaçons (cliquer mène aux glaçons), planning des batailles, 🔔 **notifications**, ⚙️ **affichage**, 🔊 son. « Déconnexion » est dans Compte.
@@ -66,7 +66,7 @@ En production, placez le serveur derrière un proxy HTTPS (Caddy ou Nginx) qui t
   - `!1`, `!2`… : votes d'équipe (ouverts à tout le chat ou aux seuls héros, au choix).
 
   L'admin dispose d'un simulateur de messages pour tester sans être en live.
-- **Soutien Twitch.** Un abonnement (Prime compris, réabonnements inclus) rapporte **300 Grêlons** au compte lié, et chaque abonnement offert rapporte **300 Grêlons** à celui qui l'offre (palier 2 : ×2, palier 3 : ×5 ; montants réglables dans l'admin). L'événement est annoncé sur le stream. Si le compte Twitch n'est pas encore lié, les Grêlons sont mis de côté et versés à la liaison (`!lier CODE`). L'admin peut simuler un abonnement, un Prime ou des abonnements offerts pour tester.
+- **Soutien Twitch.** Un abonnement (Prime compris, réabonnements inclus) rapporte **300 Grêlons** au compte lié, et chaque abonnement offert rapporte **300 Grêlons** à celui qui l'offre (palier 2 : ×2, palier 3 : ×5 ; montants réglables dans l'admin). L'événement est annoncé sur le stream. Si le compte Twitch n'est pas encore lié, les Grêlons sont mis de côté et versés à la liaison (`!lier CODE`). Les abonnés débloquent aussi des **cosmétiques** dans la garde-robe selon leur palier. L'admin peut simuler un abonnement (paliers 1 à 3), un Prime ou des abonnements offerts pour tester.
 - **Stats figées et récompenses de fin de partie.** Dès qu'un joueur rejoint une bataille, la classe, les statistiques, les compétences, l'équipement et l'habitation de son héros sont figés jusqu'à la fin de la partie ; l'apparence et l'IA restent modifiables. **Un héros ne peut pas quitter une bataille.** **Un héros mort ne réapparaît pas** : seul un vote d'équipe « 💖 Résurrection », proposé quand il y a au moins un mort, réanime un héros mort tiré au hasard à 60 % de ses PV max. Elle coûte des baies 🫐, de plus en plus à chaque utilisation. L'ultime du nécromancien peut aussi relever un allié, et l'amélioration **Sanctuaire des âmes** de la tour de soin réanime un héros mort à chaque fin de manche (deux au niveau 2). Un héros mort continue de gagner les récompenses de chaque manche jusqu'à la fin de la partie. Toutes les récompenses (XP, Grêlons, glaçons) sont versées à la fin de la partie, avec un récapitulatif sur le stream (tous les héros, dont leur récolte 🪨 🪵 🫐) et sur la page joueur (fenêtre personnelle). L'écran de fin reste affiché sur le stream **5 minutes**, ou jusqu'à ce qu'un admin le valide (bouton « ✅ Valider l’écran de fin » dans l'admin) ; on revient alors à l'attente, ou une nouvelle partie démarre si l'option de relance est cochée. Elles sont aussi enregistrées au fur et à mesure : si le serveur redémarre en pleine partie, elles sont versées au redémarrage.
 - **Mode défense de tour.** Les monstres arrivent de tous les bords. La tour commence avec **200 PV** ; si elle tombe, la partie est perdue. Il y a 100 manches.
 - **Arbre de compétences (onglet « Classe & compétences »).** Un arbre en étoile, visible en entier à tout moment (y compris les effets de tous les ultimes), avec un zoom (−, Ajuster, +) :
@@ -287,9 +287,32 @@ Un **tower defense solo** : une carte de **30 × 18 cases générée au hasard �
 - **Modération** : l'admin, depuis l'onglet, peut **supprimer** un message (🗑️) ou **rendre muet** son auteur pendant 24 h (🔇). Un compte banni ne peut pas écrire.
 - Succès 🎉 : 1 / 100 / 1 000 messages → Conseiller, Orateur du Conseil, Grand orateur.
 
+### Garde-robe (rubrique 🧙 Héros → 👗 Garde-robe)
+
+**107 cosmétiques purement visuels** (aucune statistique) : ils se voient sur la page, en expédition et **sur le stream**, effets compris.
+
+| Emplacement | Ce que ça change |
+|---|---|
+| 🛡️ Tenues (37) | l'apparence de **toute l'armure** (casque ou chapeau, torse, pantalon, bottes) — les objets portés et leurs statistiques restent les mêmes : chevalier noir, pirate (tricorne), samouraï (kabuto), doré royal (couronne), néon (visière lumineuse), cristal, explorateur, mage étoilé… et **une tenue par boss** de la défense de tour |
+| ⚔️ Armes · 🧣 Capes · 🥸 Visage · 👑 Tête | couleurs de l'arme (or, néon, obsidienne, sucre d'orge, cristal, givre) ; capes à motifs, plus longues (rayée, étoilée, damier, sapin, blason, galaxie…) ; barbe, moustache, lunettes, cache-œil, cicatrice ; oreilles d'elfe, bandeau, bois de renne, cornes, auréole, couronne de fleurs |
+| 🎨 Teintures (11) | la couleur **principale** et celle des **bordures** de l'armure (ou de la tunique), même sur une tenue |
+| 👣 Traces de pas · ✨ Auras · 💥 Effets d'ultime · 🎬 Entrées en scène | **sur le stream** : flammes, bulles, notes, pétales, arc-en-ciel… sous les pas ; halo et anneau au sol ; feu d'artifice, pluie de cœurs, runes, flammes du phénix quand l'ultime est lancé ; éclair, portail, bourrasque de neige, nuage de suie, colonne de lumière, fanfare quand le héros rejoint la bataille |
+| 🐎 Montures (5) | les couleurs du cheval du chevalier (noir, givre, feu, doré) et la **licorne** (avec sa corne) |
+
+D'où ils viennent :
+- 🛒 **Boutique** : en Grêlons (250 à 3 000) ;
+- 🏅 **Succès** (vétéran, légende, dompteur, maître forgeron, cicatrice des 100 chutes, auréole du niveau 100…) ;
+- 👹 **Boss de la défense de tour** : une tenue par boss (aux couleurs du boss) et des effets pour certains (aura de la liche, flammes du phénix, cheval de feu de Cerbère, braises du géant de magma…) — il suffit d'**être dans la partie quand le boss tombe** ; les boss déjà dépassés (meilleure manche) sont comptés pour les comptes existants ;
+- 🎲 **Mode solo** : records des mini-jeux (salle 20 de chaque zone, gemmes, arbres abattus, baies dorées, festivals, wagonnets) et victoires du Bastion ;
+- ❄️ **Hiver** : en boutique **de décembre à février** seulement (habit du Père Noël, bonhomme de neige, lutin, sucre d'orge, bois de renne, flocons…) ; une fois achetés, ils restent ;
+- 💜 **Abonnés Twitch** (compte lié) : aura et poussière d'étoiles dès le palier 1 (Prime compris), fanfare au palier 2, licorne au palier 3 ; un abonnement offert compte pour le donateur et le destinataire ; un palier reçu avant la liaison du compte est gardé et appliqué à `!lier` ;
+- 🧊 **Glaçons** : **3 %** de chances, à chaque glaçon ouvert, d'un cosmétique rare en plus de l'objet (jamais en double).
+
+Dans l'onglet : **aperçu animé** de son héros (il marche, avec aura et traces ; boutons pour rejouer l'ultime et l'entrée), bouton **« 👁 Essayer »** sur chaque cosmétique (même pas encore possédé), filtres par emplacement et par source, condition et progression des cosmétiques verrouillés, pastille et étiquette « NOUVEAU » pour les cosmétiques reçus, liste de ce qui est porté (✕ pour retirer) et **3 styles enregistrés** (apparence + cosmétiques, à remettre en un clic). Succès de la catégorie 👗 Garde-robe : 10 / 40 / 100 cosmétiques possédés (Coquet, Élégant, Icône de mode) et **un succès par collection complète** (boutique, succès, boss, mode solo, hiver, abonnés, glaçons ; les plus dures rapportent plus, jusqu'à 2 400 Grêlons + un œuf mystère pour les 25 cosmétiques des boss). L'admin peut donner tous les cosmétiques à un compte pour tester (« 👗 Cosmétiques ») et simuler des abonnements de palier 2 ou 3.
+
 ### Succès et titres (onglet 🏅)
 
-**122 succès** répartis en 8 catégories, chacun débloque un **titre** que le joueur peut **équiper** (un seul à la fois) : il s'affiche en doré au-dessus de son héros **sur le stream**, dans le **classement** et en haut de sa page.
+**151 succès** répartis en 9 catégories, chacun débloque un **titre** que le joueur peut **équiper** (un seul à la fois) : il s'affiche en doré au-dessus de son héros **sur le stream**, dans le **classement** et en haut de sa page.
 
 | Catégorie | Exemples (objectif → titre) |
 |---|---|
@@ -300,9 +323,10 @@ Un **tower defense solo** : une carte de **30 × 18 cases générée au hasard �
 | 🎲 Mini-jeux | expéditions, salles 10 / 25 / 50, salle 20 de chaque mini-jeu (Mineur de fond, Garde forestier, Gardien des moissons), gardiens, élites, monstres, ressources mises à l'abri, butins rapportés, parades parfaites, roulades, chutes |
 | 🐾 Familiers | familiers possédés, œufs éclos, familier niveau 10 / 20, familier légendaire |
 | 🧱 Bastion | 1 / 10 / 50 parties → Bâtisseur, Maître d'œuvre, Architecte · 10 / 20 / 30 / 50 manches survécues → Sentinelle, Gardien des murailles, Inébranlable, Forteresse vivante · victoires → Châtelain, Seigneur du bastion · les trois zones gagnées → Seigneur des trois terres · bâtiments construits, monstres vaincus, plans gagnés · 12 synergies à la fois → Urbaniste |
+| 👗 Garde-robe | 10 / 40 / 100 cosmétiques → Coquet, Élégant, Icône de mode · chaque collection complète (boutique, succès, boss, mode solo, hiver, abonnés, glaçons) → Client privilégié, Tenue d'apparat, Couturier des boss… |
 | 🎉 Divers | messages dans la salle du Conseil → Conseiller, Orateur du Conseil, Grand orateur · compte Twitch lié, 10 / 50 succès débloqués → Chasseur de succès, Complétionniste |
 
-- **Récompenses** (à récupérer) selon le palier de la série : **1er → 75 Grêlons**, **2e → 300 Grêlons + 1 🧊**, **3e → 600 Grêlons + 2 🧊**, **4e → 2 400 Grêlons + 1 ✨ œuf mystère** ; les succès difficiles dès le premier palier valent plus (1re victoire, victoire en Difficile, manche 30, salle 20 d'un mini-jeu, trois terres du Bastion…). Pour le tchat, un seul message par minute compte, pour ne pas récompenser le spam. Total de tous les succès : 46 500 Grêlons, 87 glaçons et 7 œufs mystère. Les comptes existants peuvent récupérer les récompenses des succès déjà débloqués.
+- **Récompenses** (à récupérer) selon le palier de la série : **1er → 75 Grêlons**, **2e → 300 Grêlons + 1 🧊**, **3e → 600 Grêlons + 2 🧊**, **4e → 2 400 Grêlons + 1 ✨ œuf mystère** ; les succès difficiles dès le premier palier valent plus (1re victoire, victoire en Difficile, manche 30, salle 20 d'un mini-jeu, trois terres du Bastion…). Pour le tchat, un seul message par minute compte, pour ne pas récompenser le spam. Total de tous les succès : 55 650 Grêlons, 106 glaçons et 8 œufs mystère. Les comptes existants peuvent récupérer les récompenses des succès déjà débloqués.
 - **Œuf mystère** : un familier tiré parmi les monstres de **toutes les zones**, **Légendaire (90 %) ou Mystique (10 %)** — les joueurs ne voient pas ces chances, seulement « des probabilités de rareté démultipliées » —, prêt à éclore tout de suite (familiers de l'onglet 🎲 Mini-jeux) ; il est tiré de préférence parmi les familiers qu'il améliore (pas encore possédé ou de rareté plus faible), sinon il devient des ressources comme un œuf en double.
 - **Nouveaux succès mis en avant** : tant que la récompense n'est pas récupérée, un **bandeau doré en haut de la page** (quel que soit l'onglet) les annonce avec « Voir » et « 🎁 Tout récupérer », et l'onglet 🏅 les affiche **en tête, en surbrillance** (lueur dorée, étiquette « NOUVEAU », bouton « Récupérer » sur chaque carte) ; la pastille de l'onglet compte les récompenses à récupérer.
 - L'onglet affiche la **progression** de chaque succès (barre et compteur), sa récompense, la date de déblocage, et permet de filtrer (tous / débloqués / à débloquer).
@@ -364,6 +388,7 @@ server/             Node.js (Express + Socket.IO)
   db.js             stockage JSON (écriture atomique)
   anticheat.js      anti-triche : limites des expéditions, débit, comptes liés (IP hachées), alertes
   achievements.js   succès et titres
+  wardrobe.js       garde-robe : cosmétiques (déblocages, boutique, portés, styles enregistrés, glaçons)
   equipment.js      équipement : tirage des objets, recyclage (éclats), forge, fusion, favoris, tenues
   chat.js           la salle du Conseil (tchat) : messages gardés, débit, modération
   bastion.js        Bastion : parties, actions validées, vagues rejouées, récompenses, atelier, classement
@@ -382,6 +407,7 @@ public/
   js/mini.js        onglet Mini-jeux (jeu vu du dessus, commandes, panneaux)   js/minidecor.js  décors des salles
   js/bastion.js     onglet Bastion (carte, menus, vagues, atelier)   js/bastionart.js  sprites pixel art du Bastion
   js/conseil.js     onglet La salle du Conseil (tchat)
+  js/wardrobe.js    onglet Garde-robe (catalogue, aperçu animé avec les effets du stream, styles)
 test/               tests du moteur (npm test)
 tools/pixelart/     sources des sprites pixel art des monstres (Python + Pillow)
 tools/sim/          simulations sans serveur (durée des parties, économie, équilibrage des classes, invocations)

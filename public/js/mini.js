@@ -309,7 +309,7 @@
     const c = el('canvas', { class: 'pet-thumb', width: 96, height: 72 });
     requestAnimationFrame(() => {
       const me = window.PlayerApp && window.PlayerApp.me(), x = c.getContext('2d');
-      if (me) A.drawHero(x, 48, 66, { cls: me.cls, look: me.look, gear: window.PlayerApp.myGear(), t: 0, scale: 1.25, facing: 0, moving: false, weaponPx: W.px, weaponCol: W.tint });
+      if (me) A.drawHero(x, 48, 66, { cls: me.cls, look: me.look, gear: window.PlayerApp.myGear(), cos: window.PlayerApp.myCos(), t: 0, scale: 1.25, facing: 0, moving: false, weaponPx: W.px, weaponCol: W.tint });
     });
     return c;
   }
@@ -353,7 +353,7 @@
         const L = room.nodes.map((n) => [n.y, () => { x.save(); x.translate(n.x, n.y + 8); x.scale(NODE_SC[n.k], NODE_SC[n.k]); A.drawResNode(x, n.k, 0, 0, 100, 0.5, n.i); x.restore(); }]);
         room.mobs.forEach((m) => L.push([m.y, () => A.drawMob(x, m.type, m.x, m.y, { size: A.mobFit(m.type, m.r * 3.3, m.r * 3.4), t: 0.3 + m.i, facing: m.x > room.entry.x ? Math.PI : 0 })]));
         L.push([room.cart.y, () => A.drawCart(x, room.cart.x, room.cart.y, { skin: MD.cart, fill: 0.6, res: MD.res, t: 0 })]);
-        if (me) L.push([room.entry.y, () => A.drawHero(x, room.entry.x, room.entry.y, { cls: me.cls, look: me.look, gear: window.PlayerApp.myGear(), t: 0, scale: 1.2, facing: 0, moving: false, weaponPx: wpx })]);
+        if (me) L.push([room.entry.y, () => A.drawHero(x, room.entry.x, room.entry.y, { cls: me.cls, look: me.look, gear: window.PlayerApp.myGear(), cos: window.PlayerApp.myCos(), t: 0, scale: 1.2, facing: 0, moving: false, weaponPx: wpx })]);
         L.sort((a, b) => a[0] - b[0]).forEach((e) => e[1]());
         thumbs[key] = cv;
       }
@@ -1396,7 +1396,7 @@
     const s = G.sim, h = s.hero, me = window.PlayerApp && window.PlayerApp.me();
     if (h.dead) { A.drawGrave(ctx, h.x, h.y, t); return; }
     const perfect = h.shieldUp && s.t - h.shieldAt <= M.SHIELD.parryWindow;
-    const look = me ? { cls: me.cls, look: me.look, gear: window.PlayerApp.myGear(), t, scale: 1.2, weaponPx: s.weapon.px } : null;
+    const look = me ? { cls: me.cls, look: me.look, gear: window.PlayerApp.myGear(), cos: window.PlayerApp.myCos(), t, scale: 1.2, weaponPx: s.weapon.px } : null;
     const spin = (x, y, rot, sq) => { const cy = y - 26; ctx.translate(x, cy); ctx.rotate(rot); ctx.scale(1, sq); ctx.translate(-x, -cy); };
     // invulnérabilité (roulade) : lueur et anneau au sol qui se vide avec le temps restant
     if (h.invT > 0) {

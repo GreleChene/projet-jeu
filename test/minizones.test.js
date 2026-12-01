@@ -282,7 +282,7 @@ test('zones (serveur) : wagonnets (minerai et gemme), marchand (échanges une fo
   const other = R2.merchant.offers.find((id) => id !== 'seve');
   assert.throws(() => mini.act(u2, { action: 'trade', id: R2.merchant.offers.includes('potion') ? 'xyz' : 'xyz' }, { now: T0 + 1e9 + 1000 }), /inconnue/);
   assert.ok(other);
-  assert.strictEqual(u2.ach.c.trades, 1);
+  assert.strictEqual(u2.ach.c.merchant, 1);
 });
 
 test('armes d’expédition : épée pour tous, fabrication, déblocage par record, arme figée pendant l’expédition ; outils de zone', () => {
@@ -343,6 +343,6 @@ test('zones : une expédition d’avant la récolte en mini-jeu est close sans p
   assert.strictEqual(u.mini.energy, 2, 'énergie rendue');
   const titles = GD.ACHIEVEMENTS.map((a) => a.title);
   assert.strictEqual(new Set(titles).size, titles.length, 'titres uniques');
-  for (const st of ['perfectStrikes', 'gems', 'lanterns', 'rails', 'felled', 'treeHits', 'saps', 'trades', 'rabbits', 'honey', 'goldBerries', 'festivals', 'weapons']) assert.ok(GD.ACHIEVEMENTS.some((a) => a.stat === st), st);
+  for (const st of ['perfectStrikes', 'gems', 'lanterns', 'rails', 'felled', 'treeHits', 'saps', 'merchant', 'rabbits', 'honey', 'goldBerries', 'festivals', 'weapons']) assert.ok(GD.ACHIEVEMENTS.some((a) => a.stat === st), st);
   assert.strictEqual(require('../server/achievements').value({ mini: { best: { foret: 25 }, weapons: { have: ['arc'] } } }, 'weapons'), 4, 'épée + arc + dagues (salle 15) + arc long (salle 20 de la forêt)');
 });

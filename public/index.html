@@ -77,6 +77,7 @@
         <button data-tab="stats" data-rub="heros">📊 Statistiques <span class="badge hidden" id="ptsBadge"></span></button>
         <button data-tab="ai" data-rub="heros">🧠 IA</button>
         <button data-tab="gear" data-rub="heros">🎨 Personnalisation</button>
+        <button data-tab="wardrobe" data-rub="heros">👗 Garde-robe <span class="badge hidden" id="wrBadge"></span></button>
         <button data-tab="house" data-rub="heros">🏠 Habitation</button>
         <button data-tab="equip" data-rub="objets">🎒 Équipement <span class="badge hidden" id="iceBadge"></span></button>
         <button data-tab="collection" data-rub="objets">📚 Collection</button>
@@ -290,6 +291,7 @@
             <label>Couleur de peau</label><div class="swatches" id="swSkin"></div>
             <label>Couleur des cheveux</label><div class="swatches" id="swHair"></div>
             <label>Cape</label><div class="swatches" id="swCape"></div>
+            <p class="small"><button class="small" id="toWardrobe">👗 Tenues, capes à motifs, accessoires et effets du stream : la Garde-robe</button></p>
           </div>
           <div class="panel">
             <label>Coiffure</label><div class="face-opts" id="optHair"></div>
@@ -299,6 +301,9 @@
           </div>
         </div>
       </div>
+
+      <!-- Garde-robe (public/js/wardrobe.js) -->
+      <div data-view="wardrobe" class="hidden"></div>
 
       <!-- Règles -->
       <div data-view="rules" class="hidden">
@@ -398,6 +403,7 @@
   <script src="/js/common.js"></script>
   <script src="/js/player.js"></script>
   <script src="/js/conseil.js"></script>
+  <script src="/js/wardrobe.js"></script>
   <script src="/js/minidecor.js"></script>
   <script src="/js/mini.js"></script>
   <script src="/js/bastionart.js"></script>

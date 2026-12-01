@@ -58,7 +58,10 @@ function value(u, stat) {
     case 'goldMax': return Math.max(c.goldMax || 0, Math.floor(u.gold || 0));
     // collection : pièces différentes trouvées (u.found : modèle → meilleure rareté)
     case 'colTotal': return Object.keys(u.found || {}).filter((k) => GD.TEMPLATES[k] && !GD.TEMPLATES[k].consumable).length;
+    // garde-robe : cosmétiques possédés (wr_<source> : ceux d'une source, pour les collections complètes)
+    case 'cosmetics': return Object.keys((u.wardrobe && u.wardrobe.own) || {}).filter((id) => GD.WARDROBE.ITEMS[id]).length;
     default:
+      if (stat.startsWith('wr_')) { const src = stat.slice(3); return Object.keys((u.wardrobe && u.wardrobe.own) || {}).filter((id) => GD.WARDROBE.ITEMS[id] && GD.WARDROBE.ITEMS[id].src === src).length; }
       if (stat.startsWith('col_')) { const sid = stat.slice(4); return Object.keys(u.found || {}).filter((k) => GD.TEMPLATES[k] && GD.TEMPLATES[k].set === sid).length; }
       return c[stat] || 0;
   }

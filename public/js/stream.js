@@ -140,7 +140,7 @@
     for (const r of s.h) {
       hs.add(r[0]);
       let e = heroes.get(r[0]);
-      if (!e) { e = { seed: Math.random() * 10, attackT: 0 }; heroes.set(r[0], e); }
+      if (!e) { e = { seed: Math.random() * 10, attackT: 0, born: time }; heroes.set(r[0], e); }
       if (e.x === undefined || Math.abs(e.x - r[1]) > 250 || Math.abs(e.y - r[2]) > 250) { e.x = r[1]; e.y = r[2]; }
       e.moving = e.tx !== undefined && Math.hypot(r[1] - e.tx, r[2] - e.ty) > 0.3;
       e.tx = r[1]; e.ty = r[2]; e.hp = r[3]; e.f = r[4]; e.facing = r[5] / 100; e.lvl = r[6];
@@ -169,6 +169,7 @@
 
   /* ----------------------------- effets ----------------------------- */
   function add(o) { o.t = 0; fx.push(o); }
+  const cosEmit = (o) => { o.cos = 1; add(o); }; // garde-robe (traces, auras, ultimes, entrées) : dessin dans art.js
   function burst(x, y, color, n, speed, size) {
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2, v = speed * (0.4 + Math.random() * 0.8);
@@ -218,6 +219,7 @@
         add({ k: 'text', x: e[1], y: e[2] - 62, s: e[4], color: '#ffffff', dur: 1.5, size: 20, glow: true });
         const h = heroes.get(e[3]); const info = roster.get(e[3]);
         if (h && info) add({ k: 'ring', x: e[1], y: e[2], r: 46, color: CLASSES[info.cls].color, dur: 0.5, w: 8 });
+        if (info && info.cs) A.cosUlt(info.cs, e[1], e[2], HERO_TOP, cosEmit); // garde-robe : effet d'ultime
         break;
       }
       case 'revive': add({ k: 'pillar', x: e[1], y: e[2], color: F.poison, dur: 1.2 }); burst(e[1], e[2] - 20, F.poison, 20, 120); break;
@@ -266,9 +268,19 @@
 
   function update(dt) {
     lerpMap(heroes, dt, 14); lerpMap(mobs, dt, 12); lerpMap(allies, dt, 12);
+    // garde-robe : traces de pas, étincelles d'aura, entrée en scène (pas pour les héros déjà là au chargement)
+    for (const [id, h] of heroes) {
+      const info = roster.get(id);
+      if (!h.entered && info) {
+        h.entered = true;
+        if (info.cs && h.born > 4 && time - h.born < 3 && !(h.f & HF.DEAD)) A.cosEntrance(info.cs, h.x, h.y, HERO_TOP, cosEmit);
+      }
+      if (info && info.cs && !(h.f & (HF.DEAD | HF.STEALTH)) && h.x !== undefined) A.cosTick(info.cs, h, h.x, h.y, HERO_TOP, dt, h.moving, time, cosEmit);
+    }
     for (const f of fx) {
       f.t += dt;
       if (f.k === 'part') { f.x += f.vx * dt; f.y += f.vy * dt; if (!f.float) f.vy += 400 * dt; } // float : étincelle qui monte (aura)
+      else if (f.k === 'glyph') { f.x += f.vx * dt; f.y += f.vy * dt; }
     }
     fx = fx.filter((f) => f.t < f.dur);
     for (const f of feed) f.t += dt;
@@ -466,13 +478,14 @@
     if (h.f & HF.DEAD) { ctx.save(); ctx.translate(h.x, h.y); ctx.scale(GRAVE_SCALE, GRAVE_SCALE); A.drawGrave(ctx, 0, 0, time); ctx.restore(); return; }
     const au = !(h.f & HF.STEALTH) && gearAura(info);
     if (au) drawAura(id, h, au);
+    if (info.cs && !(h.f & HF.STEALTH)) A.drawCosAura(ctx, h.x, h.y, HERO_TOP, info.cs, time, id);
     if (h.f & HF.ULT) {
       ctx.save(); ctx.globalAlpha = 0.35 + 0.2 * Math.sin(time * 6);
       ctx.beginPath(); ctx.ellipse(h.x, h.y + 1, HERO_TOP * 0.42, HERO_TOP * 0.16, 0, 0, Math.PI * 2); ctx.fillStyle = CLASSES[info.cls].color; ctx.fill(); ctx.restore();
     }
     A.drawHero(ctx, h.x, h.y, {
       cls: info.cls, look: info.look, gear: info.gear, facing: h.facing, t: time, seed: h.seed, scale: HERO_SCALE, moving: h.moving,
-      attack: Math.max(0, h.attackT), zombie: !!(h.f & HF.ZOMBIE), stealth: !!(h.f & HF.STEALTH), mounted: !!info.mt
+      attack: Math.max(0, h.attackT), zombie: !!(h.f & HF.ZOMBIE), stealth: !!(h.f & HF.STEALTH), mounted: !!info.mt, cos: info.cs
     });
     if (info.pt && !(h.f & HF.STEALTH)) drawHeroPet(id, h, info.pt);
     if (h.f & HF.SHIELD) { ctx.save(); ctx.globalAlpha = 0.4; ctx.beginPath(); ctx.arc(h.x, h.y - HERO_TOP * 0.42, HERO_TOP * 0.56, 0, Math.PI * 2); ctx.strokeStyle = P.fx.frost; ctx.lineWidth = 3; ctx.stroke(); ctx.restore(); }
@@ -768,6 +781,7 @@
 
   function drawFx() {
     for (const f of fx) {
+      if (f.cos) { A.drawCosFx(ctx, f); continue; } // garde-robe
       const k = f.t / f.dur;
       ctx.save();
       switch (f.k) {

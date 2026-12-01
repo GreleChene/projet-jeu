@@ -70,9 +70,9 @@
     $('#auth').classList.add('hidden');
     $('#app').classList.remove('hidden');
     if (me.role === 'admin') $('#hdrAdmin').classList.remove('hidden');
-    heroCanvas($('#battleArt'), () => (me ? { cls: me.cls, look: me.look, gear: myGear(), mounted: isMounted(), dead: live && live.hero && !live.hero.alive, zombie: live && live.hero && live.hero.zombie } : null));
-    heroCanvas($('#gearArt'), () => (me ? { cls: me.cls, look: me.look, gear: myGear(), mounted: isMounted() } : null));
-    heroCanvas($('#equipArt'), () => (me ? { cls: me.cls, look: me.look, gear: myGear(), mounted: isMounted() } : null));
+    heroCanvas($('#battleArt'), () => (me ? { cls: me.cls, look: me.look, gear: myGear(), cos: myCos(), mounted: isMounted(), dead: live && live.hero && !live.hero.alive, zombie: live && live.hero && live.hero.zombie } : null));
+    heroCanvas($('#gearArt'), () => (me ? { cls: me.cls, look: me.look, gear: myGear(), cos: myCos(), mounted: isMounted() } : null));
+    heroCanvas($('#equipArt'), () => (me ? { cls: me.cls, look: me.look, gear: myGear(), cos: myCos(), mounted: isMounted() } : null));
     // le chevalier monte à cheval une fois son ultime débloqué
     function isMounted() { return !!(me && GD.CLASSES[me.cls] && GD.CLASSES[me.cls].mount && GD.ultUnlocked(me.skills, me.cls)); }
     connect();
@@ -81,8 +81,11 @@
   }
 
   function setUser(u) { me = u; renderAll(); if (window.BastionGame && window.BastionGame.userChanged) window.BastionGame.userChanged(); }
-  // accès pour l'onglet Mini-jeux (mini.js)
-  window.PlayerApp = { me: () => me, myGear: () => myGear(), setUser: (u) => setUser(u) };
+  // garde-robe : cosmétiques portés, en version compacte pour le dessin (GD.wardrobeCos)
+  function myCos() { return GD.wardrobeCos(me && me.wardrobe && me.wardrobe.eq); }
+  // accès pour les onglets Mini-jeux (mini.js) et Garde-robe (wardrobe.js)
+  window.PlayerApp = { me: () => me, myGear: () => myGear(), myCos: () => myCos(), setUser: (u) => setUser(u) };
+  $('#toWardrobe').addEventListener('click', () => $('#tabs [data-tab="wardrobe"]').click());
 
   // Équipement porté { slot: {t, r} } à partir de l'inventaire
   function myGear() {
@@ -294,6 +297,7 @@
     renderAI();
     renderStats();
     renderAch();
+    if (window.WardrobeTab) window.WardrobeTab.render(); // onglet Garde-robe (et sa pastille)
   }
 
   /* ============================== Bataille ============================== */
@@ -1558,6 +1562,10 @@
       el('div', { class: 'small muted' }, t.consumable ? 'Objet à usage unique · à utiliser depuis l’inventaire' : `${GD.SLOT_NAMES[t.slot]} · Set ${GD.SETS[t.set].name}`),
       el('div', { class: 'small', style: 'margin:6px 0 6px' }, statsText(item)),
       el('div', { style: 'margin:0 0 12px;display:flex;justify-content:center' }, diffEl(item)),
+      // garde-robe : cosmétique rare en bonus (jamais en double)
+      res.cosmetic && GD.WARDROBE.ITEMS[res.cosmetic] ? el('div', { class: 'ice-cos' }, '✨ Bonus rare : ', el('b', {}, GD.WARDROBE.ITEMS[res.cosmetic].name),
+        ` (${GD.WARDROBE.SLOTS[GD.WARDROBE.ITEMS[res.cosmetic].slot].one.toLowerCase()}) ajouté à ta garde-robe ! `,
+        el('button', { class: 'small', onclick: () => { closeIce(); $('#tabs [data-tab="wardrobe"]').click(); } }, '👗 Voir')) : '',
       el('div', { class: 'row', style: 'justify-content:center' },
         usableNow ? el('button', { class: 'primary', onclick: async () => { await equip(item.uid); closeIce(); } }, 'Équiper') : '',
         me.glacons ? el('button', { onclick: () => { opening = false; openIce(lastFast); } }, `🧊 Encore (${me.glacons})`) : '',
@@ -1792,6 +1800,11 @@
         'Chaque succès débloque un titre (par exemple « Mangeur de glaçons » pour 500 glaçons ouverts). Équipe-le dans l’onglet Succès : il s’affiche au-dessus de ton héros sur le stream, dans le classement et en haut de ta page.',
         'Chaque succès rapporte aussi une récompense à récupérer selon son palier : 75 Grêlons ; 300 Grêlons + 1 glaçon ; 600 Grêlons + 2 glaçons ; 2 400 Grêlons + 1 œuf mystère (un familier de n’importe quelle zone, avec des probabilités de rareté démultipliées). Les succès difficiles dès le premier palier valent plus. Un nouveau succès s’affiche en haut de la page et en tête de l’onglet Succès, en surbrillance, jusqu’à ce que tu récupères sa récompense.',
         'Certains succès restent secrets tant que tu ne les as pas débloqués.'])),
+      sec('👗 Garde-robe', ul([
+        `Rubrique Héros → 👗 Garde-robe : ${Object.keys(GD.WARDROBE.ITEMS).length} cosmétiques purement visuels (aucune statistique) — ${Object.values(GD.WARDROBE.SLOTS).map((s) => `${s.icon} ${s.name.toLowerCase()}`).join(', ')}.`,
+        'Une tenue change l’apparence de toute ton armure (tes objets et leurs statistiques restent les mêmes) ; les teintures recolorent l’armure (couleur principale et bordures). Traces de pas, auras, effets d’ultime et entrées en scène se voient sur le stream.',
+        `D’où ils viennent : 🛒 la boutique (en Grêlons) ; 🏅 les succès ; 👹 les boss de la défense de tour (une tenue par boss, et des effets pour certains : être dans la partie quand le boss tombe suffit) ; 🎲 le mode solo (records des mini-jeux, victoires du Bastion…) ; ❄️ l’hiver (en boutique de décembre à février seulement) ; 💜 les abonnés Twitch (selon le palier, compte lié) ; 🧊 les glaçons (${Math.round(GD.WARDROBE.GLACON_CHANCE * 100)} % de chances d’un cosmétique rare en plus de l’objet).`,
+        `Bouton « 👁 Essayer » pour voir un cosmétique sur ton héros avant de l’acheter ; ${GD.WARDROBE.PRESETS} styles enregistrés (apparence + cosmétiques) à remettre en un clic. Des succès récompensent les collections complètes.`])),
       sec('🧊 Glaçons', ul([
         `En défense de tour, tu gagnes ${G.PER_BOSS} glaçon pour chaque boss vaincu avec ton héros en jeu, et ${GD.PROGRESSION.GLACONS_PER_LEVEL} glaçon à chaque niveau gagné (partout dans le jeu).`,
         ['Un glaçon s’achète ', hail(), `${G.PRICE} Grêlons.`],

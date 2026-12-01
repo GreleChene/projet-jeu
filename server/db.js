@@ -178,6 +178,12 @@ function migrateUser(u) {
   u.found ||= {};
   // succès : ceux déjà mérités (niveau, glaçons ouverts, éliminations…) sont débloqués sans notification
   if (!u.achV1) { const ach = require('./achievements'); ach.ensure(u); ach.check(u, { silent: true }); u.title ||= null; u.achV1 = true; }
+  // garde-robe : les boss de la défense de tour déjà dépassés (meilleure manche) comptent comme vaincus
+  if (!u.wardrobeV1) {
+    const w = require('./wardrobe').ensure(u), best = (u.stats && u.stats.bestWave) || 0;
+    for (const [wave, types] of Object.entries(require('../shared/constants').BOSS_WAVES)) if (best >= Number(wave)) for (const t of types) w.boss[t] = Math.max(w.boss[t] || 0, 1);
+    u.wardrobeV1 = true;
+  }
   return u;
 }
 

@@ -15,6 +15,7 @@ const pets = require('./pets');
 const ach = require('./achievements');
 const PF = require('./profile'); // notifications gardées, historique des parties, guide des débuts
 const AC = require('./anticheat');
+const wardrobe = require('./wardrobe'); // garde-robe : cosmétiques
 const GD = require('../shared/constants');
 
 db.load();
@@ -117,8 +118,15 @@ function todoOf(u) {
   const eggsReady = ((u.pets && u.pets.eggs) || []).filter((e) => e.hatchAt <= now).length;
   return { energyFull: energy >= M.ENERGY_MAX, energy, eggsReady };
 }
+// Garde-robe : cosmétiques mérités (succès, boss, abonnement) débloqués, une notification groupée
+function wardrobeSync(u) {
+  const got = wardrobe.sync(u);
+  if (got.length) notify(u.id, `👗 Nouveau${got.length > 1 ? 'x' : ''} cosmétique${got.length > 1 ? 's' : ''} dans la garde-robe (Héros → Garde-robe) : ${got.map(wardrobe.itemName).join(', ')} !`);
+  return got;
+}
 function publicUser(u) {
   ach.check(u); // succès atteints depuis la dernière réponse (glaçons, marché, mini-jeux, niveau…)
+  if (wardrobeSync(u).length) ach.check(u); // les cosmétiques débloqués comptent pour les succès de la garde-robe
   return {
     id: u.id, pseudo: u.pseudo, role: isAdmin(u) ? 'admin' : 'player', cls: u.cls, level: u.level, xp: u.xp, xpNext: GD.PROGRESSION.xpForLevel(u.level),
     gold: u.gold, look: u.look, inventory: u.inventory, equip: u.equip, glacons: u.glacons, glaconsOpened: u.glaconsOpened || 0, ai: u.ai, stats: u.stats, inRun: game.heroes.has(u.id),
@@ -128,7 +136,7 @@ function publicUser(u) {
     incomingTrades: db.data.trades.filter((t) => t.toId === u.id).length,
     todo: todoOf(u), notifs: (u.notifs || []).slice(-30), notifSeen: u.notifSeen || 0, runLog: (u.runLog || []).slice(-20), guide: PF.guideState(u),
     trash: (EQ.purgeTrash(u), u.trash).map((x) => ({ ...x.it, gold: x.gold, shards: x.shards, trashAt: x.at })),
-    ach: ach.publicState(u), title: ach.titleOf(u)
+    ach: ach.publicState(u), title: ach.titleOf(u), wardrobe: wardrobe.publicState(u)
   };
 }
 
@@ -202,6 +210,22 @@ app.post('/api/me/title', auth, (req, res) => {
   afterProfileChange(req.user);
   res.json({ user: publicUser(req.user) });
 });
+
+// Garde-robe : acheter (Grêlons), porter / retirer, styles enregistrés
+function wardrobeReply(res, u, fn) {
+  try { fn(); } catch (e) {
+    if (e instanceof wardrobe.WardrobeError) return res.status(400).json({ error: e.message });
+    throw e;
+  }
+  afterProfileChange(u);
+  res.json({ user: publicUser(u) });
+}
+app.post('/api/me/wardrobe/buy', auth, (req, res) => wardrobeReply(res, req.user, () => {
+  const it = wardrobe.buy(req.user, String((req.body || {}).id || ''));
+  if (it.price >= 2000) game.pushFeed(`👗 ${req.user.pseudo} s’offre « ${it.name} » !`);
+}));
+app.post('/api/me/wardrobe/equip', auth, (req, res) => wardrobeReply(res, req.user, () => { const b = req.body || {}; wardrobe.equip(req.user, String(b.slot || ''), b.id ? String(b.id) : null); }));
+app.post('/api/me/wardrobe/preset', auth, (req, res) => wardrobeReply(res, req.user, () => { const b = req.body || {}; wardrobe.preset(req.user, String(b.action || ''), b.i, b.name); }));
 
 app.put('/api/me/look', auth, (req, res) => {
   const b = req.body || {};
@@ -519,12 +543,15 @@ app.post('/api/glacons/open', auth, (req, res) => {
   u.glaconsOpened = (u.glaconsOpened || 0) + 1;
   const item = giveItem(u, EQ.rollItem(u.cls));
   if (!GD.isConsumable(item.t)) { if (item.r >= 3) ach.add(u, 'epic'); if (item.r >= 4) ach.add(u, 'legendary'); }
+  // garde-robe : parfois un cosmétique rare en plus (jamais en double)
+  const cosmetic = wardrobe.glaconDrop(u);
+  if (cosmetic) game.pushFeed(`🧊✨ ${u.pseudo} trouve un cosmétique rare dans un glaçon : ${wardrobe.itemName(cosmetic)} !`);
   db.markDirty();
   // la rareté secrète n'est jamais nommée publiquement
   if (GD.isConsumable(item.t)) game.pushFeed(`📜 ${u.pseudo} trouve un ${GD.TEMPLATES[item.t].name} dans un glaçon !`);
   else if (item.r === 5) game.pushFeed(`🌌 ${u.pseudo} a trouvé quelque chose d’inconnu dans un glaçon…`);
   else if (item.r === 4) game.pushFeed(`✨ ${u.pseudo} obtient un objet légendaire : ${GD.itemName(item, u.cls)} !`);
-  res.json({ user: publicUser(u), item });
+  res.json({ user: publicUser(u), item, cosmetic });
 });
 
 /* ============================== Place marchande ============================== */
@@ -708,7 +735,7 @@ app.post('/api/admin/twitch/test', admin, (req, res) => {
   const login = String(user || '').toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 25);
   if (!login) return res.status(400).json({ error: 'Pseudo Twitch requis' });
   const event = (req.body || {}).event;
-  if (['sub', 'prime', 'gift'].includes(event)) { twitch.simulate(login, String(user), event, Number((req.body || {}).count) || 1); return res.json(twitch.info()); }
+  if (['sub', 'sub2', 'sub3', 'prime', 'gift'].includes(event)) { twitch.simulate(login, String(user), event, Number((req.body || {}).count) || 1); return res.json(twitch.info()); }
   if (!text) return res.status(400).json({ error: 'Pseudo Twitch et message requis' });
   twitch.onChat(login, String(user), String(text).slice(0, 200));
   res.json(twitch.info());
@@ -853,6 +880,12 @@ app.post('/api/admin/users/:id', admin, async (req, res) => {
     afterProfileChange(u);
     return res.json({ ok: true, text: `œuf ${GD.MINI.MODES[mode].name.toLowerCase()} ${wait ? `en incubation (${GD.PETS.INCUBATION_MIN} min)` : 'prêt à éclore'} : onglet Mini-jeux → Familiers` });
   }
+  // test : tous les cosmétiques de la garde-robe
+  if (b.addCosmetics !== undefined) {
+    const n = wardrobe.giveAll(u);
+    afterProfileChange(u);
+    return res.json({ ok: true, text: n ? `${n} cosmétique(s) ajoutés à sa garde-robe` : 'il possède déjà tous les cosmétiques' });
+  }
   // test : plans du Bastion au hasard (nombre), ou tous (« tous »)
   if (b.addPlans !== undefined) {
     const given = bastion.givePlans(u, String(b.addPlans).trim() === 'tous' ? 'tous' : Math.max(0, Math.min(60, Math.floor(Number(b.addPlans) || 0))));
@@ -985,6 +1018,12 @@ ach.onUnlock = (u, a) => {
 game.onHeroDeath = (h, d) => {
   const m = chat.system(`💀 Manche ${d.w} · ${d.n}${d.bot ? ' (bot)' : ''} tombe au combat${d.by ? ` — coup fatal : ${d.by}` : ''}`);
   io.to('chat').emit('chat:msg', m);
+};
+// garde-robe : boss vaincus (tenues et effets des boss), débloqués tout de suite
+game.onBossDefeated = (u, types) => {
+  for (const t of types) wardrobe.bossDefeated(u, t);
+  wardrobeSync(u);
+  db.markDirty();
 };
 game.onRunEnd = (userId, r) => {
   PF.logRun(db.userById(userId), game.run || {}, r); // « Mes dernières parties »

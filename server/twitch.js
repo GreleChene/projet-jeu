@@ -9,11 +9,14 @@
  * rapporte des Grêlons au compte lié. Si le compte Twitch n'est pas encore lié, les Grêlons attendent la liaison.
  */
 const crypto = require('crypto');
+const wardrobe = require('./wardrobe');
 
 const IRC_URL = 'wss://irc-ws.chat.twitch.tv:443';
 const DEFAULTS = { channel: 'hyoneko_', enabled: true, chatVoteAll: true, subGrelons: 300, giftGrelons: 300 };
 // multiplicateur selon le palier d'abonnement (Prime = palier 1)
 const TIER_MULT = { Prime: 1, 1000: 1, 2000: 2, 3000: 5 };
+// palier d'abonnement (cosmétiques des abonnés dans la garde-robe)
+const TIER_OF = { Prime: 1, 1000: 1, 2000: 2, 3000: 3 };
 const SUB_KINDS = ['sub', 'resub', 'primepaidupgrade', 'giftpaidupgrade', 'anongiftpaidupgrade'];
 // valeurs des tags IRC échappées (\s = espace, \: = point-virgule)
 const unescapeTag = (v) => String(v || '').replace(/\\s/g, ' ').replace(/\\:/g, ';').replace(/\\\\/g, '\\');
@@ -32,6 +35,7 @@ class Twitch {
     this.seen = new Set(); // identifiants d'événements déjà traités
     this.batch = new Map(); // login -> annonce groupée (abonnements offerts en masse)
     db.data.twitchPending = db.data.twitchPending || {}; // login Twitch -> Grêlons en attente de liaison
+    db.data.twitchTier = db.data.twitchTier || {}; // login Twitch -> palier d'abonnement en attente de liaison
     db.data.settings.twitch = { ...DEFAULTS, ...(db.data.settings.twitch || {}) };
   }
 
@@ -128,6 +132,8 @@ class Twitch {
       target.twitchName = display;
       const pending = this.db.data.twitchPending[login] || 0;
       if (pending) { target.gold += pending; delete this.db.data.twitchPending[login]; }
+      const tier = this.db.data.twitchTier[login] || 0; // cosmétiques d'abonné (débloqués au prochain chargement de la page)
+      if (tier) { wardrobe.grantSub(target, tier); delete this.db.data.twitchTier[login]; }
       this.db.markDirty();
       this.notify(target.id, `✅ Compte Twitch « ${display} » lié !${pending ? ` +${pending} Grêlons de soutien récupérés.` : ''}`, true);
       this.game.pushFeed(`🔗 ${display} a lié son compte Twitch à ${target.pseudo}`);
@@ -159,8 +165,26 @@ class Twitch {
     const plan = tags['msg-param-sub-plan'];
     const mult = TIER_MULT[plan] || 1;
     // un don en masse arrive comme un « submysterygift » suivi d'un « subgift » par abonnement offert : on ne compte que ces derniers
-    if (SUB_KINDS.includes(kind)) this.rewardSub(login, display, 'sub', this.settings.subGrelons * mult, plan === 'Prime');
-    else if (kind === 'subgift') this.rewardSub(login, display, 'gift', this.settings.giftGrelons * mult);
+    const tier = TIER_OF[plan] || 1;
+    if (SUB_KINDS.includes(kind)) { this.rewardSub(login, display, 'sub', this.settings.subGrelons * mult, plan === 'Prime'); this.grantTier(login, tier); }
+    else if (kind === 'subgift') {
+      this.rewardSub(login, display, 'gift', this.settings.giftGrelons * mult);
+      // l'abonnement offert compte comme un soutien du donateur… et rend le destinataire abonné
+      this.grantTier(login, tier);
+      const to = String(tags['msg-param-recipient-user-name'] || '').toLowerCase();
+      if (to && /^[a-z0-9_]{1,25}$/.test(to)) this.grantTier(to, tier);
+    }
+  }
+
+  // Cosmétiques des abonnés (garde-robe) : palier gardé, en attente si le compte Twitch n'est pas encore lié
+  grantTier(login, tier) {
+    const u = this.userByTwitch(login);
+    if (u) {
+      wardrobe.grantSub(u, tier);
+      const got = wardrobe.sync(u);
+      if (got.length) this.notify(u.id, `💜 Nouveaux cosmétiques d’abonné dans la garde-robe : ${got.map(wardrobe.itemName).join(', ')} !`);
+    } else this.db.data.twitchTier[login] = Math.max(this.db.data.twitchTier[login] || 0, tier);
+    this.db.markDirty();
   }
 
   rewardSub(login, display, kind, amount, prime) {
@@ -189,7 +213,8 @@ class Twitch {
 
   // Test depuis l'admin : abonnement, Prime ou abonnements offerts simulés
   simulate(login, display, event, count) {
-    const plan = event === 'prime' ? 'Prime' : '1000';
+    const plan = event === 'prime' ? 'Prime' : event === 'sub2' ? '2000' : event === 'sub3' ? '3000' : '1000';
+    if (event === 'sub2' || event === 'sub3') event = 'sub';
     if (event === 'gift') for (let i = 0; i < Math.max(1, Math.min(100, count | 0)); i++) this.onUserNotice({ 'msg-id': 'subgift', login, 'display-name': display, 'msg-param-sub-plan': plan });
     else this.onUserNotice({ 'msg-id': 'sub', login, 'display-name': display, 'msg-param-sub-plan': plan });
   }

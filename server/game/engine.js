@@ -7,6 +7,7 @@
 const GD = require('../../shared/constants');
 const petsLib = require('../pets');
 const achLib = require('../achievements');
+const wardrobeLib = require('../wardrobe');
 const crypto = require('crypto');
 const Terrain = require('../../shared/terrain');
 const U = require('./util');
@@ -456,6 +457,8 @@ class Game {
     // titre équipé (succès) : affiché au-dessus du héros sur le stream
     const title = h.isBot ? null : achLib.titleOf(live);
     if (title !== (h.title || null)) { h.title = title; this.rosterVersion++; }
+    // garde-robe : cosmétiques portés (tenue, teintures, accessoires, effets du stream), purement visuels
+    h.cos = h.isBot ? null : wardrobeLib.streamCos(live);
     h.harvestMul = Object.fromEntries(GD.RES_IDS.map((k) => [k, 1 + 0.1 * (mu['harvest_' + k] || 0)]));
     h.gear = GD.gearFor(p.cls, h.isBot ? p.gear : h.lock ? h.lock.gear : this.db.gearOf(p));
     h.attrs = p.attrs;
@@ -639,6 +642,8 @@ class Game {
       if (h.zombie) { h.zombie = false; this.rosterVersion++; }
       const u = h.userId && this.db.userById(h.userId);
       if (u) u.stats.bestWave = Math.max(u.stats.bestWave, r.cleared);
+      // garde-robe : boss vaincus en étant dans la partie (tenues et effets des boss)
+      if (u && bossCount && !h.isBot && this.onBossDefeated) this.onBossDefeated(u, BOSS_WAVES[this.eqWave(r.wave)] || []);
     }
     // Soin d'entracte de la tour : 10 % des PV max, jusqu'à 75 % avec une tour de soin au maximum (Fontaine de vie)
     const healPct = GD.BALANCE.INTERMISSION_HEAL + 0.13 * (r.upgrades.so_fountain || 0);
@@ -1426,7 +1431,7 @@ class Game {
   /* ============================== Réseau ============================== */
   rosterPayload() {
     const out = [];
-    for (const h of this.heroes.values()) out.push({ n: h.nid, name: h.name, cls: h.cls, lvl: h.level, look: h.look, gear: h.gear, bot: h.isBot, mt: h.mounted ? 1 : 0, pt: h.petLook || undefined, tt: h.title || undefined });
+    for (const h of this.heroes.values()) out.push({ n: h.nid, name: h.name, cls: h.cls, lvl: h.level, look: h.look, gear: h.gear, bot: h.isBot, mt: h.mounted ? 1 : 0, pt: h.petLook || undefined, tt: h.title || undefined, cs: h.cos || undefined });
     return { v: this.rosterVersion, heroes: out };
   }
 

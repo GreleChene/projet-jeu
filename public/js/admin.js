@@ -169,6 +169,7 @@
           el('button', { class: 'small', onclick: () => giveEnergy(u) }, '+ Énergie ⚡'),
           el('button', { class: 'small', onclick: () => giveEgg(u) }, '🥚 Œuf'),
           el('button', { class: 'small', onclick: () => givePlans(u) }, '📜 Plans'),
+          el('button', { class: 'small', onclick: () => giveCosmetics(u) }, '👗 Cosmétiques'),
           el('button', { class: 'small', onclick: async () => { const g = await askText(`Fixer les Grêlons de ${u.pseudo} à :`, u.gold, { title: 'Grêlons', type: 'number' }); if (g !== null) editUser(u, { gold: Number(g) }); } }, 'Fixer Grêlons'),
           el('button', { class: 'small', onclick: async () => { const l = await askText(`Niveau de ${u.pseudo} :`, u.level, { title: 'Niveau', type: 'number' }); if (l !== null) editUser(u, { level: Number(l) }); } }, 'Niveau'),
           el('button', { class: 'small', onclick: async () => { if (await ask(`Remettre la classe de ${u.pseudo} à « Paysan » ?`, { title: 'Reset de classe', ok: 'Remettre', danger: true })) editUser(u, { resetClass: true }); } }, 'Reset classe'),
@@ -216,6 +217,11 @@
     const n = await askText(`Combien de plans 📜 du Bastion donner à ${u.pseudo} ? (tirés au hasard parmi ceux qu’il n’a pas, zone par zone ; « tous » pour tout débloquer)`, '3', { title: '+ Plans du Bastion' });
     if (!n) return;
     try { const r = await api('/api/admin/users/' + u.id, { body: { addPlans: n.trim() } }); toast('📜 ' + r.text); loadUsers(); }
+    catch (e) { toast(e.message); }
+  }
+  async function giveCosmetics(u) {
+    if (!(await ask(`Donner tous les cosmétiques de la garde-robe à ${u.pseudo} ? (pour tester)`, { title: '👗 Cosmétiques (test)', ok: 'Donner' }))) return;
+    try { const r = await api('/api/admin/users/' + u.id, { body: { addCosmetics: true } }); toast('👗 ' + r.text); loadUsers(); }
     catch (e) { toast(e.message); }
   }
   async function giveEnergy(u) {
