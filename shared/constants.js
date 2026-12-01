@@ -1388,7 +1388,7 @@
     REFUND: 25,             // Grêlons rendus en atteignant la manche REFUND_WAVE
     REFUND_WAVE: 30,        // atteindre la manche 30 (survivre aux 29 premières) rend REFUND Grêlons
     WIN_WAVE: 30,           // survivre à la manche 30 : victoire (zone suivante débloquée), puis mode infini au choix
-    PATH: { grow: [26, 40], min: 34, max: 62 }, // longueur du chemin (en cases) : tracé sinueux, puis le plus court vers une porte de la tour (la même qu’avec la carte de 24 × 14 : la carte plus grande donne surtout de la place)
+    PATH: { grow: [34, 50], min: 44, max: 80 }, // longueur du chemin (en cases) : tracé sinueux, puis le plus court vers une porte de la tour
     COLS: 30, ROWS: 18,     // carte : 30 × 18 cases ; la tour principale occupe les 2 × 2 cases du milieu
     GLACON_FROM: 40, GLACON_EVERY: 10, // mode infini : 1 glaçon à la manche 40, puis toutes les 10 manches
     HEAL_MUL: { treant: 0.6 },         // soigneurs plus faibles selon le monstre (tréants de la forêt)
@@ -1422,8 +1422,8 @@
       pluie: { name: 'Pluie de flèches', icon: '🏹', level: 2, cd: 20, radius: 1.4, dmg: 6, target: true, desc: 'Une volée de flèches sur la zone visée (6 × les dégâts de la tour principale).' },
       gel: { name: 'Gel', icon: '❄️', level: 3, cd: 35, radius: 2, freeze: 2.5, target: true, desc: 'Gèle les monstres de la zone visée pendant 2,5 s (moitié moins pour un boss).' },
       reparation: { name: 'Réparation d’urgence', icon: '🔨', level: 4, cd: 9999, heal: 0.3, target: false, desc: 'Rend 30 % des PV de la tour principale (une fois par vague).' },
-      // soin d'urgence : dès le niveau 1, payé en or ; coût = (base + perSec × secondes écoulées dans la manche) × mul à chaque usage
-      soin: { name: 'Soin d’urgence', icon: '💗', level: 1, cd: 4, heal: 0.15, target: false, cost: { base: 30, perSec: 2, mul: 1.5 }, desc: 'Rend 15 % des PV de la tour principale contre de l’or, à tout moment de la manche : de plus en plus cher au fil de la manche et à chaque usage.' },
+      // soin d'urgence : dès le niveau 1, payé en or ; coût = (base + perWave × (manche − 1) + perSec × secondes écoulées dans la manche) × mul à chaque usage
+      soin: { name: 'Soin d’urgence', icon: '💗', level: 1, cd: 4, heal: 0.15, target: false, cost: { base: 30, perWave: 10, perSec: 2, mul: 1.5 }, desc: 'Rend 15 % des PV de la tour principale contre de l’or, à tout moment de la manche : de plus en plus cher au fil de la manche et à chaque usage.' },
       colere: { name: 'Colère du bastion', icon: '☄️', level: 5, cd: 45, radius: 1.8, dmg: 14, target: true, desc: 'Un météore sur la zone visée (14 × les dégâts de la tour principale).' }
     },
     CATS: {

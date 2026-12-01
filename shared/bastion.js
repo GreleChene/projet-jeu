@@ -601,7 +601,7 @@
   function soinCost(G) {
     const W = G.W, C = B.ABILITIES.soin.cost;
     if (!W) return 0;
-    let c = C.base + C.perSec * W.tick * DT;
+    let c = C.base + (C.perWave || 0) * Math.max(0, W.w - 1) + C.perSec * W.tick * DT; // +10 or à chaque manche
     for (let i = 0; i < (W.soins || 0); i++) c *= C.mul;
     return Math.round(c);
   }

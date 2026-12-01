@@ -342,7 +342,7 @@ test('bastion : soin d’urgence (or, coût croissant), glaçons du mode infini,
   const max = BS.castleMax(G);
   G.castle.hp = Math.round(max / 2);
   const c0 = BS.soinCost(G);
-  assert.strictEqual(c0, B.ABILITIES.soin.cost.base);
+  assert.strictEqual(c0, B.ABILITIES.soin.cost.base, 'manche 1 : le prix de base');
   assert.strictEqual(BS.useAbility(G, 'soin', 0, 0), null);
   assert.strictEqual(G.res.or, 1000 - c0);
   assert.strictEqual(G.castle.hp, Math.round(max / 2) + Math.round(max * B.ABILITIES.soin.heal));
@@ -351,6 +351,9 @@ test('bastion : soin d’urgence (or, coût croissant), glaçons du mode infini,
   assert.ok(c1 > c0 * B.ABILITIES.soin.cost.mul, 'plus cher avec le temps et après un usage');
   G.res.or = c1 - 1;
   assert.match(BS.useAbility(G, 'soin', 0, 0), /Il faut/);
+  // +10 or à chaque manche
+  const H = BS.newGame('champ', 4242, []); H.wave = 9; BS.launch(H);
+  assert.strictEqual(BS.soinCost(H), B.ABILITIES.soin.cost.base + 9 * B.ABILITIES.soin.cost.perWave, 'manche 10 : 30 + 9 × 10');
   // glaçons : manche 40 (mode infini)
   const u = user(100), T = 1e12;
   const run = bastion.start(u, 'champ', { now: T, rnd: () => 0.5 });
