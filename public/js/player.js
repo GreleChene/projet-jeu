@@ -1865,7 +1865,19 @@
   }
 
   /* ============================== Classement & compte ============================== */
+  // Classement du Bastion (même liste que l'accueil de l'onglet Bastion) : une zone à la fois
+  let bsLadder = null, bsLadderZone = Object.keys(GD.BASTION.ZONES)[0];
+  function renderBsLadder() {
+    if (!bsLadder) return;
+    $('#ldBsTabs').replaceChildren(...Object.entries(GD.BASTION.ZONES).map(([k, Z]) => el('button', { class: 'small' + (bsLadderZone === k ? ' active' : ''), onclick: () => { bsLadderZone = k; renderBsLadder(); } }, `${Z.icon} ${Z.name}`)));
+    const rows = bsLadder[bsLadderZone] || [];
+    $('#ldBastion').replaceChildren(
+      el('tr', {}, el('th', {}, '#'), el('th', {}, 'Pseudo'), el('th', {}, 'Meilleure manche'), el('th', {}, 'Victoires')),
+      ...(rows.length ? rows.map((r, i) => el('tr', {}, el('td', {}, i + 1), el('td', {}, r.pseudo, r.title ? el('div', { class: 'tiny ach-title' }, `« ${r.title} »`) : ''), el('td', {}, r.wave), el('td', {}, r.wins)))
+        : [el('tr', {}, el('td', { colspan: 4, class: 'muted' }, 'Personne n’a encore joué dans cette zone.'))]));
+  }
   async function loadLadder() {
+    api('/api/bastion/ladder').then((d) => { bsLadder = d.ladder; renderBsLadder(); }).catch(() => {});
     const { top } = await api('/api/leaderboard');
     $('#ladder').replaceChildren(
       el('tr', {}, el('th', {}, '#'), el('th', {}, 'Pseudo'), el('th', {}, 'Classe'), el('th', {}, 'Niveau'), el('th', {}, 'Meilleure manche'), el('th', {}, 'Éliminations')),
