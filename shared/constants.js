@@ -809,7 +809,7 @@
   // Contrôle manuel du héros (page /stream) : le joueur déplace son héros, l'attaque reste automatique ;
   // clic gauche = attaque ciblée (bonus de dégâts), Espace = esquive (bond + invulnérabilité), E = ultime.
   // Sans commande pendant IDLE s (ou à la déconnexion), l'IA reprend la main.
-  const CONTROL = { IDLE: 20, AIM_BONUS: 0.15, DODGE: { dist: 120, dur: 0.18, inv: 0.6, cd: 3 } };
+  const CONTROL = { IDLE: 20, AIM_BONUS: 0.10, DODGE: { dist: 120, dur: 0.18, inv: 0.6, cd: 3 } };
   // posture de récolte : null (pas de récolte), 'auto' (besoins de l'équipe) ou la ressource prioritaire
   const harvestPrio = (st) => (st === 'harvest' ? 'auto' : typeof st === 'string' && st.startsWith('harvest_') ? st.slice(8) : null);
   // secteur d'un point par rapport à la tour (quart de la carte, en tenant compte de sa forme allongée)

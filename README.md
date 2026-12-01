@@ -375,8 +375,8 @@ tools/captures.js   captures d'écran automatiques du stream et de la page joueu
 
 - **🎮 Contrôle manuel du héros** (défense de tour, sur la page `/stream`, pas dans OBS ni sur Twitch qui a du retard) : dans le panneau « Mon héros », **« 🎮 Prendre le contrôle »** puis :
   - **ZQSD / flèches** (ou WASD) : déplacer le héros ; sur téléphone, un **joystick** à gauche ;
-  - sur **ordinateur**, le héros n'attaque **que quand on clique** : **clic gauche** (maintenu = coups en continu, à la vitesse d'attaque du héros) frappe le monstre à portée le plus proche du curseur avec **+15 % de dégâts** ; un clic dans le vide donne un coup dans le vide ;
-  - sur **téléphone**, l'attaque reste **automatique** (le monstre le plus proche à portée) et un doigt posé sur la carte donne l'attaque ciblée (+15 %) ;
+  - sur **ordinateur**, le héros n'attaque **que quand on clique** : **clic gauche** (maintenu = coups en continu, à la vitesse d'attaque du héros) frappe le monstre à portée le plus proche du curseur avec **+10 % de dégâts** ; un clic dans le vide donne un coup dans le vide ;
+  - sur **téléphone**, l'attaque reste **automatique** (le monstre le plus proche à portée) et un doigt posé sur la carte donne l'attaque ciblée (+10 %) ;
   - **Espace** (bouton 💨 sur téléphone) : **esquive** — un bond rapide et **0,6 s d'invulnérabilité**, toutes les 3 s ;
   - **E** (bouton ✨) : l'**ultime**, quand il est prêt ;
   - « 🤖 Rendre la main à l'IA » à tout moment ; l'IA reprend aussi la main toute seule après **20 s sans commande** ou à la fermeture de la page. Pendant l'entracte, on peut aller **récolter** aux points de récolte (deux fois moins vite qu'en manche).

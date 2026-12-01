@@ -210,8 +210,8 @@
     if (ctl.on && !h.ctl && Date.now() - (ctl.since || 0) > 4000) { ctl.on = false; pad(); toast('🤖 L’IA a repris la main (aucune commande depuis un moment)'); }
     return el('div', { class: 'shud-ctl' },
       el('button', { class: 'shud-ctlbtn' + (ctl.on ? ' on' : ''), disabled: ctl.busy, onclick: () => setCtl(!ctl.on) }, ctl.on ? '🤖 Rendre la main à l’IA' : '🎮 Prendre le contrôle'),
-      ctl.on ? el('div', { class: 'shud-note' }, coarse ? 'Joystick : bouger · attaque automatique · doigt sur la carte : attaque ciblée (+15 %) · 💨 esquive · ✨ ultime'
-        : 'ZQSD / flèches : bouger · clic gauche : attaquer (+15 %, maintenu = en continu) · Espace : esquive · E : ultime', h.dodgeIn > 0 ? ` · esquive dans ${h.dodgeIn} s` : '') : '');
+      ctl.on ? el('div', { class: 'shud-note' }, coarse ? 'Joystick : bouger · attaque automatique · doigt sur la carte : attaque ciblée (+10 %) · 💨 esquive · ✨ ultime'
+        : 'ZQSD / flèches : bouger · clic gauche : attaquer (+10 %, maintenu = en continu) · Espace : esquive · E : ultime', h.dodgeIn > 0 ? ` · esquive dans ${h.dodgeIn} s` : '') : '');
   }
 
   /* ---- zone d'écriture sous le tchat du stream (reliée à la salle du Conseil) ---- */
