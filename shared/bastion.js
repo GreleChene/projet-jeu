@@ -150,7 +150,7 @@
         if (near) room++;
       }
       const map = { cells, path, castle };
-      if (room >= 12) return map;
+      if (room >= 20) return map; // (carte plus grande : on exige plus de place près du chemin au départ)
       if (!best || room > best.room) best = { ...map, room };
     }
     return { cells: best.cells, path: best.path, castle: best.castle };
@@ -530,7 +530,7 @@
       d: opt.d || 0, x: 0, y: 0, seg: 0, hp: max, max, spd: R.spd * (opt.child ? B.SPLIT.spd : 1), armor: R.armor || 0,
       leak: opt.child ? B.SPLIT.leak : Math.max(1, Math.round(R.leak * (1 + S.leak * x))),
       gold: opt.child || opt.minion ? B.SPLIT.gold : Math.max(1, Math.round(R.gold * (1 + S.gold * x))),
-      atk: R.atk * (1 + S.atk * x), split: opt.child ? 0 : R.split || 0, heal: R.heal || 0,
+      atk: R.atk * (1 + S.atk * x), split: opt.child ? 0 : R.split || 0, heal: (R.heal || 0) * ((B.HEAL_MUL || {})[k] || 1),
       cd: 0, slowT: 0, slowP: 0, stunT: 0, markT: 0, markP: 0, burnT: 0, burnD: 0, blk: '', aSlow: 0, vuln: 0, seen: !R.stealth, ab: {}, reborn: false
     };
     if (m.boss) for (const [a, v] of Object.entries(R.abil || {})) if (v && v.every) m.ab[a] = v.every;
@@ -581,13 +581,29 @@
     if (G.castle.lvl < A.level) return `Il faut la tour principale niveau ${A.level}`;
     if ((W.abil[id] || 0) > W.tick) return 'Capacité en recharge';
     if (A.target && !(Number.isInteger(c) && Number.isInteger(r) && inside(c, r))) return 'Cible hors de la carte';
+    let soin = 0;
+    if (id === 'soin') { // soin d'urgence payé en or (coût croissant)
+      if (G.castle.hp >= castleMax(G)) return 'La tour principale a déjà tous ses PV';
+      soin = soinCost(G);
+      if ((G.res.or || 0) < soin) return `Il faut ${soin} or`;
+    }
     W.abil[id] = W.tick + Math.round(A.cd / DT);
+    if (id === 'soin') { G.res.or -= soin; W.soins = (W.soins || 0) + 1; G.castle.hp = Math.min(castleMax(G), G.castle.hp + Math.round(castleMax(G) * A.heal)); }
     const x = c + 0.5, y = r + 0.5, cd = B.CASTLE.dmg[G.castle.lvl - 1], rr = (A.radius || 0) * (A.radius || 0);
     if (id === 'pluie' || id === 'colere') { for (const m of W.mobs) if (d2(m, x, y) <= rr) hurt(m, cd * A.dmg, id === 'colere', false); }
     else if (id === 'gel') { for (const m of W.mobs) if (d2(m, x, y) <= rr) m.stunT = Math.max(m.stunT, m.boss ? A.freeze / 2 : A.freeze); }
     else if (id === 'reparation') G.castle.hp = Math.min(castleMax(G), G.castle.hp + Math.round(castleMax(G) * A.heal));
     if (ev) ev.push(['abil', id, A.target ? x : G.castle.c + 1, A.target ? y : G.castle.r + 1, A.radius || 0]);
     return null;
+  }
+
+  // coût du soin d'urgence : grandit avec le temps écoulé dans la manche et à chaque usage (déterministe : pas de puissance flottante)
+  function soinCost(G) {
+    const W = G.W, C = B.ABILITIES.soin.cost;
+    if (!W) return 0;
+    let c = C.base + C.perSec * W.tick * DT;
+    for (let i = 0; i < (W.soins || 0); i++) c *= C.mul;
+    return Math.round(c);
   }
 
   function pickTarget(W, s, x, y, g) {
@@ -907,7 +923,7 @@
   const info = (G) => ({ territory: territory(G), bldgMax: bldgMax(G), castleMax: castleMax(G), castle: castleStats(G), links: synLinks(G) });
 
   return {
-    HERBE, CHEMIN, ARBRE, ROCHER, FILON, TOUR, COLS, ROWS, DT,
+    HERBE, CHEMIN, ARBRE, ROCHER, FILON, TOUR, COLS, ROWS, DT, soinCost,
     rand, hash, clone, genMap, geo, place, newGame, cellAt, bAt, byId, inside, inTerritory, castleDist, castleMax, territory, bldgMax,
     isUnlocked, canPay, canBuild, upgradeError, specError, sellValue, castleUpError, act, continueInfinite,
     stats, castleStats, synergiesOf, synergiesGiven, synLinks, preview, rallyCell, neighbors,

@@ -1,5 +1,5 @@
 /* Panneau « 🎮 Mon héros » de la page du stream : un joueur connecté qui regarde la bataille sur /stream peut
- * voter (vote d'équipe) et changer le côté que garde son héros sans repasser par la page joueur.
+ * voter (vote d'équipe) et régler toute l'IA de son héros (posture, cible, ultime, côté à garder) sans repasser par la page joueur.
  * - jamais dans OBS (window.obsstudio), ni avec ?hud=0 dans l'adresse, ni pour un visiteur non connecté ;
  * - repliable (retenu par le navigateur) ;
  * - données : l'état du joueur envoyé par le serveur ('state', comme sur la page joueur) sur la connexion du stream
@@ -42,11 +42,19 @@
     return d;
   }
 
-  async function setZone(zone) {
-    if (busy || !me || me.ai.zone === zone) return;
+  async function setAI(key, val) {
+    if (busy || !me || me.ai[key] === val) return;
     busy = true;
-    try { me = (await api('/api/me/ai', 'PUT', { zone })).user; toast(`🧭 ${GD.AI_OPTIONS.zone[zone]}`); } catch (e) { toast(e.message); }
+    try { me = (await api('/api/me/ai', 'PUT', { [key]: val })).user; toast(`🧠 ${GD.AI_OPTIONS[key][val]}`); } catch (e) { toast(e.message); }
     busy = false; render(true);
+  }
+  const setZone = (zone) => setAI('zone', zone);
+  // posture, cible, ultime : listes déroulantes compactes
+  const AI_ROWS = [['stance', '🛡️ Posture'], ['target', '🎯 Cible'], ['ult', '✨ Ultime']];
+  function aiSelects() {
+    return el('div', { class: 'shud-ai' }, ...AI_ROWS.map(([key, label]) => el('label', { class: 'shud-ai-row' }, el('span', {}, label),
+      el('select', { disabled: busy, onchange: (e) => setAI(key, e.target.value) }, ...Object.entries(GD.AI_OPTIONS[key]).map(([val, txt]) =>
+        el('option', { value: val, selected: String(me.ai && me.ai[key]) === String(val) }, txt))))));
   }
 
   // boussole du côté à garder : nord en haut, ouest à gauche…
@@ -81,7 +89,8 @@
     } else {
       parts.push(el('div', { class: 'shud-note' }, r && (r.phase === 'wave' || r.phase === 'intermission') ? 'Ton héros n’est pas dans cette bataille.' : 'Aucune bataille en cours.'));
     }
-    // côté à garder
+    // IA du héros (appliquée tout de suite, même en pleine bataille), puis le côté à garder
+    parts.push(el('div', { class: 'shud-sub' }, '🧠 IA du héros'), aiSelects());
     parts.push(el('div', { class: 'shud-sub' }, '🧭 Côté à garder'), compass(),
       el('div', { class: 'shud-note' }, GD.AI_OPTIONS.zone[(me.ai && me.ai.zone) || 'libre']));
     // vote d'équipe

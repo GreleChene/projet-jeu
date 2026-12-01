@@ -847,3 +847,11 @@ button.big { font-size: 1.15rem; padding: 14px 24px; width: 100%; max-width: 360
 .stream-btn { margin-top: 10px; width: 100%; max-width: 360px; text-align: center; }
 #notInRun { display: flex; flex-direction: column; align-items: center; }
 @media (max-width: 760px) { .hdr-join { order: -1; width: 100%; } }
+
+/* Bastion : zone d'actions toujours sous l'en-tête du panneau, vente en bas (confirmation), soin d'urgence */
+.bs-actzone { display: grid; gap: 6px; margin: 8px 0; padding: 8px; border-radius: 10px; background: rgba(242,193,78,.08); border: 1px solid rgba(242,193,78,.35); }
+.bs-actrow { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.bs-max { background: #4a6b2a; color: #fff; }
+.bs-sell { margin-top: 14px; padding-top: 8px; border-top: 1px dashed var(--border); text-align: right; }
+.bs-soin-cost { margin-left: 4px; font-weight: 900; color: var(--gold); }
+.bs-soin-cost.bad { color: var(--danger); }

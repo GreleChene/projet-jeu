@@ -799,13 +799,15 @@
   /* IA personnalisable                                                  */
   /* ------------------------------------------------------------------ */
   const AI_OPTIONS = {
-    stance: { offensive: 'Offensive (chasse partout)', balanced: 'Équilibrée', defensive: 'Défensive (près de la tour)', home: 'Garde de son habitation (reste près d’elle)', harvest: 'Priorité à la récolte (sans se mettre en danger)' },
+    stance: { offensive: 'Offensive (chasse partout)', balanced: 'Équilibrée', defensive: 'Défensive (près de la tour)', home: 'Garde de son habitation (reste près d’elle)', harvest: 'Priorité à la récolte (selon les besoins de l’équipe)', harvest_baies: 'Récolte : baies 🫐 en priorité', harvest_bois: 'Récolte : bois 🪵 en priorité', harvest_pierre: 'Récolte : pierre 🪨 en priorité' },
     target: { nearest: 'Le plus proche', weakest: 'Le plus faible', strongest: 'Le plus fort (élites, boss)', tower: 'Ceux qui attaquent la tour (jusqu’à leur mort)' },
     ult: { asap: 'Dès qu’il est prêt', smart: 'Au bon moment (groupe / urgence)', boss: 'Garder pour les boss' },
     // côté de la carte (par rapport à la tour) que le héros surveille : il y attend et y chasse en priorité
     zone: { libre: 'Toute la carte', nord: 'Garder le nord', sud: 'Garder le sud', est: 'Garder l’est', ouest: 'Garder l’ouest' }
   };
   const DEFAULT_AI = { stance: 'balanced', target: 'nearest', ult: 'smart', zone: 'libre' };
+  // posture de récolte : null (pas de récolte), 'auto' (besoins de l'équipe) ou la ressource prioritaire
+  const harvestPrio = (st) => (st === 'harvest' ? 'auto' : typeof st === 'string' && st.startsWith('harvest_') ? st.slice(8) : null);
   // secteur d'un point par rapport à la tour (quart de la carte, en tenant compte de sa forme allongée)
   function sectorOf(x, y) {
     const nx = (x - WORLD.CX) / WORLD.W, ny = (y - WORLD.CY) / WORLD.H;
@@ -1386,8 +1388,10 @@
     REFUND: 25,             // Grêlons rendus en atteignant la manche REFUND_WAVE
     REFUND_WAVE: 30,        // atteindre la manche 30 (survivre aux 29 premières) rend REFUND Grêlons
     WIN_WAVE: 30,           // survivre à la manche 30 : victoire (zone suivante débloquée), puis mode infini au choix
-    PATH: { grow: [26, 40], min: 34, max: 62 }, // longueur du chemin (en cases) : tracé sinueux, puis le plus court vers une porte de la tour
-    COLS: 24, ROWS: 14,     // carte : 24 × 14 cases ; la tour principale occupe les 2 × 2 cases du milieu
+    PATH: { grow: [26, 40], min: 34, max: 62 }, // longueur du chemin (en cases) : tracé sinueux, puis le plus court vers une porte de la tour (la même qu’avec la carte de 24 × 14 : la carte plus grande donne surtout de la place)
+    COLS: 30, ROWS: 18,     // carte : 30 × 18 cases ; la tour principale occupe les 2 × 2 cases du milieu
+    GLACON_FROM: 40, GLACON_EVERY: 10, // mode infini : 1 glaçon à la manche 40, puis toutes les 10 manches
+    HEAL_MUL: { treant: 0.6 },         // soigneurs plus faibles selon le monstre (tréants de la forêt)
     TICK: 0.05,             // pas de simulation (20 par seconde)
     SPEEDS: [1, 2, 3],      // vitesses de jeu pendant les vagues
     START: { or: 200, bois: 40, pierre: 40 },
@@ -1408,7 +1412,7 @@
       name: 'Tour principale', icon: '🏰',
       // grande zone d'attaque : presque tout le territoire de départ (cercle autour du centre de la tour)
       hp: [100, 130, 170, 220, 280], dmg: [6, 10, 15, 22, 32], cd: 1, range: [4.6, 5, 5.4, 5.8, 6.2],
-      territory: [4, 6, 8, 10, 12], // rayon (en cases autour de la tour) où l'on peut construire et défricher ; 12 = toute la carte
+      territory: [4, 6, 9, 12, 15], // rayon (en cases autour de la tour) où l’on peut construire et défricher ; 15 = toute la carte
       bldgMax: [2, 3, 4, 4, 4],     // niveau max des bâtiments (4 = spécialisation)
       cost: [null, { or: 220, bois: 40, pierre: 40 }, { or: 450, bois: 70, pierre: 70 }, { or: 800, bois: 110, pierre: 110 }, { or: 1300, bois: 160, pierre: 160 }],
       repair: { cost: { pierre: 15 }, hp: 15 }
@@ -1418,6 +1422,8 @@
       pluie: { name: 'Pluie de flèches', icon: '🏹', level: 2, cd: 20, radius: 1.4, dmg: 6, target: true, desc: 'Une volée de flèches sur la zone visée (6 × les dégâts de la tour principale).' },
       gel: { name: 'Gel', icon: '❄️', level: 3, cd: 35, radius: 2, freeze: 2.5, target: true, desc: 'Gèle les monstres de la zone visée pendant 2,5 s (moitié moins pour un boss).' },
       reparation: { name: 'Réparation d’urgence', icon: '🔨', level: 4, cd: 9999, heal: 0.3, target: false, desc: 'Rend 30 % des PV de la tour principale (une fois par vague).' },
+      // soin d'urgence : dès le niveau 1, payé en or ; coût = (base + perSec × secondes écoulées dans la manche) × mul à chaque usage
+      soin: { name: 'Soin d’urgence', icon: '💗', level: 1, cd: 4, heal: 0.15, target: false, cost: { base: 30, perSec: 2, mul: 1.5 }, desc: 'Rend 15 % des PV de la tour principale contre de l’or, à tout moment de la manche : de plus en plus cher au fil de la manche et à chaque usage.' },
       colere: { name: 'Colère du bastion', icon: '☄️', level: 5, cd: 45, radius: 1.8, dmg: 14, target: true, desc: 'Un météore sur la zone visée (14 × les dégâts de la tour principale).' }
     },
     CATS: {
@@ -1518,9 +1524,9 @@
       },
       barricade: {
         cat: 'support', name: 'Barricade', icon: '🧱', plan: 0, zone: 'mine', path: true, desc: 'Se construit sur le chemin : les monstres au sol s’y arrêtent et l’attaquent jusqu’à la détruire. Réparée de 30 % après chaque vague.',
-        cost: [{ or: 20, pierre: 30 }, { or: 25, pierre: 45 }, { or: 35, pierre: 65 }],
+        cost: [{ or: 20, bois: 30 }, { or: 25, bois: 45 }, { or: 35, bois: 65 }],
         lv: [{ hp: 150 }, { hp: 280 }, { hp: 450 }],
-        specCost: { or: 160, pierre: 100 },
+        specCost: { or: 160, bois: 100 },
         specs: {
           pieux: { name: 'Pieux', icon: '🌵', desc: 'Les monstres qui l’attaquent subissent 8 dégâts par seconde', fx: { thorns: 8 } },
           rempart: { name: 'Rempart', icon: '🏯', desc: 'PV ×1,8', fx: { hpMul: 1.8 } }
@@ -1630,7 +1636,7 @@
     ROLES: {
       normal: { name: 'Normal', icon: '👾', from: 1, hp: 30, spd: 1.25, armor: 0, leak: 2, gold: 4, atk: 4, desc: 'Suit le chemin.' },
       rapide: { name: 'Rapide', icon: '💨', from: 3, hp: 18, spd: 2.1, armor: 0, leak: 2, gold: 3, atk: 3, desc: 'Très rapide, peu de PV.' },
-      blinde: { name: 'Blindé', icon: '🛡️', from: 5, hp: 70, spd: 0.85, armor: 0.45, leak: 4, gold: 7, atk: 7, desc: 'Armure : −45 % des dégâts physiques (la magie et les tirs perforants l’ignorent).' },
+      blinde: { name: 'Blindé', icon: '🛡️', from: 5, hp: 56, spd: 0.85, armor: 0.45, leak: 4, gold: 7, atk: 7, desc: 'Armure : −45 % des dégâts physiques (la magie et les tirs perforants l’ignorent).' },
       volant: { name: 'Volant', icon: '🪽', from: 6, hp: 22, spd: 1.35, armor: 0, fly: true, leak: 2, gold: 5, atk: 0, desc: 'Vole droit vers la tour, au-dessus du chemin, des barricades et des soldats. Les catapultes ne le touchent pas.' },
       separateur: { name: 'Séparateur', icon: '🫧', from: 8, hp: 42, spd: 1.05, armor: 0, split: 2, leak: 2, gold: 5, atk: 4, desc: 'Se divise en 2 petits monstres à sa mort.' },
       soigneur: { name: 'Soigneur', icon: '💚', from: 11, hp: 36, spd: 1.05, armor: 0, heal: 0.04, leak: 2, gold: 7, atk: 3, desc: 'Soigne les monstres proches (4 % de leurs PV toutes les 2 s).' },
@@ -1645,7 +1651,7 @@
       golem_ancien: { hp: 800, spd: 0.4, armor: 0.35, leak: 35, gold: 160, atk: 45, abil: { stomp: { every: 7, radius: 1.8, stun: 2 } } },
       golem_obsidienne: { hp: 1250, spd: 0.4, armor: 0.25, leak: 50, gold: 240, atk: 60, abil: { stomp: { every: 8, radius: 1.8, stun: 2 }, summon: { every: 15, k: 'gelee_caverne', role: 'separateur', n: 1 } } },
       loup_alpha: { hp: 370, spd: 0.75, armor: 0, leak: 20, gold: 100, atk: 30, abil: { charge: { every: 6, dur: 1.5, mult: 2.4 }, summon: { every: 14, k: 'loup', role: 'rapide', n: 1 } } },
-      treant_colossal: { hp: 1050, spd: 0.38, armor: 0.25, leak: 40, gold: 160, atk: 45, abil: { aura: { heal: 0.015, radius: 2 }, summon: { every: 18, k: 'treant', role: 'soigneur', n: 1 } } },
+      treant_colossal: { hp: 1050, spd: 0.38, armor: 0.25, leak: 40, gold: 160, atk: 45, abil: { aura: { heal: 0.008, radius: 2 }, summon: { every: 18, k: 'treant', role: 'soigneur', n: 1 } } },
       abomination: { hp: 1000, spd: 0.45, armor: 0.3, leak: 50, gold: 240, atk: 65, abil: { charge: { every: 7, dur: 1.5, mult: 2.2 }, stomp: { every: 8, radius: 1.8, stun: 2 } } },
       crapaud_roi: { hp: 380, spd: 0.5, armor: 0, leak: 20, gold: 100, atk: 30, abil: { summon: { every: 14, k: 'crapaud', role: 'soigneur', n: 1 } } },
       salamandre_ancienne: { hp: 1000, spd: 0.55, armor: 0.3, leak: 35, gold: 160, atk: 45, abil: { charge: { every: 6, dur: 1.5, mult: 2.2 }, summon: { every: 15, k: 'salamandre', role: 'blinde', n: 1 } } },
@@ -1654,21 +1660,21 @@
     // Zones (cartes) : obstacles, monstres par type (variantes selon la manche : 1-10, 11-20, 21+), gardiens des manches 10, 20, 30
     ZONES: {
       champ: {
-        name: 'Clairière', icon: '🫐', hp: 1.07, unlock: null, xp: 1,
+        name: 'Clairière', icon: '🫐', hp: 1.17, unlock: null, xp: 1,
         desc: 'Prés ensoleillés à perte de vue : nuées volantes, rongeurs pressés et crapauds guérisseurs. La première zone.',
         obst: { arbre: 0.04, rocher: 0.04, filons: 2 },
         roster: { normal: ['gobelin_archer', 'gobelin_archer', 'diablotin'], rapide: ['mulot', 'lievre'], blinde: ['salamandre'], volant: ['corbeau', 'feu_follet'], soigneur: ['crapaud'], separateur: ['rampant'] },
         bosses: ['crapaud_roi', 'salamandre_ancienne', 'phenix_noir']
       },
       foret: {
-        name: 'Forêt', icon: '🌲', hp: 1.2, unlock: 'champ', xp: 1.25,
+        name: 'Forêt', icon: '🌲', hp: 1.24, unlock: 'champ', xp: 1.25,
         desc: 'Bois touffus : meutes rapides, arbres guérisseurs et renards camouflés. Pas de monstre volant.',
         obst: { arbre: 0.18, rocher: 0.04, filons: 2 },
         roster: { normal: ['sanglier', 'sanglier', 'mutant'], rapide: ['loup', 'loup_neige'], blinde: ['ours_noir'], soigneur: ['treant'], separateur: ['champignon'], camoufle: ['renard', 'squelette_maudit'] },
         bosses: ['loup_alpha', 'treant_colossal', 'abomination']
       },
       mine: {
-        name: 'Caverne', icon: '⛏️', hp: 1.4, unlock: 'foret', xp: 1.5,
+        name: 'Caverne', icon: '⛏️', hp: 1.46, unlock: 'foret', xp: 1.5,
         desc: 'Galeries de pierre claire et de cristal : monstres blindés, gelées qui se divisent, esprits volants et araignées camouflées. La zone la plus dure.',
         obst: { arbre: 0.05, rocher: 0.1, filons: 3 },
         roster: { normal: ['gobelin', 'gobelin', 'elementaire'], rapide: ['araignee', 'chien_infernal'], blinde: ['golem_glace', 'sentinelle_obsidienne'], volant: ['esprit_givre'], separateur: ['gelee_caverne'], camoufle: ['araignee_cristal'] },
@@ -1834,5 +1840,5 @@
   const achRewardText = (r) => [r.gold ? `${r.gold} Grêlons` : '', r.glacons ? `${r.glacons} glaçon${r.glacons > 1 ? 's' : ''}` : '',
     r.egg ? `${r.egg} œuf${r.egg > 1 ? 's' : ''} mystère` : ''].filter(Boolean).join(' + ');
 
-  return { BASTION, bastionCost, bastionCostText, bastionXp, bastionPlanZone, bastionPlanName, bastionPlanKeys, ACH_CATS, ACHIEVEMENTS, COLLECTION_SIZE, achRewardText, bastionBossCap, miniCostText, isTrophyCost, miniGrelons, PETS, petPower, petMaxHp, petStage, petName, petSprite, petFxText, MINI, miniStats, miniUpgradeCost, miniUpgradeIds, miniJackpotMul, miniDecor, RESOURCES, RES_IDS, TOWER_RES, HARVEST, upgradeResCost, canPay, costText, TOWER_SPECS, WALLS, passiveLines, summonEffects, SUMMON_EVERY, SUMMON_RESPAWN, SUMMON_SECOND_RANK, POST_ULT, SUMMONS, SUMMON_CAP, SUMMON_CAP_MAX, SUMMON_RANK_POWER, requiredRank, summonRanks, summonText, ultUnlocked, SKILL_MODS, bonusText, isConsumable, setSize, BUILDING_VARIANTS, MODES, DIFFICULTIES, equivalentWave, eraFor, HOUSE_RESPEC_REFUND, houseSpent, HOUSE_UPGRADES, HOUSE_SPECIALS, houseCost, houseOf, houseHp, houseHeal, houseSpecial, placeBuilding, SKILLS, SKILL_TREE, INITIATION, startedBranch, SKILL_MAX_RANK, skillsOfFamily, skillPoints, skillBonus, BUILDINGS, buildingPos, BALANCE, NET, WORLD, PALETTE, CLASSES, BASE_CLASSES, CLASS_IDS, specsOf, PROGRESSION, ATTRIBUTES, ATTR_IDS, emptyAttrs, computeStats, familyOf, SLOTS, SLOT_NAMES, RARITIES, rollRarity, GLACONS, recycleValue, SETS, TEMPLATES, STAT_NAMES, canUse, itemStats, itemName, gearFor, setBonuses, itemLook, WEAPON_METAL, SET_SLOTS, SET_JEWELS, SHARDS, TRASH, GUIDE, FORGE, forgeCost, forgeShardsSpent, recycleShards, FUSION, BOSS_LOOT, STAT_WEIGHT, SLOT_BUDGET, AFFIXES, AFFIX_COUNT, JEWEL_AFFIX_COUNT, JEWEL_AFFIX_MUL, rollAffixes, itemAffixes, lineMul, forgeLines, itemPower, setTemplates, rollBossItem, AI_OPTIONS, DEFAULT_AI, sectorOf, AUTO_EVERY, autoSlots, nextAutoSlot, hhmm, CHAT, LOOK_OPTIONS, DEFAULT_LOOK, randomLook, sanitizeLook, MOBS, MOB_IDS, BOSS_WAVES, UPGRADES, ERAS, eraOfWave };
+  return { BASTION, bastionCost, bastionCostText, bastionXp, bastionPlanZone, bastionPlanName, bastionPlanKeys, ACH_CATS, ACHIEVEMENTS, COLLECTION_SIZE, achRewardText, bastionBossCap, miniCostText, isTrophyCost, miniGrelons, PETS, petPower, petMaxHp, petStage, petName, petSprite, petFxText, MINI, miniStats, miniUpgradeCost, miniUpgradeIds, miniJackpotMul, miniDecor, RESOURCES, RES_IDS, TOWER_RES, HARVEST, upgradeResCost, canPay, costText, TOWER_SPECS, WALLS, passiveLines, summonEffects, SUMMON_EVERY, SUMMON_RESPAWN, SUMMON_SECOND_RANK, POST_ULT, SUMMONS, SUMMON_CAP, SUMMON_CAP_MAX, SUMMON_RANK_POWER, requiredRank, summonRanks, summonText, ultUnlocked, SKILL_MODS, bonusText, isConsumable, setSize, BUILDING_VARIANTS, MODES, DIFFICULTIES, equivalentWave, eraFor, HOUSE_RESPEC_REFUND, houseSpent, HOUSE_UPGRADES, HOUSE_SPECIALS, houseCost, houseOf, houseHp, houseHeal, houseSpecial, placeBuilding, SKILLS, SKILL_TREE, INITIATION, startedBranch, SKILL_MAX_RANK, skillsOfFamily, skillPoints, skillBonus, BUILDINGS, buildingPos, BALANCE, NET, WORLD, PALETTE, CLASSES, BASE_CLASSES, CLASS_IDS, specsOf, PROGRESSION, ATTRIBUTES, ATTR_IDS, emptyAttrs, computeStats, familyOf, SLOTS, SLOT_NAMES, RARITIES, rollRarity, GLACONS, recycleValue, SETS, TEMPLATES, STAT_NAMES, canUse, itemStats, itemName, gearFor, setBonuses, itemLook, WEAPON_METAL, SET_SLOTS, SET_JEWELS, SHARDS, TRASH, GUIDE, FORGE, forgeCost, forgeShardsSpent, recycleShards, FUSION, BOSS_LOOT, STAT_WEIGHT, SLOT_BUDGET, AFFIXES, AFFIX_COUNT, JEWEL_AFFIX_COUNT, JEWEL_AFFIX_MUL, rollAffixes, itemAffixes, lineMul, forgeLines, itemPower, setTemplates, rollBossItem, AI_OPTIONS, DEFAULT_AI, harvestPrio, sectorOf, AUTO_EVERY, autoSlots, nextAutoSlot, hhmm, CHAT, LOOK_OPTIONS, DEFAULT_LOOK, randomLook, sanitizeLook, MOBS, MOB_IDS, BOSS_WAVES, UPGRADES, ERAS, eraOfWave };
 });

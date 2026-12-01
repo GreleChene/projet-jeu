@@ -74,8 +74,9 @@ module.exports = {
     if (!n || n.amt <= 0 || h.hvT <= 0) {
       h.hvT = 1.5;
       // préfère la ressource dont l'équipe a besoin : principale de la tour, et celles dont la réserve est basse
-      const r = this.run, main = GD.TOWER_RES[r.towerSpec];
-      const want = (k) => (main ? (k === main ? 2.5 : 1) : 1.4) / (1 + (r.res[k] || 0) / 150);
+      const r = this.run, main = GD.TOWER_RES[r.towerSpec], prio = GD.harvestPrio(h.ai.stance);
+      // posture « baies / bois / pierre en priorité » : cette ressource d'abord (les autres seulement s'il n'en reste plus)
+      const want = (k) => (prio && prio !== 'auto' ? (k === prio ? 10 : 0.3) : (main ? (k === main ? 2.5 : 1) : 1.4) / (1 + (r.res[k] || 0) / 150));
       let best = null, bs = Infinity;
       for (const c of nodes) {
         if (c.amt <= 0 || unsafe(c)) continue;
@@ -93,7 +94,7 @@ module.exports = {
 
   heroIdle(h, dt, speedMul) {
     const st = h.ai.stance;
-    if (st === 'harvest' && this.harvestMove(h, dt, speedMul)) return;
+    if (GD.harvestPrio(st) && this.harvestMove(h, dt, speedMul)) return;
     if (st === 'home') {
       // garde de son habitation : tourne autour d'elle
       const b = this.buildingOfHero(h) || { x: WORLD.CX, y: WORLD.CY };
@@ -345,7 +346,8 @@ module.exports = {
     const st = h.ai.stance, pr = h.ai.target;
     const leash = h.leash + h.range;
     // portée de chasse : les héros vont chercher les monstres plus loin sur la carte
-    const hunt = st === 'offensive' ? 5000 : st === 'balanced' ? 800 : st === 'harvest' ? 150 + h.range : 0;
+    const harv = !!GD.harvestPrio(st);
+    const hunt = st === 'offensive' ? 5000 : st === 'balanced' ? 800 : harv ? 150 + h.range : 0;
     const defR = st === 'defensive' ? 460 : 520;
     // garde de son habitation : seulement les ennemis proches d'elle
     const home = st === 'home' ? this.buildingOfHero(h) || { x: WORLD.CX, y: WORLD.CY } : null;
@@ -363,7 +365,7 @@ module.exports = {
       const dTower = Math.sqrt(dt2);
       if (zone && dh > near && GD.sectorOf(m.x, m.y) !== zone) continue;
       if (home) { if ((m.x - home.x) ** 2 + (m.y - home.y) ** 2 > homeR * homeR) continue; }
-      else if (st === 'harvest') { if (dh > hunt) continue; } // se défend seulement
+      else if (harv) { if (dh > hunt) continue; } // se défend seulement
       else if (dh > hunt && dTower > defR) continue;
       let s;
       switch (pr) {

@@ -163,6 +163,10 @@ function afterWave(u, S, run, opts = {}) {
       else log(run, `Manche ${w} : gardien vaincu (tous les plans de la zone « ${Z.name} » sont déjà trouvés)`);
     }
   }
+  if (w >= B.GLACON_FROM && (w - B.GLACON_FROM) % B.GLACON_EVERY === 0) {
+    u.glacons = (u.glacons || 0) + 1; run.glacons = (run.glacons || 0) + 1;
+    log(run, `Manche ${w} : +1 glaçon 🧊 (mode infini)`);
+  }
   if (!run.refunded && w >= B.REFUND_WAVE - 1) {
     u.gold = (u.gold || 0) + B.REFUND; run.refunded = true;
     log(run, `Manche ${B.REFUND_WAVE} atteinte : ${B.REFUND} Grêlons remboursés 🌨️`);
@@ -185,9 +189,23 @@ function finish(u, S, run, reason, opts = {}) {
   ach.add(u, 'bastionGames'); ach.add(u, 'bastionBuilt', G.st.built); ach.add(u, 'bastionKills', G.st.kills); ach.setMax(u, 'bastionSynergy', G.st.syn || 0);
   run.over = {
     reason, zone: run.zone, wave: G.wave, lostAt: G.lostAt || null, won: G.wave >= B.WIN_WAVE, xp: run.xp, levels,
-    found: run.found || [], eggs: run.eggs, refunded: run.refunded, kills: G.st.kills, built: G.st.built, syn: G.st.syn || 0
+    found: run.found || [], eggs: run.eggs, refunded: run.refunded, kills: G.st.kills, built: G.st.built, syn: G.st.syn || 0, glacons: run.glacons || 0
   };
   run.next = null;
+}
+
+// Mise à jour de la taille de la carte : une partie commencée sur l'ancienne carte ne peut pas continuer.
+// Elle est arrêtée proprement : XP gagnée versée, prix rendu s'il ne l'a pas encore été. Renvoie un message ou null.
+function legacyCheck(u, grantXp) {
+  const S = u && u.bastion, run = S && S.run;
+  if (!run || !run.G || !Array.isArray(run.G.cells) || run.G.cells.length === B.COLS * B.ROWS) return null;
+  S.run = null;
+  if (run.over) return null; // partie déjà finie : seul le récapitulatif disparaît
+  const xp = run.xp || 0, back = run.refunded ? 0 : B.PRICE;
+  if (xp && grantXp) grantXp(u, xp);
+  u.gold = (u.gold || 0) + back;
+  S.games = (S.games || 0) + 1;
+  return `🏰 La carte du Bastion s’agrandit : ta partie en cours (manche ${run.G.wave}) a été arrêtée. +${xp} XP${back ? ` et ${back} Grêlons rendus` : ''}.`;
 }
 
 // Autres actions : continue (mode infini après la victoire) · victory (terminer après la victoire) · abandon · close
@@ -234,4 +252,4 @@ function ladder(users) {
     .slice(0, 10).map((u) => ({ pseudo: u.pseudo, title: ach.titleOf(u), wave: u.bastion.best[z], wins: (u.bastion.wins || {})[z] || 0 }))]));
 }
 
-module.exports = { BastionError, ensure, start, applyOps, launch, ability, endWave, act, givePlans, dropPlans, planCandidates, publicState, ladder, zoneOpen };
+module.exports = { BastionError, legacyCheck, ensure, start, applyOps, launch, ability, endWave, act, givePlans, dropPlans, planCandidates, publicState, ladder, zoneOpen };

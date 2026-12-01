@@ -281,6 +281,13 @@ function bastionReply(res, u, fn, light) {
 }
 app.get('/api/bastion', auth, (req, res) => res.json({ bastion: bastion.publicState(req.user) }));
 app.get('/api/bastion/ladder', auth, (req, res) => res.json({ ladder: bastion.ladder(db.allUsers()) }));
+// classement des mini-jeux : meilleure salle atteinte dans chaque mini-jeu (10 premiers), puis nombre d'expéditions
+app.get('/api/mini/ladder', auth, (req, res) => {
+  const users = db.allUsers().filter((u) => !u.banned && u.mini && u.mini.best);
+  res.json({ ladder: Object.fromEntries(Object.keys(GD.MINI.MODES).map((k) => [k, users.filter((u) => (u.mini.best[k] || 0) > 0)
+    .sort((a, b) => b.mini.best[k] - a.mini.best[k] || ach.value(b, 'expeditions') - ach.value(a, 'expeditions'))
+    .slice(0, 10).map((u) => ({ pseudo: u.pseudo, title: ach.titleOf(u), room: u.mini.best[k], runs: ach.value(u, 'expeditions') }))])) });
+});
 app.post('/api/bastion/start', auth, (req, res) => bastionReply(res, req.user, () => { bastion.start(req.user, String((req.body || {}).zone)); }));
 app.post('/api/bastion/act', auth, (req, res) => {
   const u = req.user, b = req.body || {}, a = String(b.action || '');
@@ -950,6 +957,8 @@ io.on('connection', (socket) => {
 });
 
 // récompenses de fin de partie : notification au joueur
+// Bastion : parties commencées sur l'ancienne carte (plus petite) arrêtées proprement au démarrage
+for (const u of db.allUsers()) { const msg = bastion.legacyCheck(u, (pu, xp) => game.grantXp(pu, xp)); if (msg) { PF.pushNotif(u, msg); db.markDirty(); } }
 // récompenses restées en attente (serveur arrêté en pleine partie) : versées au redémarrage
 for (const u of db.allUsers()) if (u.pending) game.settlePending(u);
 game.onPayout = (u, r) => notify(u.id, `🎁 Fin de partie : +${r.xp} XP, +${r.gold} Grêlons, +${r.glacons} glaçon(s)${r.levels ? ` · +${r.levels} niveau(x) !` : ''}`);

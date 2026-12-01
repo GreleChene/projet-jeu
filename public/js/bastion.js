@@ -12,7 +12,7 @@
 
   let S = null;        // état du serveur (accueil, plans, partie)
   let V = null;        // partie affichée
-  let busy = false, ladder = null, ladderZone = Object.keys(B.ZONES)[0], plansZone = Object.keys(B.ZONES)[0];
+  let busy = false, plansZone = Object.keys(B.ZONES)[0];
   let queue = Promise.resolve(); // requêtes envoyées une par une, dans l'ordre
   const enqueue = (fn) => (queue = queue.then(fn).catch((e) => console.warn('Bastion', e)));
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -193,7 +193,6 @@
       Sound.stopMusic();
       document.body.classList.remove('bs-noscroll');
       root.replaceChildren(lobby());
-      if (!ladder) loadLadder();
     }
   }
 
@@ -257,7 +256,7 @@
           el('span', { class: 'chip' }, `🎮 ${S.games} partie${S.games > 1 ? 's' : ''}`))),
       el('div', { class: 'grid three' }, ...cards),
       plansPanel(),
-      el('div', { class: 'panel' }, el('h2', {}, '🏆 Meilleurs bastions'), el('nav', { class: 'tabs', id: 'bsLadderTabs' }), el('div', { class: 'table-wrap' }, el('table', { id: 'bsLadder' }))),
+      el('p', { class: 'small muted' }, '🏆 Le classement des meilleurs bastions est dans l’onglet Classement (rubrique 👥 Communauté).'),
       rulesPanel());
   }
   async function startGame(zone) {
@@ -319,27 +318,16 @@
   }
   function closeOverlay() { if (V) V.plansOpen = false; const o = $('#bsOverlay'); if (o) o.classList.add('hidden'); renderPanel(); }
 
-  async function loadLadder() {
-    try { ladder = (await api('/api/bastion/ladder')).ladder; renderLadder(); } catch (e) { /* hors ligne */ }
-  }
-  function renderLadder() {
-    const tabs = $('#bsLadderTabs'), table = $('#bsLadder');
-    if (!tabs || !table || !ladder) return;
-    tabs.replaceChildren(...Object.entries(B.ZONES).map(([k, Z]) => el('button', { class: ladderZone === k ? 'active' : '', onclick: () => { ladderZone = k; renderLadder(); } }, `${Z.icon} ${Z.name}`)));
-    const rows = ladder[ladderZone] || [];
-    table.replaceChildren(el('tr', {}, el('th', {}, '#'), el('th', {}, 'Joueur'), el('th', {}, 'Manches survécues'), el('th', {}, 'Victoires')),
-      ...(rows.length ? rows.map((r, i) => el('tr', {}, el('td', {}, String(i + 1)), el('td', {}, r.pseudo, r.title ? el('span', { class: 'small muted' }, ` « ${r.title} »`) : ''), el('td', {}, String(r.wave)), el('td', {}, String(r.wins))))
-        : [el('tr', {}, el('td', { colspan: 4, class: 'muted' }, 'Personne n’a encore défendu cette zone.'))]));
-  }
 
   function rulesPanel() {
     const zones = Object.values(B.ZONES).map((z) => `${z.icon} ${z.name}`).join(', puis ');
     return el('div', { class: 'panel small' }, el('h2', {}, 'Comment ça marche'),
       el('ul', {},
-        el('li', {}, `Une partie coûte ${B.PRICE} Grêlons ; atteindre la manche ${B.REFUND_WAVE} (survivre aux ${B.REFUND_WAVE - 1} premières) en rend ${B.REFUND}. Survivre à la manche ${B.WIN_WAVE}, c’est la victoire : la zone suivante se débloque, et tu peux continuer en mode infini.`),
+        el('li', {}, `Une partie coûte ${B.PRICE} Grêlons ; atteindre la manche ${B.REFUND_WAVE} (survivre aux ${B.REFUND_WAVE - 1} premières) en rend ${B.REFUND}. Survivre à la manche ${B.WIN_WAVE}, c’est la victoire : la zone suivante se débloque, et tu peux continuer en mode infini (1 glaçon 🧊 à la manche ${B.GLACON_FROM}, puis toutes les ${B.GLACON_EVERY} manches).`),
         el('li', {}, `Zones, de plus en plus difficiles : ${zones}. La carte (${B.COLS} × ${B.ROWS} cases) est tirée au hasard à chaque partie : ta tour principale est au milieu, et un chemin sinueux y mène depuis un bord, entouré d’herbe, d’arbres, de rochers et de filons d’or.`),
         el('li', {}, 'Entre deux vagues, prends tout ton temps : construis, améliore (3 niveaux, puis une spécialisation au choix), vends (remboursé en entier tant que la vague suivante n’a pas commencé, 70 % ensuite), défriche un arbre ou un rocher (contre de l’or) et améliore la tour principale : plus de PV, un tir plus fort, un territoire plus grand, des bâtiments de plus haut niveau et des capacités à lancer pendant les vagues.'),
         el('li', {}, 'La tour principale tire sur une grande zone, presque tout le territoire de départ. Les bâtiments d’attaque frappent dans leur zone d’attaque (affichée quand tu les choisis). Les bâtiments de support ralentissent, révèlent les camouflés, bloquent le chemin ou soignent ; la production donne du bois et de la pierre, la richesse de l’or, après chaque vague.'),
+        el('li', {}, `💗 Soin d’urgence (pendant une vague) : rend ${Math.round(B.ABILITIES.soin.heal * 100)} % des PV de la tour principale contre de l’or ; il coûte ${B.ABILITIES.soin.cost.base} or + ${B.ABILITIES.soin.cost.perSec} or par seconde écoulée dans la manche, ×${String(B.ABILITIES.soin.cost.mul).replace('.', ',')} à chaque nouvel usage dans la même manche.`),
         el('li', {}, 'Synergies : deux bâtiments qui se touchent (côté commun) se renforcent — bannière et phare pour les tours voisines, scierie et arbres, carrière et rochers, marché entouré de commerces, fermes et tavernes pour les casernes… Les liens actifs sont affichés sur la carte.'),
         el('li', {}, 'Monstres : normaux, rapides, blindés (armure : la magie l’ignore), volants (droit vers la tour, hors de portée des catapultes), séparateurs, soigneurs et camouflés (il faut un phare). Un gardien toutes les 10 manches. Chaque monstre qui atteint la tour lui fait perdre des PV.'),
         el('li', {}, `Plans : chaque zone a les siens (bâtiments et spécialisations) ; chaque gardien vaincu en lâche un, tiré au hasard parmi ceux que tu n’as pas encore (jamais de doublon). Récompenses aussi : de l’XP à chaque manche gagnée (versée en fin de partie) et parfois un œuf de familier (${Math.round(B.EGG_CHANCE * 100)} %) sur un gardien. Les ressources de la partie (or, bois, pierre) disparaissent à la fin : le Bastion ne rapporte pas de ressources des mini-jeux.`),
@@ -918,6 +906,9 @@
     const key = [G.wave, G.phase, Math.floor(G.res.or), G.res.bois, G.res.pierre, Math.ceil(G.castle.hp), max, G.W ? G.W.mobs.length : -1, V.speed, V.paused, V.ending].join('|');
     // recharges des capacités (affichées chaque dixième de seconde)
     if (G.W) for (const id of Object.keys(B.ABILITIES)) { const btn = $(`#bsAb_${id}`); if (!btn) continue; const left = Math.max(0, ((G.W.abil[id] || 0) - G.W.tick) * DT); const lab = btn.querySelector('.cd'); if (lab) lab.textContent = left > 0 ? `${Math.ceil(left)} s` : ''; btn.classList.toggle('cooling', left > 0); }
+    // soin d'urgence : prix du moment (grandit avec le temps de la manche), en rouge si l'or manque
+    const sc = $('#bsAb_soin .bs-soin-cost');
+    if (sc && G.W) { const cost = BS.soinCost(G); sc.textContent = ` ${cost} 🪙`; sc.classList.toggle('bad', (G.res.or || 0) < cost); }
     if (key === hudCache) return;
     hudCache = key;
     const set = (id, txt) => { const e = $('#' + id); if (e && e.textContent !== txt) e.textContent = txt; };
@@ -944,8 +935,8 @@
       el('button', { class: 'small', disabled: !wave, onclick: () => { V.paused = !V.paused; renderBars(); } }, V.paused ? '▶️ Reprendre' : '⏸️ Pause'));
     const abil = Object.entries(B.ABILITIES).map(([id, Ab]) => {
       const ok = G.castle.lvl >= Ab.level;
-      return el('button', { class: 'small bs-ab' + (V.targeting === id ? ' selected' : ''), id: `bsAb_${id}`, disabled: !ok || !wave || V.ending, title: ok ? Ab.desc : `Tour principale niveau ${Ab.level}`, onclick: () => useAbility(id) },
-        `${Ab.icon} ${ok ? Ab.name : `niv. ${Ab.level}`}`, el('span', { class: 'cd' }));
+      return el('button', { class: 'small bs-ab' + (V.targeting === id ? ' selected' : '') + (id === 'soin' ? ' bs-soin' : ''), id: `bsAb_${id}`, disabled: !ok || !wave || V.ending, title: ok ? Ab.desc : `Tour principale niveau ${Ab.level}`, onclick: () => useAbility(id) },
+        `${Ab.icon} ${ok ? Ab.name : `niv. ${Ab.level}`}`, el('span', { class: 'cd' }), id === 'soin' ? el('span', { class: 'bs-soin-cost' }) : '');
     });
     const launch = G.phase === 'build'
       ? el('button', { class: 'primary bs-launch', disabled: V.ending, onclick: launchWave, title: 'Espace' }, `⚔️ Lancer la manche ${G.wave + 1}`)
@@ -985,7 +976,7 @@
     const G = V.G, sel = V.sel;
     // le panneau se place du côté opposé à la case choisie
     const col = sel ? (sel.kind === 'cell' ? sel.c : sel.kind === 'b' ? (BS.byId(G, sel.id) || { c: 0 }).c : G.castle.c) : COLS;
-    panel.classList.toggle('left', col >= COLS / 2);
+    void col; panel.classList.remove('left'); // toujours à droite : les boutons ne changent jamais de place
     panel.classList.toggle('hidden', !sel);
     if (!sel) { panel.replaceChildren(); return; }
     const close = el('button', { class: 'small bs-close', onclick: cancel, title: 'Fermer (Échap)' }, '✕');
@@ -1035,33 +1026,47 @@
     return rows.length ? el('ul', { class: 'bs-syn' }, ...rows) : el('p', { class: 'small muted' }, 'Aucune synergie : place-le contre des bâtiments complémentaires (côté commun).');
   }
 
+  // coût total pour monter un bâtiment jusqu'au niveau 3 (bouton « Max »)
+  function maxCost(b) {
+    const tot = {};
+    for (let l = b.lvl + 1; l <= 3; l++) for (const [k, n] of Object.entries(GD.bastionCost(b.t, l) || {})) tot[k] = (tot[k] || 0) + n;
+    return tot;
+  }
+  let sellArm = null; // vente en deux temps : un 1er clic arme le bouton, un 2e (dans les 3 s) confirme
   function buildingPanel(G, b) {
     const T = B.BUILDINGS[b.t], i = G.b.indexOf(b), s = (G.W && G.W.bs[i]) || BS.stats(G, b), wave = G.phase !== 'build';
-    const out = [
-      el('div', { class: 'bs-ph' }, BA.iconCanvas(b.t, b.lvl, b.spec, 52), el('div', {}, el('h3', {}, `${T.icon} ${T.name}`), el('div', { class: 'small muted' }, `${B.CATS[T.cat].icon} ${B.CATS[T.cat].name} · niveau ${b.lvl}${b.spec ? ` · ${T.specs[b.spec].icon} ${T.specs[b.spec].name}` : ''}`))),
-      el('p', { class: 'small' }, T.desc),
-      el('ul', { class: 'bs-stats' }, ...statLines(G, b, s).map((l) => el('li', {}, l))),
-      el('h4', {}, 'Synergies'), synBlock(G, b, s, BS.synergiesGiven(G, b))
-    ];
-    if (wave) { out.push(el('p', { class: 'small muted' }, 'Pendant la vague : regarde, et utilise les capacités de la tour principale.')); return out; }
-    if (b.lvl < 3) {
+    const head = el('div', { class: 'bs-ph' }, BA.iconCanvas(b.t, b.lvl, b.spec, 52), el('div', {}, el('h3', {}, `${T.icon} ${T.name}`), el('div', { class: 'small muted' }, `${B.CATS[T.cat].icon} ${B.CATS[T.cat].name} · niveau ${b.lvl}${b.spec ? ` · ${T.specs[b.spec].icon} ${T.specs[b.spec].name}` : ''}`)));
+    // zone d'actions : toujours juste sous l'en-tête (même place pour chaque bâtiment)
+    const act = el('div', { class: 'bs-actzone' });
+    if (wave) act.append(el('p', { class: 'small muted' }, 'Pendant la vague : regarde, et utilise les capacités de la tour principale.'));
+    else if (b.lvl < 3) {
       const err = BS.upgradeError(G, b), nb = { ...b, lvl: b.lvl + 1 };
-      const ns = BS.stats(G, nb);
-      const diff = statLines(G, nb, ns)[0];
-      out.push(el('div', { class: 'bs-act' }, el('div', { class: 'small' }, `Niveau ${b.lvl + 1} : ${diff || ''}`),
-        el('button', { class: 'primary', disabled: !!err, title: err || '', onclick: () => doOp(['u', b.id], 'upgrade') }, `⬆️ Améliorer `, costEl(G, GD.bastionCost(b.t, b.lvl + 1))),
-        err && err !== 'Pas assez de ressources' ? el('div', { class: 'small bs-err' }, err) : ''));
+      const diff = statLines(G, nb, BS.stats(G, nb))[0];
+      const mc = maxCost(b), canMax = b.lvl <= 1 && !err && Object.entries(mc).every(([k, n]) => (G.res[k] || 0) >= n);
+      act.append(el('div', { class: 'small' }, `Niveau ${b.lvl + 1} : ${diff || ''}`),
+        el('div', { class: 'bs-actrow' },
+          el('button', { class: 'primary', disabled: !!err, title: err || '', onclick: () => doOp(['u', b.id], 'upgrade') }, '⬆️ Améliorer ', costEl(G, GD.bastionCost(b.t, b.lvl + 1))),
+          b.lvl <= 1 ? el('button', { class: 'bs-max', disabled: !canMax, title: canMax ? 'Améliorer jusqu’au niveau 3 d’un coup' : 'Il faut les ressources des deux niveaux', onclick: () => { for (let l = b.lvl; l < 3; l++) if (!doOp(['u', b.id], 'upgrade')) break; } }, '⏫ Max ', costEl(G, mc)) : ''),
+        err && err !== 'Pas assez de ressources' ? el('div', { class: 'small bs-err' }, err) : '');
     } else if (!b.spec) {
-      out.push(el('h4', {}, 'Spécialisation (niveau 4)'));
+      act.append(el('div', { class: 'small' }, el('b', {}, 'Spécialisation (niveau 4)'), ' — ', costEl(G, GD.bastionCost(b.t, 4))));
       for (const [k, sp] of Object.entries(T.specs)) {
         const err = BS.specError(G, b, k);
-        out.push(el('div', { class: 'bs-act' }, el('div', { class: 'small' }, `${sp.icon} `, el('b', {}, sp.name), ` — ${sp.desc}`),
-          el('button', { disabled: !!err, title: err || '', onclick: () => doOp(['s', b.id, k], 'spec') }, 'Choisir ', costEl(G, GD.bastionCost(b.t, 4))),
-          err && err !== 'Pas assez de ressources' ? el('div', { class: 'small bs-err' }, err) : ''));
+        act.append(el('div', { class: 'bs-actrow' }, el('button', { disabled: !!err, title: err || sp.desc, onclick: () => doOp(['s', b.id, k], 'spec') }, `${sp.icon} ${sp.name}`), el('span', { class: 'small' }, sp.desc)),
+          err && err !== 'Pas assez de ressources' ? el('div', { class: 'small bs-err' }, err) : '');
       }
+    } else act.append(el('p', { class: 'small muted' }, 'Niveau maximal atteint.'));
+    const out = [head, act,
+      el('p', { class: 'small' }, T.desc),
+      el('ul', { class: 'bs-stats' }, ...statLines(G, b, s).map((l) => el('li', {}, l))),
+      el('h4', {}, 'Synergies'), synBlock(G, b, s, BS.synergiesGiven(G, b))];
+    if (!wave) {
+      const back = BS.sellValue(b), armed = sellArm && sellArm.id === b.id && Date.now() - sellArm.t < 3000;
+      out.push(el('div', { class: 'bs-sell' }, el('button', { class: 'small' + (armed ? ' danger' : ''), onclick: () => {
+        if (!armed) { sellArm = { id: b.id, t: Date.now() }; renderPanel(); setTimeout(() => { if (sellArm && sellArm.id === b.id) { sellArm = null; renderPanel(); } }, 3000); return; }
+        sellArm = null; doOp(['x', b.id], 'sell'); V.sel = null; renderPanel();
+      } }, armed ? '⚠️ Confirmer la vente (' : '💰 Vendre (', costText(back) || 'rien', ')')));
     }
-    const back = BS.sellValue(b);
-    out.push(el('div', { class: 'bs-act' }, el('button', { class: 'small', onclick: () => { doOp(['x', b.id], 'sell'); V.sel = null; renderPanel(); } }, '💰 Vendre (', costText(back) || 'rien', ')')));
     return out;
   }
 
@@ -1161,7 +1166,7 @@
       el('div', { class: 'reward-list' },
         line('✨', 'Expérience', `+${o.xp} XP`), o.levels ? line('⬆️', 'Niveaux gagnés', `+${o.levels}`) : '',
         line('📜', 'Plans trouvés', o.found && o.found.length ? o.found.map((k) => GD.bastionPlanName(k)).join(', ') : 'aucun'), o.eggs ? line('🥚', 'Œufs de familier', `+${o.eggs}`) : '',
-        line('🌨️', 'Grêlons', o.refunded ? `${B.REFUND} remboursés` : 'non remboursés'),
+        line('🌨️', 'Grêlons', o.refunded ? `${B.REFUND} remboursés` : 'non remboursés'), o.glacons ? line('🧊', 'Glaçons (mode infini)', `+${o.glacons}`) : '',
         line('💀', 'Monstres vaincus', String(o.kills)), line('🔨', 'Bâtiments construits', String(o.built)), line('🔗', 'Synergies (au plus)', String(o.syn))),
       el('div', { class: 'mini-panel-btns' }, el('span', { class: 'spacer' }), el('button', { class: 'primary', onclick: () => { V = null; send('/api/bastion/act', { action: 'close' }); } }, 'Retour au Bastion'))
     ]);

@@ -331,3 +331,40 @@ test('bastion : plafond de plans par gardien (30 % / 30 % / le reste), un œuf r
   assert.strictEqual(u.bastion.bossPlans['champ:0'], cap0, 'plafond atteint');
   assert.strictEqual(u.bastion.unlocked.length, cap0, `pas plus de ${cap0} plans du premier gardien`);
 });
+
+test('bastion : soin d’urgence (or, coût croissant), glaçons du mode infini, arrêt des parties de l’ancienne carte', () => {
+  // soin d'urgence : pendant la vague, payé en or, de plus en plus cher
+  const G = BS.newGame('champ', 4242, []);
+  G.res.or = 1000;
+  assert.ok(BS.useAbility(G, 'soin', 0, 0), 'pas en dehors d’une vague');
+  BS.launch(G);
+  assert.match(BS.useAbility(G, 'soin', 0, 0), /déjà tous ses PV/);
+  const max = BS.castleMax(G);
+  G.castle.hp = Math.round(max / 2);
+  const c0 = BS.soinCost(G);
+  assert.strictEqual(c0, B.ABILITIES.soin.cost.base);
+  assert.strictEqual(BS.useAbility(G, 'soin', 0, 0), null);
+  assert.strictEqual(G.res.or, 1000 - c0);
+  assert.strictEqual(G.castle.hp, Math.round(max / 2) + Math.round(max * B.ABILITIES.soin.heal));
+  for (let i = 0; i < 200; i++) BS.step(G);
+  const c1 = BS.soinCost(G);
+  assert.ok(c1 > c0 * B.ABILITIES.soin.cost.mul, 'plus cher avec le temps et après un usage');
+  G.res.or = c1 - 1;
+  assert.match(BS.useAbility(G, 'soin', 0, 0), /Il faut/);
+  // glaçons : manche 40 (mode infini)
+  const u = user(100), T = 1e12;
+  const run = bastion.start(u, 'champ', { now: T, rnd: () => 0.5 });
+  run.G.wave = 39; run.G.infinite = true; run.G.castle.hp = 1e9;
+  const before = u.glacons || 0;
+  bastion.launch(u, T); bastion.endWave(u, { now: T + 7200e3, rnd: () => 0.9 });
+  assert.strictEqual(run.G.wave, 40);
+  assert.strictEqual((u.glacons || 0) - before, 1);
+  // partie commencée sur l'ancienne carte : arrêtée, XP versée, prix rendu
+  const v = user(0), w = bastion.start(user(200), 'champ', { now: T });
+  v.bastion = { run: { ...w, G: { ...w.G, cells: new Array(24 * 14).fill(0), wave: 12 }, xp: 300, refunded: false } };
+  let xp = 0;
+  const msg = bastion.legacyCheck(v, (pu, n) => { xp += n; });
+  assert.match(msg, /arrêtée/);
+  assert.strictEqual(xp, 300); assert.strictEqual(v.gold, B.PRICE); assert.strictEqual(v.bastion.run, null);
+  assert.strictEqual(bastion.legacyCheck(u, () => {}), null, 'une partie sur la nouvelle carte continue');
+});

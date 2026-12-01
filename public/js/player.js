@@ -1876,8 +1876,20 @@
       ...(rows.length ? rows.map((r, i) => el('tr', {}, el('td', {}, i + 1), el('td', {}, r.pseudo, r.title ? el('div', { class: 'tiny ach-title' }, `« ${r.title} »`) : ''), el('td', {}, r.wave), el('td', {}, r.wins)))
         : [el('tr', {}, el('td', { colspan: 4, class: 'muted' }, 'Personne n’a encore joué dans cette zone.'))]));
   }
+  // Classement des mini-jeux : meilleure salle par mini-jeu
+  let miniLadder = null, miniLadderMode = Object.keys(GD.MINI.MODES)[0];
+  function renderMiniLadder() {
+    if (!miniLadder) return;
+    $('#ldMiniTabs').replaceChildren(...Object.entries(GD.MINI.MODES).map(([k, M]) => el('button', { class: 'small' + (miniLadderMode === k ? ' active' : ''), onclick: () => { miniLadderMode = k; renderMiniLadder(); } }, `${M.icon} ${M.name}`)));
+    const rows = miniLadder[miniLadderMode] || [];
+    $('#ldMini').replaceChildren(
+      el('tr', {}, el('th', {}, '#'), el('th', {}, 'Pseudo'), el('th', {}, 'Meilleure salle'), el('th', {}, 'Expéditions')),
+      ...(rows.length ? rows.map((r, i) => el('tr', {}, el('td', {}, i + 1), el('td', {}, r.pseudo, r.title ? el('div', { class: 'tiny ach-title' }, `« ${r.title} »`) : ''), el('td', {}, r.room), el('td', {}, r.runs)))
+        : [el('tr', {}, el('td', { colspan: 4, class: 'muted' }, 'Personne n’a encore exploré ce mini-jeu.'))]));
+  }
   async function loadLadder() {
     api('/api/bastion/ladder').then((d) => { bsLadder = d.ladder; renderBsLadder(); }).catch(() => {});
+    api('/api/mini/ladder').then((d) => { miniLadder = d.ladder; renderMiniLadder(); }).catch(() => {});
     const { top } = await api('/api/leaderboard');
     $('#ladder').replaceChildren(
       el('tr', {}, el('th', {}, '#'), el('th', {}, 'Pseudo'), el('th', {}, 'Classe'), el('th', {}, 'Niveau'), el('th', {}, 'Meilleure manche'), el('th', {}, 'Éliminations')),
