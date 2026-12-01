@@ -108,26 +108,37 @@ function transfer(a, b, allUsers, what) {
 }
 
 /* ---------------- Vraisemblance des expéditions ---------------- */
-// Limites hautes (généreuses) de ce qu'un héros peut faire en une seconde dans une expédition
-function miniLimits(run) {
-  const H = MINI.HERO;
+// Limites hautes (généreuses) de ce qu'un héros peut faire en une seconde dans une expédition (R : la salle)
+function miniLimits(run, R) {
+  const H = MINI.HERO, HV = MINI.HV, W = GD.miniWeapon(run.weapon);
   const fx = {};
   for (const p of run.pets || []) for (const [k, v] of Object.entries(GD.petPower(p.kind, p.rarity))) fx[k] = (fx[k] || 0) + v;
   const base = (run.dmg || MINI.BASE.dmg) * (1 + ((run.buff && run.buff.dmg) || 0) + Math.min(0.3, fx.rally || 0));
   const critMul = 2; // au pire, que des coups critiques
   const markMul = 1 + Math.min(0.5, fx.mark || 0);
-  const atkPerSec = (1 + (run.haste || 0)) / Math.min(H.atkCd, H.shotCd);
-  const hit = base * critMul * markMul;
-  // coups, compétence, familiers (morsure, zone, poison / brûlure), marge de sécurité ×1,5
+  const haste = 1 + (run.haste || 0);
+  const atkPerSec = haste / Math.min(W.cd, H.atkCd, H.shotCd);
+  // arme : dégâts par coup (au moins ceux de l'épée), brûlure et carreaux qui traversent
+  const hit = base * Math.max(1, W.dmg) * critMul * markMul * (1 + (W.burn || 0) + (W.pierce ? 0.5 : 0));
+  // coups, compétence, familiers (morsure, zone, poison / brûlure), dangers de la zone (arbres, éboulements, pièges, essaims),
+  // marge de sécurité ×1,5
   const pets = base * ((fx.bite || 0) / 1.2 + (fx.aoe || 0) / 3 + (fx.poison || 0) + (fx.burn || 0));
-  const dps = (hit * (atkPerSec + 2.2 / H.skillCd) + pets) * 1.5;
-  const harvestRate = (MINI.HARVEST.perHit * (1 + Math.min(0.5, fx.loot || 0)) * atkPerSec + (fx.sniff ? 0.5 * (run.pets || []).length : 0)) * 1.5;
+  const env = R && (R.rocks || (R.traps || []).length || (R.hives || []).length || R.mode === 'foret') ? base * 2 : 0;
+  const dps = (hit * (atkPerSec + 2.2 / H.skillCd) + pets + env) * 1.5;
+  // récolte : coup après coup (récolte rapide), ou un point entier par mini-jeu (×1,5 au mieux, plus avec l'outil de la zone)
+  const loot = 1 + Math.min(0.5, fx.loot || 0), sniff = fx.sniff ? 0.5 * (run.pets || []).length : 0;
+  const perHit = MINI.HARVEST.perHit * loot * (haste / H.atkCd);
+  const capMul = HV.MAX * (1 + HV.TOOL * (run.tool || 0)) * loot;
+  const nodeMax = R && R.nodes && R.nodes.length ? Math.max(...R.nodes.map((n) => n.amt)) : 6;
+  const perGame = (nodeMax * capMul) / (HV.MIN_TIME[run.mode] || 2);
+  const harvestRate = (Math.max(perHit, perGame) + sniff) * 1.5;
   const healRate = Math.min(0.08 * 2, fx.heal || 0) / 4; // part des PV max par seconde (soins des familiers)
   // contact : les monstres et les points de récolte sont loin de l'entrée ; il faut au moins s'approcher ou que le tir arrive
   return { dps, harvestRate, healRate, aoe: 4, contact: 0.4 };
 }
 // Moment le plus tôt (en secondes depuis l'entrée dans la salle) où un renfort numéro j peut exister
 function reinfEarliest(room, j, X) {
+  if (room.noReinf) return Infinity; // salle d'événement : jamais de renfort
   if (room.boss < 0) return X.reinfAfter(room.room) + Math.floor(j / MINI.REINFORCE.count) * MINI.REINFORCE.every;
   const B = room.mobs[0];
   if (!B || !B.boss || !(B.abil || []).includes('summon')) return Infinity; // élite : jamais de renfort

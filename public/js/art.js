@@ -294,8 +294,9 @@
     const hx = 19, hy = Y + 19;
     if (!atk) { G.rect(18, Y + 16, 2, 3, sleeve); G.rect(19, Y + 18, 2, 2, skin); }
     else { G.rect(18, Y + 16, 4, 2, sleeve); G.rect(21, Y + 16, 2, 2, skin); }
-    drawWeaponPx(G, c.weapon, atk ? 22 : hx + 1, atk ? Y + 16 : hy - 1, atk, wTier, c.color);
-    if (c.weapon === 'daggers') drawWeaponPx(G, 'daggers', 10, Y + 22, false, wTier, c.color);
+    const wpx = o.weaponPx || c.weapon; // arme imposée (mini-jeux : arme d'expédition, indépendante de la classe)
+    drawWeaponPx(G, wpx, atk ? 22 : hx + 1, atk ? Y + 16 : hy - 1, atk, wTier, o.weaponCol || c.color);
+    if (wpx === 'daggers') drawWeaponPx(G, 'daggers', 10, Y + 22, false, wTier, c.color);
     return G.g;
   }
 
@@ -440,7 +441,7 @@
   const HERO_CACHE = new Map();
   function heroPixelCanvas(o, eq, frame, p) {
     const L = GD.sanitizeLook(o.look);
-    const key = o.cls + '|' + Object.values(L).join('.') + '|' + heroGearKey(eq) + '|' + frame + '|' + p + '|' + (o.zombie ? 1 : 0) + '|' + (o.attack > 0.2 ? 1 : 0);
+    const key = o.cls + '|' + Object.values(L).join('.') + '|' + heroGearKey(eq) + '|' + frame + '|' + p + '|' + (o.zombie ? 1 : 0) + '|' + (o.attack > 0.2 ? 1 : 0) + '|' + (o.weaponPx || '') + (o.weaponCol || '');
     let c = HERO_CACHE.get(key);
     if (c) return c;
     if (HERO_CACHE.size > 1500) HERO_CACHE.clear();

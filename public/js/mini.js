@@ -1,7 +1,9 @@
 /* Onglet « Mini-jeux » : expéditions solo en temps réel, vues du dessus (caverne, forêt, clairière).
  * La salle est simulée dans la page (shared/expedition.js) ; le serveur valide les rapports et garde l'inventaire.
- * Commandes : ZQSD / flèches, clic gauche = attaquer ou récolter vers la souris, clic droit = bouclier (parade),
- * Maj = sprint, Espace = roulade (invulnérable 1 s), E = compétence, A = potion, F = seau ou charrette, Échap = pause. Sur téléphone : joystick et boutons. */
+ * Commandes : ZQSD / flèches, clic gauche = attaquer, ou lancer la récolte du point visé (mini-jeu propre à la zone, temps ralenti),
+ * clic droit = bouclier (parade), Maj = sprint, Espace = roulade (invulnérable 1 s ; pendant une récolte : on lâche tout),
+ * E = compétence, A = potion, F = seau / charrette (ou le marchand), Échap = pause. Sur téléphone : joystick et boutons.
+ * Au camp : améliorations, outils de zone, armurerie (armes d'expédition à fabriquer ou à débloquer), familiers. */
 (function () {
   'use strict';
   const GD = window.GameData, M = GD.MINI, A = window.Art, X = window.Expedition, D = window.MiniDecor;
@@ -70,7 +72,22 @@
       reinforce: (c) => { [220, 196].forEach((f, i) => tone(c, f, 0.3, 'sawtooth', 0.1, i * 0.18)); noise(c, 0.4, 0.12, 0, 400, 'lowpass'); },
       elite: (c) => { [110, 104, 98].forEach((f, i) => tone(c, f, 0.4, 'sawtooth', 0.12, i * 0.22)); noise(c, 0.6, 0.15, 0, 300, 'lowpass'); },
       victory: (c) => { [523, 659, 784, 1046].forEach((f, i) => tone(c, f, 0.3, 'square', 0.08, i * 0.11)); tone(c, 1046, 0.6, 'triangle', 0.1, 0.44); },
-      death: (c) => { [392, 349, 311, 262].forEach((f, i) => tone(c, f, 0.45, 'triangle', 0.13, i * 0.25)); }
+      death: (c) => { [392, 349, 311, 262].forEach((f, i) => tone(c, f, 0.45, 'triangle', 0.13, i * 0.25)); },
+      // récolte en mini-jeu et zones
+      strike: (c) => { const p = r(); tone(c, 1500 * p, 0.12, 'square', 0.1); noise(c, 0.08, 0.4, 0, 2800, 'highpass'); },
+      perfect: (c) => { [1047, 1319, 1568].forEach((f, i) => tone(c, f, 0.16, 'triangle', 0.13, i * 0.045)); noise(c, 0.06, 0.3, 0, 5000, 'highpass'); },
+      miss: (c) => { tone(c, 140, 0.16, 'sine', 0.3, 0, -60); noise(c, 0.1, 0.25, 0, 500, 'lowpass'); },
+      chop: (c) => { const p = r(); tone(c, 220 * p, 0.1, 'triangle', 0.3, 0, -120); noise(c, 0.09, 0.5, 0, 1200 * p, 'bandpass'); },
+      pop: (c) => { tone(c, 700 * r(), 0.07, 'sine', 0.25, 0, 500); },
+      fall: (c) => { noise(c, 0.5, 0.35, 0, 600, 'lowpass'); [300, 240, 170].forEach((f, i) => tone(c, f, 0.12, 'triangle', 0.12, i * 0.1)); tone(c, 60, 0.5, 'sine', 0.45, 0.35, -20); noise(c, 0.4, 0.5, 0.35, 250, 'lowpass'); },
+      snap: (c) => { noise(c, 0.06, 0.6, 0, 3200, 'highpass'); tone(c, 900, 0.06, 'square', 0.1); tone(c, 300, 0.12, 'square', 0.08, 0.04); },
+      buzz: (c) => { for (let i = 0; i < 3; i++) tone(c, 210 + Math.random() * 40, 0.35, 'sawtooth', 0.035, i * 0.05, 20); },
+      rumble: (c) => { noise(c, 0.9, 0.3, 0, 140, 'lowpass'); tone(c, 48, 0.9, 'sine', 0.3, 0, -10); },
+      crash: (c) => { noise(c, 0.35, 0.6, 0, 400, 'lowpass'); tone(c, 70, 0.3, 'sine', 0.4, 0, -40); noise(c, 0.15, 0.3, 0.05, 2500, 'bandpass'); },
+      lantern: (c) => { noise(c, 0.25, 0.18, 0, 900, 'bandpass'); [523, 784].forEach((f, i) => tone(c, f, 0.25, 'sine', 0.08, 0.08 + i * 0.07)); },
+      squeak: (c) => { tone(c, 1300, 0.08, 'sine', 0.12, 0, 600); tone(c, 1500, 0.08, 'sine', 0.1, 0.1, 500); },
+      wrath: (c) => { tone(c, 82, 0.9, 'sawtooth', 0.12, 0, -20); tone(c, 87, 0.9, 'sawtooth', 0.08, 0.05, -25); noise(c, 0.8, 0.2, 0, 300, 'lowpass'); },
+      trade: (c) => { [880, 1175, 1480].forEach((f, i) => tone(c, f, 0.14, 'triangle', 0.1, i * 0.06)); noise(c, 0.08, 0.2, 0.05, 6000, 'highpass'); }
     };
 
     /* ---- musique : séquenceur simple (mélodie + basse + percussions) ---- */
@@ -124,6 +141,18 @@
     ...Object.entries((o && o.tro) || {}).filter(([, n]) => n > 0).map(([k, n]) => `${(M.TROPHIES[k] || { icon: k }).icon} ${n}`)].join(' · ');
   const cartWord = (skin) => (skin === 'seau' ? { icon: '🪣', name: 'Seau', the: 'le seau', of: 'du seau' } : { icon: '🛒', name: 'Charrette', the: 'la charrette', of: 'de la charrette' });
   const isTouch = () => { try { return 'ontouchstart' in window && window.matchMedia('(pointer: coarse)').matches; } catch (e) { return false; } };
+  // réglage « récolte rapide » : pas de mini-jeu de récolte (rendement ×1, coup après coup)
+  const hvSkip = () => { try { return localStorage.getItem('miniHvSkip') === '1'; } catch (e) { return false; } };
+  function setHvSkip(on) { try { localStorage.setItem('miniHvSkip', on ? '1' : '0'); } catch (e) { /* */ } if (G && G.sim) G.sim.hvSkip = !!on; }
+  const ZN = M.ZONES, HVC = M.HV;
+  const WEAPON_STYLE = { melee: 'Corps à corps', shot: 'Tir', magic: 'Magie' };
+  const SKILL_NAME = { melee: 'Tourbillon', shot: 'Volée', magic: 'Explosion' };
+  // ce qui rend chaque zone différente (camp et aide)
+  const ZONE_LINES = {
+    mine: ['⛏️ Récolte : 3 coups de pioche au bon moment (un coup parfait fait parfois tomber une 💎 gemme)', '🏮 Obscurité : seule ta torche éclaire ; allume les lanternes en passant à côté', '🪨 Éboulements : une ombre annonce la chute des pierres (elles blessent aussi les monstres)', '✨ Filons cachés qui brillent à peine contre les murs ; 🫧 air limité dans les salles profondes', '🛤️ Événement : les wagonnets fous'],
+    foret: ['🪓 Récolte : coups de hache en rythme (Q / D ou clic gauche / droit), l’arbre tombe vers ta souris et écrase les monstres', '💧 Les arbres à sève dorée, abattus en rythme, donnent de la sève', '🌳 Colère de la forêt : au 4e arbre abattu dans une salle, des tréants arrivent', '🍃 Buissons où se cacher, 🪤 pièges de chasseur, 🌫️ brouillard', '🧙 Événement : le marchand perdu'],
+    champ: ['🫐 Récolte : cueille les baies mûres qui apparaissent (pas les vertes ni les empoisonnées) ; les 🌟 baies dorées soignent', '🌧️ Météo : la pluie charge les buissons mais ralentit ; la sécheresse fait faner les baies', '🍯 Ruches : du miel… et un essaim qui pique tout le monde', '🐰 Lapins voleurs : rattrape-les pour récupérer les baies', '🎪 Événement : le festival des récoltes']
+  };
   // cases de la poche sécurisée (les plus précieuses du sac, comme au serveur)
   function safeSlots(bag) {
     const val = (s) => (s.t ? (M.TROPHIES[s.t] && M.TROPHIES[s.t].rare ? 1e4 : 1e3) : s.n);
@@ -219,9 +248,17 @@
       }
       X.openExit(s);
     }
+    if (action === 'trade') { // échange : PV, potions, bonus et tas de ressources posés près du marchand
+      s.hero.max = run.max; s.hero.hp = Math.min(run.max, run.hp);
+      for (const x of run.cur.extra || []) {
+        const left = x.n - ((run.cur.picked || {})[x.id] || 0);
+        if (left > 0 && !s.drops.some((d) => d.id === x.id)) s.drops.push({ id: x.id, r: x.res, n: left, x: x.x, y: x.y });
+      }
+    }
     if (run.state === 'reward' && G.panel !== 'reward') openReward();
     updateLog();
     if (G.panel === 'cart') renderCart();
+    if (G.panel === 'trade') renderTrade();
   }
 
   /* ============================== Interface du camp ============================== */
@@ -255,8 +292,7 @@
   function upgradeRow(id) {
     const key = id.split('_')[0], U = M.UPGRADES[key], lvl = state.up[id] || 0;
     const cost = GD.miniUpgradeCost(id, lvl), max = lvl >= U.max;
-    const stock = U.trophy ? state.trophies || {} : state.res;
-    const ok = !max && cost && GD.canPay(stock, cost);
+    const ok = !max && cost && GD.miniCanPay(state, cost);
     let cur = '';
     if (U.stat) cur = statText(U.stat, GD.miniStats(state.up)[U.stat]) + (max ? '' : ` → ${statText(U.stat, GD.miniStats({ ...state.up, [id]: lvl + 1 })[U.stat])}`);
     else if (key === 'sac') cur = `${X.bagCap(state.up)} cases${max ? ' + poche sécurisée' : ` → ${X.bagCap({ ...state.up, sac: lvl + 1 })}${lvl + 1 >= U.max ? ' + poche' : ''}`}`;
@@ -264,7 +300,40 @@
     const name = U.perRes ? `${U.name} (${GD.RESOURCES[id.split('_')[1]].icon} ${GD.RESOURCES[id.split('_')[1]].name.toLowerCase()})` : U.name;
     return el('div', { class: 'mini-up' },
       el('span', {}, `${U.icon} ${name} `, cur ? el('b', {}, cur + ' ') : '', el('span', { class: 'small muted' }, `niv. ${lvl}/${U.max} — ${U.desc}`)),
-      el('button', { disabled: !ok || busy, title: U.trophy ? 'Payé avec les butins des monstres' : '', onclick: () => send('/api/mini/upgrade', { id }) }, max ? 'Max' : GD.miniCostText(cost)));
+      el('button', { disabled: !ok || busy, title: U.trophy ? 'Payé avec les butins des monstres' : U.tool ? 'Payé avec le butin rare de la zone et sa ressource' : '', onclick: () => send('/api/mini/upgrade', { id }) }, max ? 'Max' : GD.miniCostText(cost)));
+  }
+
+  /* ============================== Armurerie ============================== */
+  // vignette : le héros tenant l'arme (dessinée une fois)
+  function weaponThumb(W) {
+    const c = el('canvas', { class: 'pet-thumb', width: 96, height: 72 });
+    requestAnimationFrame(() => {
+      const me = window.PlayerApp && window.PlayerApp.me(), x = c.getContext('2d');
+      if (me) A.drawHero(x, 48, 66, { cls: me.cls, look: me.look, gear: window.PlayerApp.myGear(), t: 0, scale: 1.25, facing: 0, moving: false, weaponPx: W.px, weaponCol: W.tint });
+    });
+    return c;
+  }
+  function armoryPanel() {
+    const W0 = state.weapons || { cur: 'epee', armory: ['epee'] }, inRun = !!(state.run && state.run.state !== 'over');
+    const cards = Object.entries(M.WEAPONS).map(([id, W]) => {
+      const have = W0.armory.includes(id), on = W0.cur === id;
+      const stats = [`⚔️ ×${String(W.dmg).replace('.', ',')}`, `⏱️ ${(1 / W.cd).toFixed(1).replace('.', ',')} coup/s`,
+        W.style === 'melee' ? `📏 portée ${W.reach}` : `🎯 portée ${W.range}`].join(' · ');
+      let btn;
+      if (have) btn = el('button', { class: on ? 'selected' : 'primary', disabled: on || busy || inRun, title: inRun ? 'Impossible pendant une expédition' : '', onclick: () => send('/api/mini/weapon', { id }) }, on ? '✓ Équipée' : 'Équiper');
+      else if (W.craft) btn = el('button', { disabled: busy || !GD.miniCanPay(state, W.craft), title: 'Fabriquer (ressources et butins du compte)', onclick: () => send('/api/mini/weapon', { id, craft: true }) }, `🔨 ${GD.miniCostText(W.craft)}`);
+      else btn = el('button', { disabled: true, title: 'À débloquer' }, `🔒 ${GD.miniUnlockText(W)}`);
+      return el('div', { class: 'pet-card' + (on ? ' on' : '') + (have ? '' : ' shop') },
+        weaponThumb(W),
+        el('div', { class: 'pet-name' }, el('b', {}, `${W.icon} ${W.name}`)),
+        el('div', { class: 'small muted' }, `${WEAPON_STYLE[W.style]} · compétence : ${SKILL_NAME[W.style]}`),
+        el('div', { class: 'small' }, stats),
+        el('div', { class: 'small muted' }, W.desc),
+        el('div', { class: 'pet-btns' }, btn));
+    });
+    return el('div', { class: 'panel' }, el('h2', {}, '🗡️ Armurerie'),
+      el('p', { class: 'small muted' }, 'En expédition, ton arme ne dépend pas de ta classe : choisis-la ici. L’épée est donnée à tous ; les autres se fabriquent avec tes ressources et les butins des monstres, ou se débloquent en allant assez loin. Ta compétence (E) dépend du type d’arme : tourbillon au corps à corps, volée de tirs, explosion magique.'),
+      el('div', { class: 'pet-grid' }, ...cards));
   }
 
   // Vignette d'un mini-jeu : une salle vue du dessus (dessinée une fois)
@@ -272,8 +341,9 @@
   const thumbs = {};
   function thumbCanvas(mode) {
     const c = el('canvas', { class: 'mini-thumb', width: 480, height: 300 });
+    const wpx = GD.miniWeapon((state.weapons || {}).cur).px, key = mode + ':' + wpx;
     requestAnimationFrame(() => {
-      if (!thumbs[mode]) {
+      if (!thumbs[key]) {
         const room = X.genRoom(mode, 4242, 1, {}), cv = document.createElement('canvas');
         cv.width = 480; cv.height = 300;
         const x = cv.getContext('2d');
@@ -283,11 +353,11 @@
         const L = room.nodes.map((n) => [n.y, () => { x.save(); x.translate(n.x, n.y + 8); x.scale(NODE_SC[n.k], NODE_SC[n.k]); A.drawResNode(x, n.k, 0, 0, 100, 0.5, n.i); x.restore(); }]);
         room.mobs.forEach((m) => L.push([m.y, () => A.drawMob(x, m.type, m.x, m.y, { size: A.mobFit(m.type, m.r * 3.3, m.r * 3.4), t: 0.3 + m.i, facing: m.x > room.entry.x ? Math.PI : 0 })]));
         L.push([room.cart.y, () => A.drawCart(x, room.cart.x, room.cart.y, { skin: MD.cart, fill: 0.6, res: MD.res, t: 0 })]);
-        if (me) L.push([room.entry.y, () => A.drawHero(x, room.entry.x, room.entry.y, { cls: me.cls, look: me.look, gear: window.PlayerApp.myGear(), t: 0, scale: 1.2, facing: 0, moving: false })]);
+        if (me) L.push([room.entry.y, () => A.drawHero(x, room.entry.x, room.entry.y, { cls: me.cls, look: me.look, gear: window.PlayerApp.myGear(), t: 0, scale: 1.2, facing: 0, moving: false, weaponPx: wpx })]);
         L.sort((a, b) => a[0] - b[0]).forEach((e) => e[1]());
-        thumbs[mode] = cv;
+        thumbs[key] = cv;
       }
-      c.getContext('2d').drawImage(thumbs[mode], 0, 0);
+      c.getContext('2d').drawImage(thumbs[key], 0, 0);
     });
     return c;
   }
@@ -300,13 +370,17 @@
         el('h3', {}, `${m.icon} ${m.name}`),
         el('p', { class: 'small' }, m.desc),
         el('p', { class: 'small muted' }, `Rapporte : ${R.icon} ${R.name.toLowerCase()} · butins : ${T3.common.map((t) => `${M.TROPHIES[t].icon} ${M.TROPHIES[t].name.toLowerCase()}`).join(', ')}, ${M.TROPHIES[T3.rare].icon} ${M.TROPHIES[T3.rare].name.toLowerCase()} (rare)`),
-        el('p', { class: 'small' }, `🏆 Record : salle ${state.best[k] || 0} · ${cw.icon} ${cw.name} · sortie : ${m.exit === 'hole' ? 'cavité dans le sol' : 'ouverture sur un côté'}`),
+        el('p', { class: 'small' }, `🏆 Record : salle ${state.best[k] || 0} · ${cw.icon} ${cw.name} · sortie : ${m.exit === 'hole' ? 'cavité dans le sol' : 'ouverture sur un côté'} · ${M.TROPHIES[m.loot].icon} ${M.TROPHIES[m.loot].name.toLowerCase()} : ${(state.trophies || {})[m.loot] || 0}`),
+        el('ul', { class: 'small mini-zone' }, ...ZONE_LINES[k].map((t2) => el('li', {}, t2))),
         el('button', { class: 'primary', disabled: state.energy < 1 || busy, onclick: () => send('/api/mini/start', { mode: k }) }, `${m.verb} (1 ⚡)`),
-        el('div', { class: 'mini-ups' }, ...['luck', 'bounty', 'jackpot', 'fortune'].map((u) => upgradeRow(`${u}_${k}`))));
+        el('div', { class: 'mini-ups' }, upgradeRow(m.tool), ...['luck', 'bounty', 'jackpot', 'fortune'].map((u) => upgradeRow(`${u}_${k}`))));
     });
     const T = state.trophies || {};
+    const skip = el('input', { type: 'checkbox', checked: hvSkip(), onchange: (e) => setHvSkip(e.target.checked) });
     return el('div', {},
       el('div', { class: 'grid three' }, ...cards),
+      el('div', { class: 'panel small' }, el('label', { class: 'fz-skip' }, skip, ' ⚡ Récolte rapide (sans mini-jeu) : un clic maintenu récolte coup après coup, rendement normal (×1), sans ralenti ni bonus — pratique sur téléphone')),
+      armoryPanel(),
       petsPanel(),
       el('div', { class: 'panel' }, el('h2', {}, 'Améliorations générales'),
         el('h3', { class: 'mini-sub' }, 'Statistiques d’expédition'),
@@ -320,7 +394,9 @@
       el('div', { class: 'panel small' }, el('h2', {}, 'Comment ça marche'),
         el('ul', {},
           el('li', {}, `Une expédition coûte 1 ⚡ (1 énergie toutes les ${M.ENERGY_HOURS} h, ${M.ENERGY_MAX} au plus). Tu diriges ton héros en temps réel, vu du dessus, avec ses statistiques d’expédition (et jusqu’à ${PT.ACTIVE_MAX} familiers).`),
-          el('li', {}, `Commandes : ZQSD ou flèches pour bouger (Maj pour sprinter) · clic gauche (maintenu) pour attaquer vers la souris ou récolter le point visé · clic droit (maintenu) pour le bouclier · E : compétence · A : potion · Maj : sprint · Espace : roulade (un bond, puis ${M.ROLL.invuln} s d’invulnérabilité, ${M.ROLL.cost} d’endurance) · F : seau / charrette · Échap : pause. Sur téléphone : joystick et boutons.`),
+          el('li', {}, `Commandes : ZQSD ou flèches pour bouger (Maj pour sprinter) · clic gauche (maintenu) pour attaquer vers la souris ; un clic sur un point de récolte lance son mini-jeu · clic droit (maintenu) pour le bouclier · E : compétence · A : potion · Maj : sprint · Espace : roulade (un bond, puis ${M.ROLL.invuln} s d’invulnérabilité, ${M.ROLL.cost} d’endurance) · F : seau / charrette (ou le marchand) · Échap : pause. Sur téléphone : joystick et boutons.`),
+          el('li', {}, `Récolte : chaque zone a son mini-jeu (temps ralenti comme au seau) — caverne : coups de pioche au bon moment ; forêt : coups de hache en rythme ; clairière : cueillette des baies mûres. Rendement de ×${String(HVC.MIN).replace('.', ',')} (tout raté) à ×${String(HVC.MAX).replace('.', ',')} (tout parfait), +${Math.round(HVC.TOOL * 100)} % par niveau de l’outil de la zone (pioche, hache, panier, payés avec le butin rare de la zone). Un coup reçu interrompt la récolte ; Espace pour lâcher tout.`),
+          el('li', {}, `Environ une salle sur ${Math.round(1 / M.ROOMS.event.chance)} est un événement : les wagonnets fous (caverne), le marchand perdu (forêt), le festival des récoltes (clairière).`),
           el('li', {}, `Bouclier : il encaisse les coups avec ses points. Levé juste avant un coup (${Math.round(M.SHIELD.parryWindow * 1000)} ms), c’est une parade parfaite : aucun dégât et le coup est renvoyé (les projectiles repartent vers les monstres).`),
           el('li', {}, `Chaque salle contient des points de récolte et des monstres. La sortie apparaît au bout de ${M.ROOMS.normal.exit} s (une cavité dans la caverne, une ouverture sur un côté ailleurs) ; ${M.REINFORCE.after} s après ton entrée (un peu plus en profondeur), des renforts arrivent toutes les ${M.REINFORCE.every} s, sauf dans les salles d’élite et de gardien. Salles riches (beaucoup de récolte, sortie à ${M.ROOMS.riche.exit} s), salles de repos (fontaine de soin), élite toutes les ${M.ELITE_EVERY} salles et gardien de zone toutes les ${M.BOSS_EVERY} : la sortie ne s’ouvre qu’une fois vaincus, avec une récompense au choix (${Math.round(PT.EGG_CHANCE * 100)} % de chances d’un œuf de familier).`),
           el('li', {}, `Sac : ${M.BAG.base} cases (+${M.BAG.per} par niveau) ; une case = ${M.HARVEST.slot} ressources ou 1 butin de monstre. Vide-le dans le seau (caverne) ou la charrette (forêt, clairière) : ${M.CART.base} cases (+${M.CART.per} par niveau), il ou elle t’attend à un endroit différent de chaque salle (et te rejoint d’une salle à l’autre avec son contenu). « Renvoyer » met son contenu à l’abri à la base (retour ${M.CART.away} salles plus tard) ; « Rentrer » termine l’expédition avec tout, une fois les monstres de départ de la salle éliminés.`),
@@ -455,7 +531,7 @@
     G = { key: runKey(run), mode: run.mode, cv, ctx: cv.getContext('2d'), k, overlay: el('div', { class: 'mini-overlay hidden' }), t: 0, roomT: 0,
       keys: {}, touch: {}, joy: { x: 0, y: 0 }, mouse: { x: AW / 2, y: AH / 2, in: false }, lastDir: 0, hover: null,
       fx: [], parts: [], floats: [], trail: [], banner: null, shake: 0, flash: 0, fade: 1, panel: null, busy: false,
-      lastSync: 0, sentKills: 0, prevBest: (state.best || {})[run.mode] || 0, touchMode: touch, sim: null };
+      lastSync: 0, sentKills: 0, prevBest: (state.best || {})[run.mode] || 0, touchMode: touch, sim: null, hvq: [] };
     G.wrap = el('div', { class: 'mini-game' + (touch ? ' touch' : '') }, cv, G.overlay, touchControls());
     bindCanvas(cv);
     startRoom(run);
@@ -464,10 +540,9 @@
 
   function startRoom(run) {
     const room = X.genRoom(run.mode, run.seed, run.room, run.gen);
-    const me = (window.PlayerApp && window.PlayerApp.me()) || {};
     const wasAway = !!(G.sim && G.sim.cart && !G.sim.cart.here);
     const sim = X.createSim({
-      room, cls: me.cls || 'habitant', hp: run.hp, max: run.max, dmg: run.dmg, crit: run.crit, armor: run.armor, shield: run.shield, speed: run.speed, haste: run.haste, stamina: run.stamina,
+      room, weapon: run.weapon, tool: run.tool || 0, hvSkip: hvSkip(), hp: run.hp, max: run.max, dmg: run.dmg, crit: run.crit, armor: run.armor, shield: run.shield, speed: run.speed, haste: run.haste, stamina: run.stamina,
       buff: { dmg: run.buff.dmg || 0, crit: run.buff.crit || 0 }, pets: clone(run.pets), potions: run.potions,
       bag: clone(run.bag), bagCap: run.bagCap,
       cart: { items: clone(run.cart.items), cap: run.cartCap, here: !run.cart.back, skin: run.cart.skin },
@@ -477,9 +552,11 @@
     if (room.boss < 0) { sim.exitAt = Math.max(0, room.exitDelay - (run.roomAge || 0) / 1000); if (sim.exitAt <= 0) X.openExit(sim); }
     sim.events.length = 0;
     Object.assign(G, { room, sim, roomNo: run.room, bg: D.drawRoomBg(room, G.k), amb: makeAmbient(run.mode, room.decor), vig: makeVignette(run.mode, room.decor), roomT: 0, fade: 1, fadeOut: 0, exitCalled: false, deadAt: 0, dieCalled: false,
-      fx: [], parts: [], floats: [], trail: [], leaving: null, sentKills: sim.killed.size, lastSync: G.t, retryAt: 0 });
-    const RT = M.ROOMS[room.type], dec = M.MODES[run.mode].decors[room.decor];
-    banner(`Salle ${run.room}`, `${RT.icon} ${RT.name} · ${dec.name} — ${dec.subs[room.sub]}`, 2.4);
+      fx: [], parts: [], floats: [], trail: [], leaving: null, sentKills: sim.killed.size, lastSync: G.t, retryAt: 0, hvq: [], hvFx: null,
+      fog: room.fog ? Array.from({ length: 9 }, () => ({ x: Math.random() * AW, y: Math.random() * AH, r: 90 + Math.random() * 90, v: 6 + Math.random() * 10, a: 0.16 + Math.random() * 0.12 })) : null,
+      rain: room.weather === 'pluie' ? Array.from({ length: 90 }, () => ({ x: Math.random() * AW, y: Math.random() * AH, v: 520 + Math.random() * 200 })) : null });
+    const RT = GD.miniRoomInfo(run.mode, room.type), dec = M.MODES[run.mode].decors[room.decor];
+    banner(`Salle ${run.room}`, `${RT.icon} ${RT.name} · ${dec.name} — ${dec.subs[room.sub]}`, 2.6, roomNote(room));
     if (wasAway && sim.cart.here) floatTxt(sim.cart.x, sim.cart.y - 50, `${cartWord(run.cart.skin).icon} De retour !`, '#b8ffb0', 17, 2);
     if (G.decorEl) G.decorEl.textContent = decorText(run, room);
     Sound.play(room.type === 'elite' || room.type === 'gardien' ? 'elite' : 'room');
@@ -488,6 +565,17 @@
     else if (run.state === 'over') openOver();
   }
   const decorText = (run, room) => { const dec = M.MODES[run.mode].decors[room.decor]; return `· ${dec.name} — ${dec.subs[room.sub]}`; };
+  // particularités de la salle (bandeau d'entrée)
+  function roomNote(room) {
+    if (room.event) return M.EVENTS[room.mode].desc;
+    const L = [];
+    if (room.weather === 'pluie') L.push('🌧️ Il pleut : buissons bien chargés, tout le monde avance moins vite');
+    if (room.weather === 'secheresse') L.push('☀️ Sécheresse : les baies fanent, ne traîne pas');
+    if (room.fog) L.push('🌫️ Brouillard : les monstres te repèrent de moins loin');
+    if (room.air) L.push(`🫧 Air raréfié : ${room.air} s avant de suffoquer`);
+    if ((room.hives || []).length) L.push('🍯 Une ruche…');
+    return L.join(' · ');
+  }
 
   function runView() {
     const r = state.run, mode = M.MODES[r.mode];
@@ -526,8 +614,9 @@
   }
   function toggleCart() {
     if (!G || !G.sim) return;
-    if (G.panel === 'cart') return closePanel();
-    if (G.panel) return;
+    if (G.panel === 'cart' || G.panel === 'trade') return closePanel();
+    if (G.panel || G.sim.hv) return;
+    if (X.nearMerchant(G.sim) && !X.nearCart(G.sim)) return openTrade();
     const s = G.sim, run = state.run, cw = cartWord(run.cart.skin), h = s.hero;
     if (!s.cart || !s.cart.here) return floatTxt(h.x, h.y - 70, `${cw.icon} ${cw.name} parti${run.cart.skin === 'seau' ? '' : 'e'} · retour salle ${run.cart.back}`, '#ffd0a0', 15);
     if (!X.nearCart(s)) return floatTxt(h.x, h.y - 70, `Approche-toi ${cw.of}`, '#ffffff', 15);
@@ -557,6 +646,39 @@
         el('button', { disabled: G.busy || X.startMobsLeft(s) > 0, title: X.startMobsLeft(s) ? `Élimine d’abord les monstres de la salle (encore ${X.startMobsLeft(s)})` : 'Termine l’expédition : le sac et son contenu sont mis à l’abri', onclick: goHome }, X.startMobsLeft(s) ? `🏠 Rentrer (${X.startMobsLeft(s)} 👹)` : '🏠 Rentrer'),
         el('span', { class: 'spacer' }),
         el('button', { onclick: () => closePanel() }, 'Fermer (F)'))));
+  }
+  /* --- marchand perdu (forêt) : 3 échanges, payés avec le contenu du sac --- */
+  function openTrade() { G.panel = 'trade'; releaseKeys(); renderTrade(); Sound.play('trade'); }
+  function canTrade(O) {
+    const s = G.sim, MD = M.MODES[state.run.mode], g = O.give, tro = (ok) => s.bag.filter((x) => x.t && ok(x.t)).length;
+    return (!g.common || tro((t) => MD.trophies.common.includes(t)) >= g.common) && (!g.rare || tro((t) => t === MD.trophies.rare) >= g.rare)
+      && (!g.res || X.totals(s.bag).res[MD.res] >= g.res);
+  }
+  function tradeText(O) {
+    const MD = M.MODES[state.run.mode], g = O.give, w = O.get, run = state.run;
+    const give = [g.common ? `${g.common} butins de la forêt (${MD.trophies.common.map((t) => M.TROPHIES[t].icon).join(' / ')})` : '', g.rare ? `${g.rare} ${M.TROPHIES[MD.trophies.rare].icon} ${M.TROPHIES[MD.trophies.rare].name.toLowerCase()}` : '', g.res ? `${g.res} ${resIcon(MD.res)}` : ''].filter(Boolean).join(' + ');
+    const get = w.res ? `${w.res + (w.per || 0) * run.room} ${resIcon(MD.res)} (tas à ramasser)` : w.potion ? '+1 🧪 potion de soin' : w.trophy ? `1 ${M.TROPHIES[w.trophy].icon} ${M.TROPHIES[w.trophy].name.toLowerCase()}` : w.heal ? `soigne ${Math.round(w.heal * 100)} % de tes PV` : `+${Math.round(w.dmg * 100)} % de dégâts (expédition)`;
+    return { give, get };
+  }
+  function renderTrade() {
+    if (!G || G.panel !== 'trade') return;
+    const run = state.run, Mc = G.room.merchant, done = (run.cur && run.cur.trades) || [];
+    showOverlay(el('div', { class: 'mini-panel' },
+      el('h3', {}, '🧙 Le marchand perdu'),
+      el('p', { class: 'small muted' }, '« Je me suis égaré… Faisons affaire ! » Chaque échange ne se fait qu’une fois ; on paie avec ce qu’il y a dans le sac. Le temps est ralenti.'),
+      el('div', { class: 'mini-rewards' }, ...(Mc ? Mc.offers : []).map((id) => {
+        const O = M.MERCHANT.find((o) => o.id === id), T2 = tradeText(O), used = done.includes(id);
+        return el('button', { class: 'mini-reward', disabled: used || G.busy || !canTrade(O), onclick: () => doTrade(id) },
+          el('b', {}, `${O.icon} ${O.name}`), el('span', { class: 'small' }, `Donne : ${T2.give}`), el('span', { class: 'small' }, `Reçois : ${T2.get}`), used ? el('span', { class: 'small muted' }, '✓ fait') : '');
+      })),
+      el('div', { class: 'mini-panel-btns' }, el('span', { class: 'spacer' }), el('button', { onclick: () => closePanel() }, 'Fermer (F)'))));
+  }
+  async function doTrade(id) {
+    if (!G || G.busy) return;
+    const g = G;
+    g.busy = true; renderTrade();
+    try { await call('trade', { id }); Sound.play('trade'); } catch (e) { /* message affiché */ }
+    g.busy = false; if (G === g) renderTrade();
   }
   async function depositSlot(i) {
     if (!G || G.busy) return;
@@ -630,14 +752,17 @@
         li('E', 'compétence de classe'),
         li('A', `potion de soin (${Math.round(M.POTION_HEAL * 100)} % des PV)`),
         li('Espace', `roulade : un bond rapide, puis ${M.ROLL.invuln} s d’invulnérabilité (coûte ${M.ROLL.cost} d’endurance, qui ne remonte pas pendant ce temps)`),
-        li('F', `ouvrir ${cw.the} quand tu es à côté (le temps ralentit)`),
+        li('F', `ouvrir ${cw.the} quand tu es à côté (le temps ralentit)${MD.res === 'bois' ? ' — ou parler au marchand perdu' : ''}`),
+        li('Récolte', ({ mine: 'clique sur un rocher : 3 coups de pioche, clique (ou Q / D) quand le curseur passe dans le vert — au centre doré : coup parfait', foret: 'clique sur un arbre : frappe en rythme, Q (ou clic gauche) sur ◀ et D (ou clic droit) sur ▶ ; l’arbre tombe vers ta souris', champ: 'clique sur un buisson : cueille vite les baies mûres (violettes) et les dorées, pas les vertes ni les empoisonnées (noires)' })[state.run.mode] + ' · le temps est ralenti · Espace : tout lâcher'),
         li('Échap', 'pause'),
         G.touchMode ? li('Téléphone', `joystick pour bouger, touche la scène ou ⚔️ pour attaquer, 🔰 bouclier, ✨ compétence, 🧪 potion, ${cw.icon} ${cw.the}`) : ''),
       el('ul', { class: 'small muted' },
         el('li', {}, `La sortie apparaît au bout de ${M.ROOMS.normal.exit} s : ${MD.exit === 'hole' ? 'une cavité dans le sol' : 'une ouverture sur un côté'}. ${M.REINFORCE.after} s après ton entrée (un peu plus en profondeur), des renforts arrivent, sauf dans les salles d’élite et de gardien.`),
         el('li', {}, `Sac : 1 case = ${M.HARVEST.slot} ressources ou 1 butin de monstre. Vide-le dans ${cw.the}, posé${cw.the === 'le seau' ? '' : 'e'} à un endroit au hasard dans chaque salle.`),
         el('li', {}, `« Renvoyer » met le contenu ${cw.of} à l’abri (retour ${M.CART.away} salles plus tard) ; « Rentrer » termine l’expédition, une fois les monstres de la salle éliminés.`),
-        el('li', {}, `Si ton héros tombe : tout ce qui n’a pas été renvoyé est perdu, sauf ${Math.round(M.DEATH_KEEP * 100)} % des ressources du sac.`)),
+        el('li', {}, `Si ton héros tombe : tout ce qui n’a pas été renvoyé est perdu, sauf ${Math.round(M.DEATH_KEEP * 100)} % des ressources du sac.`),
+        ...ZONE_LINES[state.run.mode].map((t2) => el('li', {}, t2))),
+      el('label', { class: 'small fz-skip' }, el('input', { type: 'checkbox', checked: hvSkip(), onchange: (e) => setHvSkip(e.target.checked) }), ' ⚡ Récolte rapide (sans mini-jeu, rendement ×1)'),
       el('div', { class: 'mini-panel-btns' }, el('span', { class: 'spacer' }), el('button', { class: 'primary', onclick: () => closePanel() }, first ? 'C’est parti !' : 'Reprendre'))));
   }
 
@@ -678,7 +803,15 @@
     if (e.target && /^(input|textarea|select)$/i.test(e.target.tagName)) return;
     if (document.querySelector('.game-dialog-overlay')) return;
     const k = e.key.toLowerCase();
-    if (k === 'escape' || k === 'p') { e.preventDefault(); if (G.panel === 'cart' || G.panel === 'help') closePanel(); else if (!G.panel) openHelp(false); return; }
+    if (k === 'escape' || k === 'p') { e.preventDefault(); if (G.panel === 'cart' || G.panel === 'help' || G.panel === 'trade') closePanel(); else if (!G.panel) openHelp(false); return; }
+    // récolte en cours : les touches deviennent les gestes du mini-jeu
+    const hv = G.sim && G.sim.hv;
+    if (hv && !G.panel && !e.repeat) {
+      if (hv.mode === 'foret' && (k === 'q' || k === 'arrowleft')) { G.hvq.push('L'); e.preventDefault(); return; }
+      if (hv.mode === 'foret' && (k === 'd' || k === 'arrowright')) { G.hvq.push('R'); e.preventDefault(); return; }
+      if (hv.mode === 'mine' && ['q', 'd', 'arrowleft', 'arrowright', 'e', 'enter'].includes(k)) { G.hvq.push('strike'); e.preventDefault(); return; }
+      if (hv.mode === 'champ' && /^[1-8]$/.test(k)) { G.hvq.push({ k: 'pick', slot: Number(k) - 1 }); e.preventDefault(); return; }
+    }
     if (k === 'f') { e.preventDefault(); if (!e.repeat) toggleCart(); return; }
     if (k === ' ') { e.preventDefault(); if (!e.repeat && !G.panel) G.keys.roll = true; return; }
     if (G.panel) return;
@@ -706,6 +839,7 @@
       if (!G) return;
       setMouse(e); e.preventDefault();
       if (G.panel) return;
+      if (G.sim && G.sim.hv) { hvPointer(e); try { cv.setPointerCapture(e.pointerId); } catch (err) { /* */ } if (e.pointerType === 'mouse') buttons(e); return; }
       if ((e.pointerType !== 'mouse' || e.button === 0) && overCart() && X.nearCart(G.sim)) { toggleCart(); return; }
       try { cv.setPointerCapture(e.pointerId); } catch (err) { /* */ }
       if (e.pointerType === 'mouse') buttons(e);
@@ -716,6 +850,13 @@
     cv.addEventListener('pointerup', up);
     cv.addEventListener('pointercancel', up);
     cv.addEventListener('pointerleave', (e) => { if (G && e.pointerType === 'mouse' && !e.buttons) G.mouse.in = false; });
+  }
+  // geste du mini-jeu de récolte au clic / toucher : coup de pioche, coup de hache (gauche / droite), baie cueillie
+  function hvPointer(e) {
+    const hv = G.sim.hv;
+    if (hv.mode === 'mine') G.hvq.push('strike');
+    else if (hv.mode === 'foret') G.hvq.push(e.pointerType === 'mouse' ? (e.button === 2 ? 'R' : 'L') : G.mouse.x < AW / 2 ? 'L' : 'R');
+    else { const slot = champSlotAt(G.mouse.x, G.mouse.y); if (slot >= 0) G.hvq.push({ k: 'pick', slot }); }
   }
   // Contrôles tactiles : joystick + boutons (sous la scène)
   function touchControls() {
@@ -734,7 +875,11 @@
     joy.addEventListener('pointerup', endJ); joy.addEventListener('pointercancel', endJ);
     const hold = (label, key, title) => {
       const b = el('button', { class: 'mini-tbtn', title }, label);
-      b.addEventListener('pointerdown', (e) => { e.preventDefault(); if (G && !G.panel) G.touch[key] = true; try { b.setPointerCapture(e.pointerId); } catch (err) { /* */ } });
+      b.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        if (G && !G.panel) { G.touch[key] = true; if (key === 'attack' && G.sim && G.sim.hv && G.sim.hv.mode === 'mine') G.hvq.push('strike'); }
+        try { b.setPointerCapture(e.pointerId); } catch (err) { /* */ }
+      });
       const off = () => { if (G) G.touch[key] = false; };
       b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off);
       return b;
@@ -783,8 +928,9 @@
     const mx = (K.right ? 1 : 0) - (K.left ? 1 : 0) + G.joy.x, my = (K.down ? 1 : 0) - (K.up ? 1 : 0) + G.joy.y;
     if (Math.hypot(mx, my) > 0.2) G.lastDir = Math.atan2(my, mx);
     G.hover = hoverTarget();
-    const o = { mx, my, attack: !!(K.attack || T.attack), shield: !!(K.shield || T.shield), sprint: !!(K.sprint || T.sprint), roll: !!K.roll, skill: !!K.skill, potion: !!K.potion };
-    if (T.attack || (G.touchMode && (K.skill || T.shield) && !K.attack)) { const p = autoAim(); o.ax = p.x; o.ay = p.y; }
+    const o = { mx, my, attack: !!(K.attack || T.attack), shield: !!(K.shield || T.shield), sprint: !!(K.sprint || T.sprint), roll: !!K.roll, skill: !!K.skill, potion: !!K.potion, hv: G.hvq.splice(0) };
+    if (G.sim.hv) { if (G.mouse.in) { o.ax = G.mouse.x; o.ay = G.mouse.y; } } // récolte : la souris oriente la chute de l'arbre
+    else if (T.attack || (G.touchMode && (K.skill || T.shield) && !K.attack)) { const p = autoAim(); o.ax = p.x; o.ay = p.y; }
     else if (G.mouse.in) { o.ax = G.hover ? G.hover.x : G.mouse.x; o.ay = G.hover ? G.hover.y : G.mouse.y; }
     return o;
   }
@@ -809,7 +955,7 @@
     G.t += dt; G.roomT += dt;
     const frozen = !run || run.state === 'over' || G.panel === 'reward' || G.panel === 'help' || G.panel === 'over' || G.fadeOut > 0;
     if (!frozen && !s.dead && !s.exitReached) {
-      s.timeScale = G.panel === 'cart' ? 0.2 : 1;
+      s.timeScale = G.panel === 'cart' || G.panel === 'trade' ? 0.2 : 1;
       X.stepSim(s, dt, G.panel ? {} : input());
       G.keys.skill = false; G.keys.potion = false; G.keys.roll = false;
       // traînée de silhouettes pendant le bond d'une roulade
@@ -855,7 +1001,7 @@
 
   /* ============================== Effets ============================== */
   function floatTxt(x, y, s, col, size, life) { G.floats.push({ x, y, s, c: col, size: size || 16, t: 0, life: life || 1.1 }); if (G.floats.length > 60) G.floats.shift(); }
-  function banner(text, sub, life) { G.banner = { text, sub, t: 0, life: life || 2 }; }
+  function banner(text, sub, life, sub2) { G.banner = { text, sub, sub2, t: 0, life: life || 2 }; }
   function chips(x, y, res, n, gold) {
     const cols = gold ? ['#ffd23a', '#fff1a8', ...CHIPS[res]] : CHIPS[res] || CHIPS.pierre;
     for (let i = 0; i < n; i++) {
@@ -873,7 +1019,35 @@
       switch (e.k) {
         case 'dmg': floatTxt(e.x + (Math.random() - 0.5) * 14, e.y, (e.parry ? '↩ ' : '') + e.n + (e.crit ? ' !' : ''), e.parry ? '#ffd23a' : e.crit ? '#ffe066' : e.pet ? '#c8f0a8' : '#ffffff', e.crit ? 24 : e.pet ? 14 : 18, 0.9); Sound.play(e.crit ? 'crit' : 'hit', 0.05); break;
         case 'kill': puff(e.x, e.y - 8, '#efe6d6', e.boss ? 26 : 12); Sound.play('kill', 0.06); if (e.boss) G.shake = 10; break;
-        case 'hurt': floatTxt(e.x, e.y - 62, '-' + e.n, '#ff6a5a', 20); G.shake = Math.max(G.shake, 6); G.flash = 0.35; Sound.play('hurt', 0.08); break;
+        case 'hurt': floatTxt(e.x, e.y - 62, ({ air: '🫧 ', sting: '🐝 ', poison: '☠️ ', rock: '🪨 ', trap: '🪤 ', cart: '🛤️ ' }[e.env] || '') + '-' + e.n, '#ff6a5a', e.env === 'air' ? 15 : 20); G.shake = Math.max(G.shake, e.env === 'air' ? 1 : 6); G.flash = e.env === 'air' ? 0.12 : 0.35; Sound.play('hurt', e.env === 'air' ? 0.9 : 0.08); break;
+        case 'hvStart': G.hvMsg = null; Sound.play('cart', 0.2); break;
+        case 'hvHit': {
+          const q = e.q, word = e.wrong ? 'Mauvais côté !' : e.late ? 'Trop tard…' : q >= 1 ? 'PARFAIT !' : q > 0 ? 'Bien !' : 'Raté…';
+          floatTxt(e.x + (e.side === 'R' ? 18 : e.side === 'L' ? -18 : 0), e.y - (e.mode === 'mine' ? 52 : 74), word, q >= 1 ? '#ffd23a' : q > 0 ? '#b8ffb0' : '#ff9a8a', q >= 1 ? 20 : 16, 0.7);
+          chips(e.x, e.y - (e.mode === 'mine' ? 14 : 24), e.mode === 'mine' ? 'pierre' : 'bois', q >= 1 ? 8 : q > 0 ? 5 : 1);
+          Sound.play(q > 0 ? (e.mode === 'mine' ? 'strike' : 'chop') : 'miss', 0.03); if (q >= 1) Sound.play('perfect', 0.05);
+          G.shake = Math.max(G.shake, q >= 1 ? 4 : q > 0 ? 2 : 0); G.hvFlash = { q, t: 0 };
+          break;
+        }
+        case 'hvFumble': floatTxt(e.x, e.y - 74, 'Trop tôt !', '#ffd0a0', 14, 0.6); Sound.play('miss', 0.1); break;
+        case 'hvPick': if (e.kind === 'ripe') Sound.play('pop', 0.02); else if (e.kind === 'green') { Sound.play('miss', 0.1); G.hvMsg = { s: 'Pas mûre !', c: '#b8ffb0', t: 0 }; } else if (e.kind === 'poison') G.hvMsg = { s: 'Empoisonnée !', c: '#ff9a8a', t: 0 }; if (e.combo >= 3 && e.kind === 'ripe') G.hvMsg = { s: `Combo ×${e.combo} !`, c: '#ffe066', t: 0 }; break;
+        case 'hvEnd': if (e.interrupted) floatTxt(e.x, e.y - 74, e.hurt ? 'Récolte interrompue !' : 'Récolte abandonnée', '#ffd0a0', 15, 1); break;
+        case 'zoneLoot': floatTxt(e.x, e.y - 30, `${M.TROPHIES[e.t].icon} ${e.t === 'gemme' ? 'Une gemme !' : 'De la sève dorée !'}`, '#e0b8ff', 18, 1.4); Sound.play('jackpot'); break;
+        case 'treeFall': G.fx.push({ k: 'fall', x: e.x, y: e.y, a: e.a, len: e.len, t: 0, life: 1, soft: e.soft }); Sound.play('fall'); G.shake = Math.max(G.shake, e.soft ? 3 : 8); if (e.hits) floatTxt(e.x + Math.cos(e.a) * e.len * 0.6, e.y + Math.sin(e.a) * e.len * 0.6 - 40, `Timber ! ×${e.hits}`, '#ffd23a', 21, 1.3); break;
+        case 'wrath': banner('🌳 La forêt se met en colère !', e.n > 1 ? 'Des tréants surgissent…' : 'Encore un tréant…', 1.6); Sound.play('wrath', 1); G.shake = Math.max(G.shake, 6); break;
+        case 'rumble': Sound.play('rumble', 0.5); G.shake = Math.max(G.shake, 2); break;
+        case 'rock': G.fx.push({ k: 'rockfx', x: e.x, y: e.y, r: e.r, t: 0, life: 0.5 }); puff(e.x, e.y, '#a8a29a', 14); chips(e.x, e.y, 'pierre', 6); G.shake = Math.max(G.shake, 7); Sound.play('crash', 0.05); break;
+        case 'lantern': puff(e.x, e.y - 20, '#ffd27a', 8); floatTxt(e.x, e.y - 54, '🏮 Lanterne allumée', '#ffe9a0', 14, 0.9); Sound.play('lantern'); break;
+        case 'trap': Sound.play('snap'); floatTxt(e.x, e.y - 50, e.hero ? '🪤 Piège !' : '🪤 Pris au piège !', e.hero ? '#ffb0a0' : '#b8ffb0', e.hero ? 18 : 15); break;
+        case 'hiveHit': Sound.play('hit', 0.05); Sound.play('buzz', 0.4); break;
+        case 'hive': banner('🐝 La ruche est brisée !', 'Ramasse le miel… et fuis l’essaim !', 1.4); Sound.play('buzz'); puff(e.x, e.y - 20, '#ffd23a', 12); break;
+        case 'rabbit': floatTxt(e.x, e.y - 40, '🐰 Un lapin voleur !', '#ffffff', 16); Sound.play('squeak'); break;
+        case 'rabbitSteal': floatTxt(e.x, e.y - 40, `🐰 vole ${e.n} ${resIcon('baies')} !`, '#ffb0a0', 16); Sound.play('squeak'); break;
+        case 'rabbitCaught': floatTxt(e.x, e.y - 40, e.n ? `Attrapé ! ${resIcon('baies')} ×${e.n}` : 'Attrapé !', '#b8ffb0', 17); Sound.play('gain'); puff(e.x, e.y, '#ffffff', 8); break;
+        case 'rabbitGone': if (e.n) floatTxt(Math.min(AW - 80, Math.max(80, e.x)), Math.min(AH - 40, Math.max(60, e.y)) - 30, 'Le lapin s’est enfui…', '#ffd0a0', 14); break;
+        case 'goldBerry': floatTxt(e.x, e.y - 66, `🌟 +${e.n} PV`, '#ffe066', 18); Sound.play('potion'); break;
+        case 'cartHit': G.shake = Math.max(G.shake, 10); Sound.play('crash'); floatTxt(e.x, e.y - 70, 'Renversé !', '#ff9a8a', 18); break;
+        case 'festivalEnd': banner('🎪 Fin du festival !', 'Les buissons fanent…', 1.6); Sound.play('victory'); break;
         case 'block': floatTxt(e.x, e.y - 62, '🔰 ' + e.n, '#9fd8ff', 15, 0.8); Sound.play('block', 0.06); break;
         case 'parry': G.parries = (G.parries || 0) + 1; G.fx.push({ k: 'parry', x: e.x, y: e.y - 22, t: 0, life: 0.45 }); floatTxt(e.x, e.y - 74, 'Parade parfaite !', '#ffd23a', 19); G.shake = Math.max(G.shake, 4); Sound.play('parry'); break;
         case 'shieldBreak': floatTxt(e.x, e.y - 74, 'Bouclier brisé !', '#c8d8e8', 16); Sound.play('breakShield'); break;
@@ -881,7 +1055,7 @@
         case 'death': Sound.play('death'); puff(e.x, e.y - 20, '#b0a8b8', 20); break;
         case 'roll': G.rolls = (G.rolls || 0) + 1; for (let i = 0; i < 9; i++) G.parts.push({ x: e.x, y: e.y, z: 2, vx: -Math.cos(e.a) * (40 + Math.random() * 70) + (Math.random() - 0.5) * 50, vy: -Math.sin(e.a) * 30 + (Math.random() - 0.5) * 30, vz: 40 + Math.random() * 60, life: 0.5, t: 0, c: '#e8dcc0', s: 4 + Math.random() * 3, round: true, soft: true }); Sound.play('roll'); break;
         case 'tired': floatTxt(e.x, e.y - 74, 'Pas assez d’endurance', '#ffd0a0', 15, 0.9); Sound.play('full', 0.5); break;
-        case 'swing': G.fx.push({ k: 'slash', x: e.x, y: e.y - 18, a: e.a, t: 0, life: 0.18 }); Sound.play('swing', 0.05); break;
+        case 'swing': G.fx.push({ k: 'slash', x: e.x, y: e.y - 18, a: e.a, reach: e.reach, arc: e.arc, t: 0, life: 0.18 }); Sound.play('swing', 0.05); break;
         case 'shoot': Sound.play('shoot', e.pet ? 0.25 : 0.06); break;
         case 'mobShoot': Sound.play('shoot', 0.18); break;
         case 'skill': G.fx.push({ k: 'ring', x: e.x, y: e.y, r: e.r || 70, t: 0, life: 0.45, col: e.kind === 'nova' ? '#c9a8ff' : e.kind === 'whirl' ? '#ffffff' : '#ffe9a0', fill: true }); Sound.play('skill'); if (e.kind !== 'volley') G.shake = Math.max(G.shake, 5); break;
@@ -922,23 +1096,82 @@
     x.fillStyle = g; x.fillRect(0, 0, c.width, c.height);
     return c;
   }
-  function drawLight(ctx, t) {
-    const h = G.sim.hero;
-    if (G.vig) { ctx.drawImage(G.vig, 0, 0, AW, AH); return; }
-    const [a, col] = LIGHT.mine[Math.min(2, G.room.decor)], fl = 1 + Math.sin(t * 9) * 0.025 + Math.sin(t * 23) * 0.015;
+  // sources de lumière de la caverne : torche du héros, lanternes allumées, torche du seau, cavité ouverte
+  function lights(t) {
+    const s = G.sim, h = s.hero, fl = 1 + Math.sin(t * 9) * 0.025 + Math.sin(t * 23) * 0.015, L = [[h.x, h.y - 20, 215 * fl, 1]];
+    for (const l of s.lanterns) if (l.lit) L.push([l.x, l.y - 18, ZN.mine.lanternR * fl, 1]);
+    const C = s.cart;
+    if (C && C.here && C.x !== undefined) L.push([C.x + 30, C.y - 26, 130 * fl, 0.9]);
+    if (s.exitOpen && G.room.exit.kind === 'hole') L.push([G.room.exit.x, G.room.exit.y, 110, 0.9]);
+    for (const f of G.fx) if (f.k === 'rockfx' || (f.k === 'ring' && f.fill)) L.push([f.x, f.y, 100, 0.6 * (1 - f.t / f.life)]);
+    return L;
+  }
+  // éclairement d'un point (0 : dans le noir, 1 : en pleine lumière)
+  const lightAt = (L, x, y) => L.reduce((m, [lx, ly, r, k]) => Math.max(m, k * Math.max(0, Math.min(1, (r - Math.hypot(x - lx, y - ly)) / (r * 0.55)))), 0);
+  function drawLight(ctx, t, dt) {
+    const s = G.sim, h = s.hero;
+    if (G.mode !== 'mine') { if (G.vig) ctx.drawImage(G.vig, 0, 0, AW, AH); drawFog(ctx, dt); drawWeather(ctx, dt); return; }
+    // caverne : il fait noir, seules les lumières éclairent
+    const col = LIGHT.mine[Math.min(2, G.room.decor)][1], a = G.room.lanes ? 0.5 : ZN.mine.dark[Math.min(2, G.room.decor)], L = lights(t); // wagonnets : on doit les voir arriver
     if (!G.dark) { G.dark = document.createElement('canvas'); G.dark.width = AW / 2; G.dark.height = AH / 2; }
     const d = G.dark.getContext('2d');
     d.setTransform(0.5, 0, 0, 0.5, 0, 0); d.globalCompositeOperation = 'source-over'; d.clearRect(0, 0, AW, AH);
-    const g = d.createRadialGradient(h.x, h.y - 20, 80 * fl, h.x, h.y - 20, 380 * fl);
-    g.addColorStop(0, `rgba(${col},0)`); g.addColorStop(1, `rgba(${col},${a})`);
-    d.fillStyle = g; d.fillRect(0, 0, AW, AH);
-    const hole = (x, y, r) => { const q = d.createRadialGradient(x, y, r * 0.2, x, y, r); q.addColorStop(0, 'rgba(0,0,0,1)'); q.addColorStop(1, 'rgba(0,0,0,0)'); d.fillStyle = q; d.fillRect(x - r, y - r, 2 * r, 2 * r); };
+    d.fillStyle = `rgba(${col},${a})`; d.fillRect(0, 0, AW, AH);
     d.globalCompositeOperation = 'destination-out';
-    const C = G.sim.cart;
-    if (C && C.here && C.x !== undefined) hole(C.x + 30, C.y - 26, 130 * fl);
-    if (G.sim.exitOpen && G.room.exit.kind === 'hole') hole(G.room.exit.x, G.room.exit.y, 110);
+    for (const [x, y, r, k] of L) { const q = d.createRadialGradient(x, y, r * 0.38, x, y, r); q.addColorStop(0, `rgba(0,0,0,${k})`); q.addColorStop(1, 'rgba(0,0,0,0)'); d.fillStyle = q; d.fillRect(x - r, y - r, 2 * r, 2 * r); }
     ctx.drawImage(G.dark, 0, 0, AW, AH);
-    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.07 * fl; glowAt(ctx, h.x, h.y - 24, '#ffb84a', 110); ctx.restore();
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.07; glowAt(ctx, h.x, h.y - 24, '#ffb84a', 110); ctx.restore();
+    // dans le noir : les yeux des monstres brillent, les filons cachés scintillent à peine
+    for (const m of s.mobs) {
+      if (m.dead) continue;
+      const k = 1 - lightAt(L, m.x, m.y);
+      if (k < 0.2) continue;
+      const ey = m.y - Math.min(m.r * 2.4, 44), dir = h.x < m.x ? -1 : 1;
+      ctx.save(); ctx.globalAlpha = k * (0.75 + 0.25 * Math.sin(t * 3 + m.i));
+      glowAt(ctx, m.x + dir * 3, ey, m.boss || m.elite ? '#ff3a2a' : '#ffb03a', 10);
+      ctx.fillStyle = m.boss || m.elite ? '#ff5a4a' : '#ffe27a';
+      ctx.fillRect(m.x + dir * 3 - 5, ey - 1.5, 3, 3); ctx.fillRect(m.x + dir * 3 + 2, ey - 1.5, 3, 3);
+      ctx.restore();
+    }
+    for (const n of s.nodes) {
+      if (!n.vein || n.left <= 0) continue;
+      const k = 1 - lightAt(L, n.x, n.y), tw = Math.max(0, Math.sin(t * 2.2 + n.i * 1.7));
+      if (k < 0.2) continue;
+      ctx.save(); ctx.globalAlpha = k * (0.18 + 0.32 * tw); ctx.fillStyle = '#d8f0ff';
+      ctx.fillRect(n.x - 1, n.y - 22, 2, 10); ctx.fillRect(n.x - 5, n.y - 18, 10, 2); glowAt(ctx, n.x, n.y - 17, '#9fd8ff', 12);
+      ctx.restore();
+    }
+  }
+  // brouillard de la forêt : des nappes qui dérivent lentement
+  function drawFog(ctx, dt) {
+    if (!G.fog) return;
+    for (const f of G.fog) {
+      f.x += f.v * dt; if (f.x - f.r > AW) f.x = -f.r;
+      const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.r);
+      g.addColorStop(0, `rgba(232,238,232,${f.a})`); g.addColorStop(1, 'rgba(232,238,232,0)');
+      ctx.fillStyle = g; ctx.fillRect(f.x - f.r, f.y - f.r, f.r * 2, f.r * 2);
+    }
+  }
+  // météo de la clairière : pluie (gouttes et ciel gris-bleu) ou sécheresse (lumière chaude)
+  function drawWeather(ctx, dt) {
+    const w = G.room.weather;
+    if (w === 'pluie' && G.rain) {
+      ctx.fillStyle = 'rgba(40,70,120,0.15)'; ctx.fillRect(0, 0, AW, AH);
+      ctx.strokeStyle = 'rgba(215,232,255,0.75)'; ctx.lineWidth = 2; ctx.beginPath();
+      for (const r of G.rain) { r.y += r.v * dt; r.x += r.v * 0.16 * dt; if (r.y > AH) { r.y = -12; r.x = Math.random() * AW; } if (r.x > AW) r.x -= AW; ctx.moveTo(r.x, r.y); ctx.lineTo(r.x - 3, r.y - 13); }
+      ctx.stroke();
+    } else if (w === 'secheresse') { ctx.fillStyle = 'rgba(255,170,60,0.11)'; ctx.fillRect(0, 0, AW, AH); }
+  }
+  // éboulements annoncés : l'ombre grandit, puis la pierre tombe (dessinés au-dessus de l'obscurité pour rester visibles)
+  function drawRockWarn(ctx, t) {
+    for (const r of G.sim.rocks) {
+      const k = 1 - Math.max(0, r.t) / ZN.mine.rocks.warn;
+      ctx.save();
+      ctx.globalAlpha = 0.25 + 0.45 * k; ctx.fillStyle = '#120c0a'; ctx.beginPath(); ctx.ellipse(r.x, r.y, r.r * (0.4 + 0.6 * k), r.r * 0.5 * (0.4 + 0.6 * k), 0, 0, TAU); ctx.fill();
+      ctx.globalAlpha = 0.5 + 0.5 * Math.abs(Math.sin(t * 10)); ctx.strokeStyle = '#ff5a3a'; ctx.lineWidth = 2.5; ctx.setLineDash([7, 5]); ctx.beginPath(); ctx.ellipse(r.x, r.y, r.r, r.r * 0.5, 0, 0, TAU); ctx.stroke();
+      ctx.restore();
+      if (r.t < 0.35) { const fy = r.y - (r.t / 0.35) * 260 - 10; A.shadow(ctx, r.x, r.y, 14, 5); A.circle(ctx, r.x, fy, 14, '#8a7a6a', 2.5); A.circle(ctx, r.x - 4, fy - 4, 5, '#a8988a', 0.01); }
+    }
   }
   // particules : poussière, éclats de cristal, braises (caverne) ; feuilles, lucioles (forêt) ; pollen, papillons, lucioles (clairière)
   const AMB = { mine: ['dust', 'sparkle', 'ember'], foret: ['leaf', 'leaf', 'firefly'], champ: ['butterfly', 'butterfly', 'firefly'] };
@@ -999,7 +1232,8 @@
     drawEffects(ctx, t, dt);
     drawAmbient(ctx, t, dt);
     ctx.restore();
-    drawLight(ctx, t);
+    drawLight(ctx, t, dt);
+    drawRockWarn(ctx, t);
     // flash rouge quand le héros est touché
     if (G.flash > 0) { const g = ctx.createRadialGradient(AW / 2, AH / 2, AH * 0.3, AW / 2, AH / 2, AW * 0.62); g.addColorStop(0, 'rgba(255,40,30,0)'); g.addColorStop(1, `rgba(255,40,30,${G.flash * 0.55})`); ctx.fillStyle = g; ctx.fillRect(0, 0, AW, AH); }
     drawHud(ctx, t);
@@ -1008,7 +1242,7 @@
     if (b) {
       b.t += dt;
       if (b.t > b.life) G.banner = null;
-      else { ctx.save(); ctx.globalAlpha = Math.max(0, Math.min(1, b.t * 4, (b.life - b.t) * 3)); txt(ctx, b.text, AW / 2, AH * 0.4, 34, '#f2c14e'); if (b.sub) txt(ctx, b.sub, AW / 2, AH * 0.4 + 34, 17, '#ffffff'); ctx.restore(); }
+      else { ctx.save(); ctx.globalAlpha = Math.max(0, Math.min(1, b.t * 4, (b.life - b.t) * 3)); txt(ctx, b.text, AW / 2, AH * 0.4, 34, '#f2c14e'); if (b.sub) txt(ctx, b.sub, AW / 2, AH * 0.4 + 34, 17, '#ffffff'); if (b.sub2) txt(ctx, b.sub2, AW / 2, AH * 0.4 + 60, 14, '#ffe9a0'); ctx.restore(); }
     }
     // mort
     if (s.dead) { const k = Math.min(1, (G.t - (G.deadAt || G.t)) / 1.2); ctx.fillStyle = `rgba(40,0,0,${0.5 * k})`; ctx.fillRect(0, 0, AW, AH); ctx.globalAlpha = k; txt(ctx, 'Ton héros est tombé…', AW / 2, AH / 2, 36, '#ff8a7a'); ctx.globalAlpha = 1; }
@@ -1028,8 +1262,13 @@
       for (let i = 0; i < 7; i++) { const a = (i / 7) * TAU + 0.3; ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(e.x + Math.cos(a) * e.r * 1.3 * k, e.y + Math.sin(a) * e.r * 0.9 * k); ctx.stroke(); }
       ctx.restore();
     }
+    // sol : voies des wagonnets, pièges de chasseur, guirlandes du festival
+    if (room.lanes) drawRails(ctx);
+    for (const tp of s.traps) drawTrap(ctx, tp);
     // télégraphes des gardiens au sol
     for (const m of s.mobs) if (!m.dead && m.cast) drawCast(ctx, m);
+    // récolte de la forêt : où l'arbre va tomber
+    if (s.hv && s.hv.mode === 'foret') drawFallAim(ctx, s.hv.node, t);
     // repère de visée au sol
     if (G.hover && !G.panel) { const p = G.hover.m || G.hover.n; ctx.save(); ctx.strokeStyle = G.hover.m ? 'rgba(255,90,70,.9)' : 'rgba(255,230,120,.9)'; ctx.lineWidth = 2.5; ctx.setLineDash([6, 5]); ctx.beginPath(); ctx.ellipse(p.x, p.y + 2, p.r + 6, (p.r + 6) * 0.5, 0, 0, TAU); ctx.stroke(); ctx.restore(); }
     // corps triés par profondeur (y)
@@ -1041,8 +1280,18 @@
     for (const p of s.pets) L.push([p.y, () => drawPetU(ctx, p, t)]);
     for (const m of s.mobs) if (!m.dead) L.push([m.y, () => drawMobU(ctx, m, t)]);
     L.push([h.y, () => drawHeroU(ctx, t)]);
+    for (const l of s.lanterns) L.push([l.y, () => drawLantern(ctx, l, t)]);
+    for (const b of room.bushes || []) L.push([b.y + 12, () => drawBush(ctx, b, t)]);
+    for (const hv of s.hives) L.push([hv.y, () => drawHive(ctx, hv, t)]);
+    for (const rb of s.rabbits) if (rb.state === 'run' || rb.state === 'steal' || rb.state === 'flee') L.push([rb.y, () => drawRabbit(ctx, rb, t)]);
+    if (room.merchant) L.push([room.merchant.y, () => drawMerchant(ctx, room.merchant, t)]);
+    for (const ln of room.lanes || []) for (const y of X.cartsAt(ln, s.t)) if (y > -60 && y < AH + 60) L.push([y + 10, () => { ctx.save(); ctx.translate(ln.x, y + 10); ctx.scale(1.35, 1.35); A.drawCart(ctx, 0, 0, { skin: 'seau', fill: 0.9, res: 'pierre', t, moving: true }); ctx.restore(); }]);
     L.sort((a, b) => a[0] - b[0]);
     for (const e of L) e[1]();
+    // dans les airs : essaims, guirlandes du festival, wagonnets qui arrivent
+    for (const w of s.swarms) drawSwarm(ctx, w, t);
+    if (room.festival) drawBunting(ctx, t);
+    if (room.lanes) drawCartWarn(ctx, t);
     // projectiles
     for (const q of s.projs) {
       ctx.save();
@@ -1073,7 +1322,16 @@
   function drawNode(ctx, n, t) {
     const pct = n.amt ? (100 * n.left) / n.amt : 0, sc = NODE_SC[n.k], sx = n.shake > 0 ? Math.sin(t * 90) * 3 : 0;
     if (n.gold && n.left > 0) { ctx.save(); ctx.globalAlpha = 0.55 + 0.2 * Math.sin(t * 4 + n.i); glowAt(ctx, n.x, n.y - 10, '#ffd23a', 34); ctx.restore(); }
+    if (n.sap && n.left > 0) { ctx.save(); ctx.globalAlpha = 0.35 + 0.15 * Math.sin(t * 3 + n.i); glowAt(ctx, n.x, n.y - 30, '#ffc83a', 30); ctx.restore(); }
     ctx.save(); ctx.translate(n.x + sx, n.y + 8); ctx.scale(sc, sc); A.drawResNode(ctx, n.k, 0, 0, pct, t, n.i); ctx.restore();
+    if (n.sap && n.left > 0) for (let i = 0; i < 2; i++) { const yy = ((t * 18 + i * 13 + n.i * 7) % 26); A.circle(ctx, n.x + 3 - i * 6, n.y - 22 + yy, 2.4, '#ffc83a', 1); }
+    if (n.gb && !n.gbOut && n.left > 0 && Math.sin(t * 2 + n.i * 3) > 0.7) { ctx.fillStyle = '#fff3a0'; ctx.fillRect(n.x + 10, n.y - 30, 2, 6); ctx.fillRect(n.x + 8, n.y - 28, 6, 2); }
+    const hv = G.sim.hv;
+    if (hv && hv.node === n) { // récolte en cours : le point est entouré, le rocher se fend à chaque coup
+      ctx.save(); ctx.strokeStyle = '#ffe27a'; ctx.lineWidth = 3; ctx.setLineDash([8, 5]); ctx.lineDashOffset = -t * 30;
+      ctx.beginPath(); ctx.ellipse(n.x, n.y + 6, n.r + 14, (n.r + 14) * 0.5, 0, 0, TAU); ctx.stroke(); ctx.restore();
+      if (hv.mode === 'mine') for (let i = 0; i < hv.scores.length; i++) { const a = -2.4 + i * 1.2; A.line(ctx, n.x, n.y - 12, n.x + Math.cos(a) * 18, n.y - 12 + Math.sin(a) * 14, OL, 2.2); }
+    }
     if (n.gold && n.left > 0) for (let i = 0; i < 3; i++) { const a = t * 2 + i * 2.1 + n.i; ctx.fillStyle = '#fff6b0'; ctx.fillRect(n.x + Math.cos(a) * 22 - 1.5, n.y - 24 + Math.sin(a * 1.3) * 16 - 1.5, 3, 3); }
   }
   function drawDrop(ctx, d, t) {
@@ -1138,7 +1396,7 @@
     const s = G.sim, h = s.hero, me = window.PlayerApp && window.PlayerApp.me();
     if (h.dead) { A.drawGrave(ctx, h.x, h.y, t); return; }
     const perfect = h.shieldUp && s.t - h.shieldAt <= M.SHIELD.parryWindow;
-    const look = me ? { cls: me.cls, look: me.look, gear: window.PlayerApp.myGear(), t, scale: 1.2 } : null;
+    const look = me ? { cls: me.cls, look: me.look, gear: window.PlayerApp.myGear(), t, scale: 1.2, weaponPx: s.weapon.px } : null;
     const spin = (x, y, rot, sq) => { const cy = y - 26; ctx.translate(x, cy); ctx.rotate(rot); ctx.scale(1, sq); ctx.translate(-x, -cy); };
     // invulnérabilité (roulade) : lueur et anneau au sol qui se vide avec le temps restant
     if (h.invT > 0) {
@@ -1153,7 +1411,9 @@
     ctx.save();
     if (h.iframes > 0 && Math.floor(t * 30) % 2) ctx.globalAlpha = 0.55;
     if (h.rollT > 0) { const k = 1 - h.rollT / M.ROLL.dash; spin(h.x, h.y, k * TAU * (h.rollDx >= 0 ? 1 : -1), 0.8 + 0.2 * Math.cos(k * TAU)); }
-    if (look) A.drawHero(ctx, h.x, h.y, { ...look, facing: h.rollT > 0 ? Math.atan2(h.rollDy, h.rollDx) : h.face, moving: h.moving, attack: h.swing > 0 ? 0.3 : 0 });
+    if (s.hidden) ctx.globalAlpha *= 0.6; // caché dans un buisson
+    const chop = s.hv && G.hvFlash && G.hvFlash.t < 0.15; // coup de pioche / de hache
+    if (look) A.drawHero(ctx, h.x, h.y, { ...look, weaponCol: s.weapon.tint, facing: h.rollT > 0 ? Math.atan2(h.rollDy, h.rollDx) : h.face, moving: h.moving, attack: h.swing > 0 || chop ? 0.3 : 0 });
     else A.circle(ctx, h.x, h.y - 20, 14, '#f2c14e', 2);
     ctx.restore();
     if (h.invT > 0) for (let i = 0; i < 3; i++) { const a = t * 5 + (i * TAU) / 3, sx = h.x + Math.cos(a) * 20, sy = h.y - 30 + Math.sin(a) * 26; ctx.fillStyle = '#ffffff'; ctx.fillRect(sx - 1, sy - 4, 2, 8); ctx.fillRect(sx - 4, sy - 1, 8, 2); }
@@ -1182,10 +1442,19 @@
         if (f.fill) { ctx.globalAlpha = 0.25 * (1 - k); ctx.fillStyle = f.col; ctx.beginPath(); ctx.arc(f.x, f.y, r, 0, TAU); ctx.fill(); }
         ctx.globalAlpha = 1 - k; ctx.strokeStyle = f.col; ctx.lineWidth = 2 + 6 * (1 - k); ctx.beginPath(); ctx.arc(f.x, f.y, r, 0, TAU); ctx.stroke();
       } else if (f.k === 'slash') { // coup d'arme : arc blanc qui balaie devant le héros
-        const a0 = f.a - M.HERO.meleeArc, a1 = a0 + 2 * M.HERO.meleeArc * Math.min(1, k * 1.8);
+        const arc = Math.min(3, f.arc || M.HERO.meleeArc), a0 = f.a - arc, a1 = a0 + 2 * arc * Math.min(1, k * 1.8);
         ctx.globalAlpha = 1 - k * 0.8; ctx.lineCap = 'round';
-        ctx.lineWidth = 10; ctx.strokeStyle = 'rgba(18,12,10,.55)'; ctx.beginPath(); ctx.arc(f.x, f.y, M.HERO.meleeRange * 0.72, a0, a1); ctx.stroke();
+        ctx.lineWidth = 10; ctx.strokeStyle = 'rgba(18,12,10,.55)'; ctx.beginPath(); ctx.arc(f.x, f.y, (f.reach || M.HERO.meleeRange) * 0.72, a0, a1); ctx.stroke();
         ctx.lineWidth = 6; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+      } else if (f.k === 'fall') { // arbre abattu : le tronc s'abat vers la visée, puis s'efface dans les feuilles
+        const k2 = Math.min(1, f.t / 0.3), L2 = f.len * k2, ex = f.x + Math.cos(f.a) * L2, ey = f.y + Math.sin(f.a) * L2 - 10;
+        ctx.globalAlpha = f.t < 0.6 ? 1 : Math.max(0, 1 - (f.t - 0.6) / 0.4);
+        ctx.lineCap = 'round'; ctx.lineWidth = 16; ctx.strokeStyle = OL; ctx.beginPath(); ctx.moveTo(f.x, f.y - 10); ctx.lineTo(ex, ey); ctx.stroke();
+        ctx.lineWidth = 11; ctx.strokeStyle = '#8a5a30'; ctx.stroke();
+        A.circle(ctx, ex, ey, 20 * (0.5 + 0.5 * k2), '#e8902e', 2.5); A.circle(ctx, ex - 8, ey - 6, 10 * k2, '#f2b04a', 0.01);
+        if (k2 >= 1 && !f.done) { f.done = true; puff(ex, ey + 10, '#e8902e', f.soft ? 6 : 16); for (let i = 0; i < 8; i++) puff(f.x + Math.cos(f.a) * f.len * (i / 8), f.y + Math.sin(f.a) * f.len * (i / 8), '#c9b28a', 1); }
+      } else if (f.k === 'rockfx') { // éboulement : nuage de poussière
+        ctx.globalAlpha = (1 - k) * 0.6; ctx.fillStyle = '#c9c0b0'; ctx.beginPath(); ctx.ellipse(f.x, f.y, f.r * (0.6 + k * 0.6), f.r * 0.45 * (0.6 + k * 0.6), 0, 0, TAU); ctx.fill();
       } else if (f.k === 'parry') {
         ctx.globalAlpha = 1 - k; ctx.strokeStyle = '#ffd23a'; ctx.lineWidth = 4;
         for (let j = 0; j < 8; j++) { const a = (j / 8) * TAU, r0 = 18 + k * 20, r1 = 30 + k * 34; ctx.beginPath(); ctx.moveTo(f.x + Math.cos(a) * r0, f.y + Math.sin(a) * r0); ctx.lineTo(f.x + Math.cos(a) * r1, f.y + Math.sin(a) * r1); ctx.stroke(); }
@@ -1219,7 +1488,7 @@
   }
 
   function drawHud(ctx, t) {
-    const s = G.sim, h = s.hero, room = G.room, RT = M.ROOMS[room.type], run = state.run;
+    const s = G.sim, h = s.hero, room = G.room, RT = GD.miniRoomInfo(G.mode, room.type), run = state.run;
     if (!run) return;
     // en haut à gauche : salle (numéro + type), PV, bouclier, potions, compétence, sac
     box(ctx, 10, 10, 300, 112);
@@ -1234,7 +1503,7 @@
     let x = 22;
     const item = (s1, col) => { txt(ctx, s1, x, 108, 14, col, 'left'); x += textW(ctx, s1, 14) + 16; };
     item(`🧪 ${s.potions} (A)`, s.potions ? '#ffffff' : '#9a90a8');
-    item(`✨ ${h.skillCd > 0 ? Math.ceil(h.skillCd) + ' s' : 'prêt (E)'}`, h.skillCd > 0 ? '#b8b0c8' : '#ffe9a0');
+    item(`✨ ${h.skillCd > 0 ? Math.ceil(h.skillCd) + ' s' : `${SKILL_NAME[s.style]} (E)`}`, h.skillCd > 0 ? '#b8b0c8' : '#ffe9a0');
     item(`🎒 ${s.bag.length} / ${s.bagCap}`, s.bag.length >= s.bagCap ? '#ff9a8a' : '#ffffff');
     // en haut au centre : la sortie (et les renforts)
     let msg, col = '#ffffff';
@@ -1245,6 +1514,9 @@
       else { msg = room.exit.kind === 'hole' ? '➡️ Cavité ouverte : saute dedans !' : '➡️ Passage ouvert !'; col = '#b8ffb0'; }
     } else if (room.boss >= 0) msg = room.type === 'gardien' ? '👑 Vaincs le gardien pour ouvrir la sortie' : '⚔️ Vaincs l’élite pour ouvrir la sortie';
     else msg = `⏳ Sortie dans ${Math.max(1, Math.ceil(s.exitAt - s.t))} s`;
+    if (room.festival && !s.festivalOver) { msg = `🎪 Festival : encore ${Math.max(0, Math.ceil(room.festival - s.t))} s pour cueillir !`; col = '#ffe066'; }
+    else if (room.lanes && !s.exitOpen) { msg = '🛤️ Gare aux wagonnets ! La sortie est de l’autre côté'; col = '#ffd0a0'; }
+    else if (room.merchant && !s.exitOpen) { msg = `🧙 Le marchand t’attend (${G.touchMode ? '🛒' : 'F'} à côté de lui)`; col = '#ffe9a0'; }
     const mw = textW(ctx, msg, 15) + 28;
     box(ctx, AW / 2 - mw / 2, 10, mw, 30);
     txt(ctx, msg, AW / 2, 26, 15, col);
@@ -1264,14 +1536,198 @@
       if (p.hp > 0) bar(ctx, AW - 120, y - 6, 100, 12, p.hp / p.max, '#5cb84a', `${p.hp}/${p.max}`);
       else txt(ctx, 'K.-O.', AW - 70, y, 12, '#9a90a8');
     });
+    // réserve d'air (salles profondes de la caverne)
+    if (s.airMax) {
+      const low = s.air < 15;
+      box(ctx, 10, 126, 300, 26);
+      bar(ctx, 20, 132, 280, 14, s.air / s.airMax, low ? (Math.sin(G.t * 10) > 0 ? '#ff6a5a' : '#ffb0a0') : '#7fd0ff', s.air > 0 ? `🫧 Air : ${Math.ceil(s.air)} s` : '🫧 Plus d’air ! Trouve la sortie');
+    }
+    if (s.hidden) txt(ctx, '🍃 Caché', h.x, h.y - 84, 14, '#b8ffb0');
+    drawHarvestUI(ctx, t);
     // aide des commandes au début de la première salle
-    if (G.roomNo === 1 && G.roomT < 15 && !G.panel) {
-      const hint = G.touchMode ? 'Joystick : bouger · touche la scène ou ⚔️ : attaquer / récolter · 🔰 : bouclier · ✨ : compétence · 🧪 : potion'
-        : 'ZQSD : bouger · Maj : sprint · Espace : roulade · clic gauche : attaquer / récolter · clic droit : bouclier · E : compétence · A : potion · F : seau';
+    if (G.roomNo === 1 && G.roomT < 15 && !G.panel && !s.hv) {
+      const hint = G.touchMode ? 'Joystick : bouger · touche la scène ou ⚔️ : attaquer · touche un point de récolte : mini-jeu · 🔰 : bouclier · ✨ : compétence'
+        : 'ZQSD : bouger · Maj : sprint · Espace : roulade · clic : attaquer · clic sur un point de récolte : mini-jeu · clic droit : bouclier · E : compétence · F : seau';
       ctx.save(); ctx.globalAlpha = Math.min(1, (15 - G.roomT) / 2);
       const w2 = textW(ctx, hint, 13) + 24;
       box(ctx, AW / 2 - w2 / 2, AH - 44, w2, 28); txt(ctx, hint, AW / 2, AH - 30, 13, '#ffffff');
       ctx.restore();
+    }
+  }
+
+  /* ============================== Zones et événements ============================== */
+  // voies des wagonnets fous
+  function drawRails(ctx) {
+    for (const L of G.room.lanes) {
+      ctx.fillStyle = 'rgba(40,26,16,.45)'; ctx.fillRect(L.x - 24, 0, 48, AH);
+      for (let y = 6; y < AH; y += 24) A.rrect(ctx, L.x - 19, y, 38, 7, 2, '#6b4a2a', 1.2);
+      A.line(ctx, L.x - 10, 0, L.x - 10, AH, '#b0b8c4', 3); A.line(ctx, L.x + 10, 0, L.x + 10, AH, '#b0b8c4', 3);
+    }
+  }
+  // un wagonnet va surgir : ⚠️ au bout de la voie
+  function drawCartWarn(ctx, t) {
+    const s = G.sim;
+    for (const L of G.room.lanes) {
+      const now = X.cartsAt(L, s.t).filter((y) => y > -40 && y < AH + 40).length, soon = X.cartsAt(L, s.t + 0.9).filter((y) => y > -40 && y < AH + 40).length;
+      if (soon > now && Math.sin(t * 14) > -0.3) txt(ctx, '⚠️', L.x, L.dir > 0 ? 64 : AH - 24, 20, '#ffd23a', 'center', 0);
+    }
+  }
+  function drawTrap(ctx, tp) {
+    ctx.save(); ctx.translate(tp.x, tp.y);
+    A.shadow(ctx, 0, 2, 13, 4);
+    if (tp.armed) { // mâchoires ouvertes
+      ctx.lineWidth = 3; ctx.strokeStyle = OL; ctx.beginPath(); ctx.ellipse(0, 0, 13, 6, 0, 0, TAU); ctx.stroke();
+      ctx.lineWidth = 2; ctx.strokeStyle = '#9aa3ae'; ctx.stroke();
+      ctx.fillStyle = '#d8dde3'; for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; ctx.fillRect(Math.cos(a) * 9 - 1, Math.sin(a) * 4 - 2, 2, 3); }
+      A.circle(ctx, 0, 0, 3, '#6b7480', 1.2);
+    } else { A.line(ctx, -12, 0, 12, 0, OL, 4); A.line(ctx, -12, 0, 12, 0, '#9aa3ae', 2); }
+    ctx.restore();
+  }
+  function drawLantern(ctx, l, t) {
+    const f = Math.sin(t * 11 + l.k) * 1.2;
+    if (l.lit) { ctx.save(); ctx.globalAlpha = 0.5 + 0.1 * Math.sin(t * 7 + l.k); glowAt(ctx, l.x, l.y - 18, '#ffb84a', 34 + f * 2); ctx.restore(); }
+    A.shadow(ctx, l.x, l.y + 1, 7, 2.5);
+    A.rrect(ctx, l.x - 6, l.y - 4, 12, 5, 2, '#5a5a62', 1.5);
+    A.rrect(ctx, l.x - 6, l.y - 22, 12, 18, 3, l.lit ? '#ffd76a' : '#3a3440', 2);
+    A.line(ctx, l.x - 6, l.y - 13, l.x + 6, l.y - 13, '#2a2430', 1.2);
+    A.line(ctx, l.x, l.y - 26, l.x, l.y - 22, OL, 2);
+    if (l.lit) A.poly(ctx, [l.x - 2.5, l.y - 8, l.x, l.y - 17 - f, l.x + 2.5, l.y - 8], '#ff8a2a', 1);
+  }
+  function drawBush(ctx, b, t) {
+    const inside = G.sim.hidden && Math.hypot(G.sim.hero.x - b.x, G.sim.hero.y - b.y) < b.r;
+    ctx.save(); if (inside) ctx.globalAlpha = 0.55;
+    A.shadow(ctx, b.x, b.y + 6, b.r, b.r * 0.35);
+    const g = '#2f6b2a', sw = Math.sin(t * 1.2 + b.k) * 1.5;
+    for (const [dx, dy, r] of [[-18, -6, 20], [18, -6, 20], [0, -18, 24], [-8, 2, 16], [10, 2, 16]]) A.circle(ctx, b.x + dx + sw * (dy < -10 ? 1 : 0), b.y + dy, r, dy < -10 ? '#3f8a35' : g, 2.5);
+    for (let i = 0; i < 4; i++) A.circle(ctx, b.x - 14 + i * 9, b.y - 14 + (i % 2) * 8, 2.5, '#7fc24a', 0.01);
+    ctx.restore();
+  }
+  function drawHive(ctx, hv, t) {
+    const sx = hv.shake > 0 ? Math.sin(t * 80) * 2.5 : 0, x = hv.x + sx, y = hv.y;
+    A.shadow(ctx, x, y + 3, 16, 5);
+    A.line(ctx, x, y, x, y - 14, '#6b4424', 4);
+    if (hv.broken) { // ruche brisée : deux moitiés et du miel qui coule
+      A.poly(ctx, [x - 18, y - 12, x - 4, y - 38, x - 2, y - 12], '#c98a2a', 2); A.poly(ctx, [x + 2, y - 12, x + 6, y - 34, x + 18, y - 12], '#c98a2a', 2);
+      A.circle(ctx, x, y - 10, 4, '#ffb02e', 1.2);
+      return;
+    }
+    ctx.save(); ctx.beginPath(); ctx.ellipse(x, y - 28, 17, 20, 0, 0, TAU); ctx.fillStyle = '#f2b23a'; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = OL; ctx.stroke();
+    ctx.clip(); ctx.fillStyle = '#c98a2a'; for (const yy of [-40, -30, -20]) ctx.fillRect(x - 20, y + yy, 40, 3); ctx.restore();
+    A.circle(ctx, x, y - 18, 4, '#3a2410', 1.2);
+    for (let i = 0; i < 4; i++) { const a = t * 3 + i * 1.6; ctx.fillStyle = '#ffd23a'; ctx.fillRect(x + Math.cos(a) * 24 - 1.5, y - 30 + Math.sin(a * 1.4) * 14 - 1.5, 3, 3); ctx.fillStyle = OL; ctx.fillRect(x + Math.cos(a) * 24 - 0.5, y - 30 + Math.sin(a * 1.4) * 14 - 1.5, 1, 3); }
+  }
+  function drawSwarm(ctx, w, t) {
+    ctx.save(); ctx.globalAlpha = Math.min(1, w.t);
+    for (let i = 0; i < 16; i++) {
+      const a = t * (4 + (i % 3)) + i * 2.3, r = 6 + (i % 5) * 4, bx = w.x + Math.cos(a) * r, by = w.y + Math.sin(a * 1.3) * r * 0.7;
+      ctx.fillStyle = '#ffd23a'; ctx.fillRect(bx - 2, by - 1.5, 4, 3); ctx.fillStyle = OL; ctx.fillRect(bx - 0.5, by - 1.5, 1, 3);
+      ctx.fillStyle = 'rgba(255,255,255,.7)'; ctx.fillRect(bx - 1, by - 3, 2, 1.5);
+    }
+    ctx.restore();
+  }
+  function drawRabbit(ctx, rb, t) {
+    A.drawPet(ctx, 'pet_rabbit', rb.x, rb.y, { size: A.mobFit('pet_rabbit', 30, 34), t: t * 1.6, facing: rb.face || 0, moving: rb.state !== 'steal' });
+    if (rb.carry > 0) txt(ctx, `${resIcon('baies')}×${rb.carry}`, rb.x, rb.y - 40, 12, '#ffffff');
+  }
+  const MERCHANT_LOOK = { cape: 5, skin: 1, hair: 6, hairStyle: 2, eyes: 1, nose: 4, mouth: 1 };
+  function drawMerchant(ctx, Mc, t) {
+    const near = X.nearMerchant(G.sim) && !G.panel;
+    A.drawHero(ctx, Mc.x, Mc.y - 4, { cls: 'habitant', look: MERCHANT_LOOK, t, scale: 1.15, facing: G.sim.hero.x < Mc.x ? Math.PI : 0, moving: false });
+    // étal : auvent rayé et comptoir chargé de marchandises
+    A.line(ctx, Mc.x - 32, Mc.y - 46, Mc.x - 32, Mc.y + 6, '#5e3a1f', 3); A.line(ctx, Mc.x + 32, Mc.y - 46, Mc.x + 32, Mc.y + 6, '#5e3a1f', 3);
+    for (let i = 0; i < 4; i++) A.rrect(ctx, Mc.x - 36 + i * 18, Mc.y - 58, 18, 13, 2, i % 2 ? '#fff3d6' : '#d94a4a', 1.5);
+    A.rrect(ctx, Mc.x - 34, Mc.y - 6, 68, 16, 3, '#8a5a30', 2);
+    for (const [dx, c2] of [[-22, '#7fd13b'], [-8, '#b066ff'], [6, '#ffd23a'], [20, '#5a4fd6']]) A.circle(ctx, Mc.x + dx, Mc.y - 9, 4, c2, 1.2);
+    if (near) { const y = Mc.y - 76 + Math.sin(t * 4) * 2; ctx.fillStyle = '#fff8e8'; rr(ctx, Mc.x - 46, y - 12, 92, 22, 6); ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = OL; ctx.stroke(); txt(ctx, G.touchMode ? '🛒 : échanger' : 'F : échanger', Mc.x, y, 13, '#120c0a', 'center', 0); }
+  }
+  function drawBunting(ctx, t) {
+    for (const [y0, x0, x1] of [[150, 60, 460], [150, 500, 900]]) {
+      ctx.strokeStyle = '#6b4424'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.quadraticCurveTo((x0 + x1) / 2, y0 + 30, x1, y0); ctx.stroke();
+      const cols = ['#e2504c', '#ffd23a', '#5ab4f0', '#5cb84a', '#ff9fd0'];
+      for (let i = 0; i < 12; i++) {
+        const u = (i + 0.5) / 12, x = x0 + (x1 - x0) * u, y = y0 + 30 * 2 * u * (1 - u) * 2 * 0.5 + Math.sin(t * 2 + i) * 1.5;
+        A.poly(ctx, [x - 8, y, x + 8, y, x, y + 16], cols[i % cols.length], 1.5);
+      }
+    }
+  }
+  // forêt : zone où l'arbre va tomber (vers la souris, sinon à l'opposé du héros)
+  function drawFallAim(ctx, n, t) {
+    const a = X.fallAngle(G.sim, n), F = HVC.foret.fall;
+    ctx.save(); ctx.translate(n.x, n.y); ctx.rotate(a);
+    ctx.globalAlpha = 0.22 + 0.1 * Math.sin(t * 6); ctx.fillStyle = '#ff9a3a'; ctx.fillRect(0, -F.w, F.len, F.w * 2);
+    ctx.globalAlpha = 0.9; ctx.strokeStyle = '#ffd27a'; ctx.lineWidth = 2.5; ctx.setLineDash([9, 6]); ctx.strokeRect(0, -F.w, F.len, F.w * 2);
+    ctx.setLineDash([]); A.poly(ctx, [F.len, -F.w - 8, F.len + 26, 0, F.len, F.w + 8], '#ffd27a', 2);
+    ctx.restore();
+  }
+
+  /* ============================== Mini-jeux de récolte ============================== */
+  // panneau du mini-jeu (le même rectangle sert au dessin et aux clics)
+  const hvRect = (mode) => (mode === 'champ' ? { x: AW / 2 - 170, y: AH / 2 - 160, w: 340, h: 270 } : { x: AW / 2 - 215, y: AH - 136, w: 430, h: 110 });
+  const bushRect = (r) => ({ x: r.x + 34, y: r.y + 46, w: r.w - 68, h: r.h - 96 });
+  function champSlotAt(mx, my) {
+    const B = bushRect(hvRect('champ'));
+    let best = -1, bd = 30;
+    X.BERRY_SLOTS.forEach(([u, v], i) => { const d = Math.hypot(mx - (B.x + u * B.w), my - (B.y + v * B.h)); if (d < bd) { bd = d; best = i; } });
+    return best;
+  }
+  const scoreCol = (q) => (q >= 1 ? '#ffd23a' : q > 0 ? '#7fe07a' : '#ff6a5a');
+  function drawHarvestUI(ctx, t) {
+    const s = G.sim, hv = s.hv;
+    if (G.hvFlash) G.hvFlash.t += 1 / 60;
+    if (G.hvMsg) G.hvMsg.t += 1 / 60;
+    if (!hv || G.panel) return;
+    const r = hvRect(hv.mode), keysTxt = G.touchMode ? '' : ' · Espace : tout lâcher';
+    box(ctx, r.x, r.y, r.w, r.h);
+    if (hv.mode === 'mine') {
+      txt(ctx, '⛏️ Frappe quand le curseur passe dans le vert', r.x + 16, r.y + 18, 15, '#ffe9a0', 'left');
+      for (let i = 0; i < hv.total; i++) A.circle(ctx, r.x + r.w - 72 + i * 24, r.y + 18, 8, i < hv.scores.length ? scoreCol(hv.scores[i]) : '#4a4050', 2);
+      const P = hv.pass, bx = r.x + 20, by = r.y + 38, bw = r.w - 40, bh = 30;
+      ctx.fillStyle = '#2a1f2b'; rr(ctx, bx, by, bw, bh, 8); ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = OL; ctx.stroke();
+      ctx.fillStyle = '#4f9e3a'; ctx.fillRect(bx + (P.c - P.good) * bw, by + 3, 2 * P.good * bw, bh - 6);
+      ctx.fillStyle = '#ffd23a'; ctx.fillRect(bx + (P.c - P.perfect) * bw, by + 3, 2 * P.perfect * bw, bh - 6);
+      if (P.pause <= 0) {
+        const cx = bx + X.mineCursor(hv) * bw;
+        ctx.fillStyle = OL; ctx.fillRect(cx - 4, by - 6, 8, bh + 12); ctx.fillStyle = '#ffffff'; ctx.fillRect(cx - 2, by - 4, 4, bh + 8);
+        A.poly(ctx, [cx - 8, by - 14, cx + 8, by - 14, cx, by - 4], '#ffffff', 2);
+      } else if (G.hvFlash) txt(ctx, G.hvFlash.q >= 1 ? 'PARFAIT !' : G.hvFlash.q > 0 ? 'Bien !' : 'Raté…', r.x + r.w / 2, by + bh / 2, 20, scoreCol(G.hvFlash.q));
+      txt(ctx, `${G.touchMode ? 'Touche l’écran ou ⚔️' : 'Clic gauche, Q ou D'} au bon moment · centre doré : coup parfait${keysTxt}`, r.x + r.w / 2, r.y + r.h - 16, 12, '#ffffff');
+    } else if (hv.mode === 'foret') {
+      txt(ctx, `🪓 Frappe en rythme : ◀ ${G.touchMode ? 'gauche de l’écran' : 'Q / clic gauche'} · ▶ ${G.touchMode ? 'droite' : 'D / clic droit'}`, r.x + 16, r.y + 18, 14, '#ffe9a0', 'left');
+      const ty = r.y + 58, hx = r.x + 78, pps = 260;
+      A.line(ctx, r.x + 20, ty, r.x + r.w - 20, ty, '#6b5a70', 4);
+      ctx.save(); ctx.globalAlpha = 0.35; ctx.fillStyle = '#7fe07a'; ctx.fillRect(hx - hv.win * pps, ty - 22, 2 * hv.win * pps, 44); ctx.fillStyle = '#ffd23a'; ctx.fillRect(hx - hv.pwin * pps, ty - 22, 2 * hv.pwin * pps, 44); ctx.restore();
+      A.circle(ctx, hx, ty, 22, 'rgba(255,255,255,.08)', 3);
+      for (const b of hv.beats) {
+        const x = hx + (b.t - hv.t) * pps;
+        if (x < r.x + 14 || x > r.x + r.w - 14) continue;
+        const done = b.score !== null;
+        ctx.save(); if (done) ctx.globalAlpha = 0.45;
+        A.circle(ctx, x, ty, 16, done ? scoreCol(b.score) : b.side === 'L' ? '#7fd0ff' : '#ffb05a', 2.5);
+        txt(ctx, b.side === 'L' ? '◀' : '▶', x, ty + 1, 16, '#120c0a', 'center', 0);
+        ctx.restore();
+      }
+      txt(ctx, `L’arbre tombera vers ta souris et écrasera les monstres${keysTxt}`, r.x + r.w / 2, r.y + r.h - 14, 12, '#ffffff');
+    } else {
+      txt(ctx, '🫐 Cueille les baies mûres !', r.x + 16, r.y + 20, 16, '#ffe9a0', 'left');
+      if (hv.combo >= 2) txt(ctx, `Combo ×${hv.combo}`, r.x + r.w - 16, r.y + 20, 15, '#ffe066', 'right');
+      const B = bushRect(r);
+      for (const [dx, dy, rr2, c2] of [[0.25, 0.55, 0.3, '#3f8a35'], [0.75, 0.55, 0.3, '#3f8a35'], [0.5, 0.4, 0.38, '#4f9e3a'], [0.5, 0.72, 0.3, '#3f8a35']]) A.circle(ctx, B.x + dx * B.w, B.y + dy * B.h, rr2 * B.h, c2, 2.5);
+      for (const b of hv.berries) {
+        if (b.slot < 0 || b.gone || b.picked) continue;
+        const [u, v] = X.BERRY_SLOTS[b.slot], age = hv.t - b.at, life = hv.life * (b.kind === 'gold' ? 0.7 : 1), k = Math.min(1, age / 0.12), fade = Math.min(1, (life - age) / 0.25);
+        const x = B.x + u * B.w, y = B.y + v * B.h;
+        ctx.save(); ctx.globalAlpha = Math.max(0.15, fade);
+        if (b.kind === 'gold') glowAt(ctx, x, y, '#ffd23a', 24);
+        A.circle(ctx, x, y, 13 * k, { ripe: '#5a4fd6', green: '#8fd06a', poison: '#2a1030', gold: '#ffd23a' }[b.kind], 2.5);
+        A.circle(ctx, x - 4 * k, y - 4 * k, 3.5 * k, b.kind === 'poison' ? '#6a3a7a' : 'rgba(255,255,255,.7)', 0.01);
+        if (b.kind === 'poison') txt(ctx, '☠', x, y + 1, 12, '#e8d8f0', 'center', 0);
+        if (!G.touchMode) txt(ctx, String(b.slot + 1), x + 13, y - 13, 10, '#ffffff', 'center', 2);
+        ctx.restore();
+      }
+      bar(ctx, r.x + 20, r.y + r.h - 42, r.w - 40, 10, 1 - hv.t / hv.dur, '#7fd0ff');
+      if (G.hvMsg && G.hvMsg.t < 0.7) txt(ctx, G.hvMsg.s, r.x + r.w / 2, r.y + 46, 18, G.hvMsg.c);
+      txt(ctx, `${G.touchMode ? 'Touche' : 'Clic (ou 1-8) :'} les violettes et les dorées${keysTxt}`, r.x + r.w / 2, r.y + r.h - 24, 12, '#ffffff');
+      txt(ctx, 'pas les vertes (pas mûres) ni les noires (empoisonnées)', r.x + r.w / 2, r.y + r.h - 9, 11, '#ffd0a0');
     }
   }
 

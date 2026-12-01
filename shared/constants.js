@@ -1099,7 +1099,9 @@
       riche: { name: 'Salle riche', icon: '🌟', exit: 20, nodes: [7, 9], mobs: true, chance: 0.12 },
       repos: { name: 'Salle de repos', icon: '⛲', exit: 10, nodes: [1, 2], mobs: false, chance: 0.06 },
       elite: { name: 'Salle d’élite', icon: '⚔️', exit: 0, nodes: [2, 2], mobs: true },
-      gardien: { name: 'Gardien de zone', icon: '👑', exit: 0, nodes: [1, 2], mobs: true }
+      gardien: { name: 'Gardien de zone', icon: '👑', exit: 0, nodes: [1, 2], mobs: true },
+      // salle d'événement (environ 1 salle sur 8) : différente dans chaque zone (voir EVENTS), sans monstre ni renfort
+      event: { name: 'Événement', icon: '🎉', exit: 6, nodes: [0, 0], mobs: false, chance: 0.15 }
     },
     // Butins des monstres (1 case du sac chacun) : servent à améliorer le sac et le seau / la charrette
     TROPHIES: {
@@ -1110,7 +1112,88 @@
       plume: { name: 'Plume', icon: '🪶', zone: 'champ' }, ecaille: { name: 'Écaille', icon: '🐚', zone: 'champ' },
       braise: { name: 'Braise de feu follet', icon: '🔥', zone: 'champ', rare: true },
       // butin rare des élites et des gardiens (toutes les zones) : soigne entièrement un familier au camp, même K.-O.
-      fiole: { name: 'Potion de familier', icon: '🧴', zone: null, rare: true, pet: true }
+      fiole: { name: 'Potion de familier', icon: '🧴', zone: null, rare: true, pet: true },
+      // butin rare propre à chaque zone (récolte réussie, ruches, événements) : il sert à améliorer l'outil de la zone
+      gemme: { name: 'Gemme', icon: '💎', zone: 'mine', rare: true, zoneLoot: true },
+      seve: { name: 'Sève dorée', icon: '💧', zone: 'foret', rare: true, zoneLoot: true },
+      miel: { name: 'Rayon de miel', icon: '🍯', zone: 'champ', rare: true, zoneLoot: true }
+    },
+    /* Récolte en mini-jeu (un par zone) : le temps est ralenti comme au seau. Rendement : de ×0,4 (tout raté) à ×1,5
+     * (tout parfait) de ce que contient le point, +10 % par niveau de l'outil de la zone. Jamais zéro.
+     * Réglage « récolte rapide » (page) : pas de mini-jeu, rendement ×1 coup après coup comme avant. */
+    HV: {
+      SLOW: 0.2, MIN: 0.4, MAX: 1.5, TOOL: 0.1,
+      CHUNK: [8, 0.4],   // une récolte prend au plus 8 + 0,4 × salle de ce que contient le point (les gros points en demandent plusieurs)
+      SCORE: { perfect: 1, good: 0.6, miss: 0 },
+      // caverne : 3 coups de pioche au bon moment (un curseur traverse la jauge ; un coup raté fait rebondir la pioche)
+      mine: { strikes: 3, pass: 0.95, zone: [0.42, 0.82], good: 0.11, perfect: 0.035, toolGood: 0.012, toolPerfect: 0.006, pause: 0.25, missPause: 0.6 },
+      // forêt : 6 coups en rythme, gauche puis droite en alternance ; l'arbre tombe ensuite vers la visée
+      foret: { beats: 6, every: 0.46, lead: 0.75, good: 0.15, perfect: 0.06, toolWin: 0.012, sap: 0.7,
+        fall: { len: 190, w: 30, dmg: 2.5, stun: 1.5, tool: 0.25 } },
+      // clairière : cueillir les baies mûres qui apparaissent sur le buisson (pas les vertes ni les empoisonnées)
+      champ: { time: 3.2, toolTime: 0.2, slots: 8, life: 0.95, toolLife: 0.1, every: [0.16, 0.28], ripe: 0.55, green: 0.28, poisonDmg: 0.05, goldHeal: 0.12, combo: 5 },
+      // durée minimale d'une récolte (secondes réelles) : borne du serveur
+      MIN_TIME: { mine: 1.4, foret: 3.0, champ: 2.2 }
+    },
+    // Mécaniques propres à chaque zone (salles générées par graine : identiques sur la page et au serveur)
+    ZONES: {
+      mine: {
+        dark: [0.9, 0.93, 0.92],     // obscurité hors de la torche du héros et des lanternes (selon le décor)
+        lanterns: [2, 3], lanternR: 170, // lanternes à allumer (en passant à côté) : elles éclairent la salle pour de bon
+        gem: 0.12,                   // 12 % des points de récolte cachent une gemme (un coup parfait la fait tomber)
+        vein: { chance: 0.35, amt: 1.8 }, // filon caché contre un mur : +80 % de pierre, toujours une gemme
+        // éboulements : une ombre annonce les pierres qui tombent ; elles blessent tout le monde (monstres compris)
+        rocks: { first: [6, 9], every: [8, 12], warn: 1.3, r: 50, count: [1, 2, 3], hero: 0.14, mob: 2.5, stun: 1 },
+        air: { from: 11, time: [0, 70, 55], dps: 0.03 } // salles profondes : réserve d'air (s), puis 3 % des PV max par seconde
+      },
+      foret: {
+        trees: 1.5, treeAmt: 0.75, sap: 0.15, // plus d'arbres (chacun un peu moins de bois) ; 15 % ont de la sève dorée
+        wrath: { at: 4, first: 2, max: 4 }, // colère de la forêt : au 4e arbre abattu dans une salle, 2 tréants ; puis 1 par arbre (4 au plus)
+        bushes: 2, bushR: 38,        // buissons où se cacher (les monstres perdent la trace du héros)
+        traps: [2, 3], trap: { hero: 0.08, root: 1, mob: 2, mobRoot: 2.2 }, // pièges de chasseur (héros et monstres)
+        fog: [0.3, 0.55, 0.6], fogWake: 170 // brouillard : les monstres voient moins loin
+      },
+      champ: {
+        weather: { pluie: 0.25, secheresse: 0.2 }, rain: { slow: 0.88, amt: 1.3 }, drought: { rate: 0.015, floor: 0.4 },
+        hive: { chance: 0.35, hp: 3, r: 18 },   // ruche : du miel, mais un essaim qui pique tout le monde
+        swarm: { life: 7, speed: 105, r: 40, every: 0.5, hero: 0.03, mob: 0.6 },
+        rabbit: { chance: 0.45, at: [8, 14], speed: 200, steal: 5 }, // lapin voleur : file avec des baies d'un buisson
+        goldBerry: 0.2                // 20 % des buissons cachent une baie dorée (soin)
+      }
+    },
+    // Salles d'événement (une par zone)
+    EVENTS: {
+      mine: { key: 'rails', name: 'Les wagonnets fous', icon: '🛤️', exit: 6, nodes: [0, 0], desc: 'Traverse les voies sans te faire renverser : du minerai et une gemme traînent entre les rails.',
+        lanes: 4, carts: { speed: [300, 420], every: [2.2, 3.2] }, hit: 0.18, piles: 4 },
+      foret: { key: 'marchand', name: 'Le marchand perdu', icon: '🧙', exit: 6, nodes: [2, 3], desc: 'Un marchand égaré propose trois échanges (une fois chacun).' },
+      champ: { key: 'festival', name: 'Festival des récoltes', icon: '🎪', exit: 30, nodes: [10, 12], goldBerry: 0.5, desc: '30 secondes pour cueillir un maximum de baies, sans monstre !' }
+    },
+    // Marchand perdu (forêt) : 3 offres tirées au hasard ; on paie avec le contenu du sac
+    MERCHANT: [
+      { id: 'bois', name: 'Fagots', icon: '🪵', give: { common: 2 }, get: { res: 25, per: 3 } },
+      { id: 'potion', name: 'Potion de soin', icon: '🧪', give: { res: 30 }, get: { potion: 1 } },
+      { id: 'seve', name: 'Fiole de sève', icon: '💧', give: { common: 3 }, get: { trophy: 'seve' } },
+      { id: 'soin', name: 'Tisane', icon: '🍵', give: { res: 20 }, get: { heal: 0.5 } },
+      { id: 'force', name: 'Pierre à aiguiser', icon: '🗡️', give: { rare: 1 }, get: { dmg: 0.15 } }
+    ],
+    /* Armes des expéditions : elles ne dépendent pas de la classe. L'épée est donnée à tous ; les autres se fabriquent
+     * au camp (ressources + butins des monstres) ou se débloquent avec un record de profondeur.
+     * style : melee (coup en arc devant le héros), shot (projectile), magic (projectile ; compétence : explosion)
+     * dmg : × dégâts d'expédition ; cd : secondes entre deux coups ; reach / arc : portée et largeur du coup ;
+     * range / speed : portée et vitesse du projectile ; effets : stun, crit, pierce, splash, freeze, burn ; px : dessin. */
+    WEAPONS: {
+      epee: { name: 'Épée courte', icon: '🗡️', px: 'sword', style: 'melee', dmg: 1, cd: 0.42, reach: 64, arc: 1.1, start: true, desc: 'Équilibrée et fiable : l’arme de départ de tout aventurier.' },
+      marteau: { name: 'Marteau de guerre', icon: '🔨', px: 'hammer', style: 'melee', dmg: 1.35, cd: 0.62, reach: 66, arc: 1.0, stun: 0.18, craft: { pierre: 220, os: 6 }, desc: 'Lent mais lourd : 18 % de chances d’étourdir 0,8 s.' },
+      hache: { name: 'Grande hache', icon: '🪓', px: 'greataxe', style: 'melee', dmg: 1.2, cd: 0.56, reach: 68, arc: 1.6, craft: { bois: 220, croc: 6 }, desc: 'Coups très larges : touche tout ce qui est devant toi.' },
+      lance: { name: 'Lance', icon: '🔱', px: 'lance', style: 'melee', dmg: 1.05, cd: 0.46, reach: 96, arc: 0.5, craft: { bois: 160, pierre: 80, peau: 6 }, desc: 'Longue portée mais coup étroit : garde les monstres à distance.' },
+      dagues: { name: 'Dagues jumelles', icon: '🔪', px: 'daggers', style: 'melee', dmg: 0.62, cd: 0.27, reach: 56, arc: 1.0, crit: 0.12, unlock: { best: 15 }, desc: 'Très rapides, +12 % de chances de critique.' },
+      faux: { name: 'Faux du moissonneur', icon: '🌾', px: 'scythe', style: 'melee', dmg: 1.1, cd: 0.6, reach: 74, arc: 2.6, unlock: { zone: 'champ', room: 20 }, desc: 'Fauche presque tout autour du héros.' },
+      arc: { name: 'Arc court', icon: '🏹', px: 'shortbow', style: 'shot', proj: 'arrow', dmg: 0.6, cd: 0.5, range: 380, speed: 540, craft: { bois: 180, plume: 6 }, desc: 'Tire à distance (60 % des dégâts d’un coup d’épée, mais en sécurité).' },
+      arbalete: { name: 'Arbalète', icon: '🎯', px: 'crossbow', style: 'shot', proj: 'bolt', dmg: 0.95, cd: 0.85, range: 420, speed: 620, pierce: 1, craft: { bois: 200, pierre: 200, ecaille: 8 }, desc: 'Carreaux lourds qui traversent un monstre.' },
+      arclong: { name: 'Arc long', icon: '🏹', px: 'longbow', style: 'shot', proj: 'arrow', dmg: 0.72, cd: 0.58, range: 540, speed: 700, unlock: { zone: 'foret', room: 20 }, desc: 'La plus longue portée : tire de très loin.' },
+      baton: { name: 'Bâton arcanique', icon: '🪄', px: 'staff', tint: '#b48cff', style: 'magic', proj: 'orb', dmg: 0.6, cd: 0.5, range: 380, speed: 540, splash: 45, craft: { baies: 200, cristal: 6 }, desc: 'Ses orbes éclatent : la moitié des dégâts aux monstres tout proches.' },
+      givre: { name: 'Bâton de givre', icon: '❄️', px: 'staff', tint: '#6ec6ff', style: 'magic', proj: 'ice', dmg: 0.55, cd: 0.5, range: 380, speed: 520, freeze: 0.2, unlock: { zone: 'mine', room: 20 }, desc: '20 % de chances de geler la cible 0,8 s.' },
+      feu: { name: 'Bâton de feu', icon: '🔥', px: 'staff', tint: '#ff6a1a', style: 'magic', proj: 'fire', dmg: 0.55, cd: 0.5, range: 380, speed: 520, burn: 0.3, craft: { baies: 300, plume: 8, braise: 1 }, desc: 'Brûle la cible : 30 % des dégâts par seconde pendant 2 s.' }
     },
     GRELONS_REWARD: { base: 45, per: 6 }, // récompense « Bourse de Grêlons » (élite, gardien) : 45 + 6 × salle (75 à la 1re élite, salle 5)
     DROPS: { normal: 0.2, eliteCommons: 2, eliteRare: 0.25, bossCommons: 3, petPotion: { elite: 0.1, boss: 0.25 } }, // butins : 20 % par monstre ; élite 2 (+ rare 25 %) ; gardien : rare + 3 ; potion de familier : élite 10 %, gardien 25 %
@@ -1125,7 +1208,7 @@
         ],
         mobs: [['gobelin', 'araignee', 'gelee_caverne'], ['golem_glace', 'esprit_givre', 'araignee_cristal'], ['chien_infernal', 'elementaire', 'sentinelle_obsidienne']], // 3 monstres par zone, chacun dans une seule zone
         bosses: [{ type: 'araignee_reine', abil: ['volley'], hpMul: 1.35 }, { type: 'golem_ancien', abil: ['slam', 'charge'] }, { type: 'golem_obsidienne', abil: ['slam', 'charge'], hpMul: 1.35 }],
-        trophies: { common: ['os', 'cristal'], rare: 'obsidienne' }
+        trophies: { common: ['os', 'cristal'], rare: 'obsidienne' }, loot: 'gemme', tool: 'pioche'
       },
       foret: {
         name: 'Visite de la forêt', icon: '🌲', res: 'bois', verb: 'Entrer dans la forêt', exit: 'side', cart: 'charrette',
@@ -1137,7 +1220,7 @@
         ],
         mobs: [['loup', 'sanglier', 'renard'], ['loup_neige', 'treant', 'ours_noir'], ['mutant', 'champignon', 'squelette_maudit']],
         bosses: [{ type: 'loup_alpha', abil: ['charge'], hpMul: 1.35 }, { type: 'treant_colossal', abil: ['slam'], hpMul: 1.35 }, { type: 'abomination', abil: ['charge', 'slam'] }],
-        trophies: { common: ['peau', 'croc'], rare: 'crane' }
+        trophies: { common: ['peau', 'croc'], rare: 'crane' }, loot: 'seve', tool: 'cognee'
       },
       champ: {
         name: 'Récolte de la clairière', icon: '🫐', res: 'baies', verb: 'Partir dans la clairière', exit: 'side', cart: 'charrette',
@@ -1149,7 +1232,7 @@
         ],
         mobs: [['corbeau', 'gobelin_archer', 'mulot'], ['crapaud', 'rampant', 'lievre'], ['diablotin', 'salamandre', 'feu_follet']],
         bosses: [{ type: 'crapaud_roi', abil: ['volley'], hpMul: 1.35 }, { type: 'salamandre_ancienne', abil: ['volley', 'charge'] }, { type: 'phenix_noir', abil: ['volley', 'slam'], hpMul: 1.35 }],
-        trophies: { common: ['plume', 'ecaille'], rare: 'braise' }
+        trophies: { common: ['plume', 'ecaille'], rare: 'braise' }, loot: 'miel', tool: 'panier'
       }
     },
     // Récompenses d'élite et de gardien (3 tirées au hasard ; l'œuf a 10 % de chances d'en faire partie)
@@ -1189,17 +1272,46 @@
       fortune: { perMode: true, name: 'Fortune', icon: '👑', desc: 'Les points dorés donnent 0,5× de plus (×1,5 → ×3)', cost: 350, growth: 2, max: 3 },
       potion: { name: 'Sacoche de potions', icon: '🧪', desc: '+1 potion de soin par expédition', res: 'baies', cost: 200, growth: 2, max: 3 },
       // une amélioration de récolte par ressource (harvest_pierre, harvest_bois, harvest_baies), payée avec cette ressource
-      harvest: { perRes: true, name: 'Récolteur', icon: '🧺', desc: '+10 % de récolte de cette ressource pour ton héros en défense de tour', cost: 150, growth: 1.5, max: 10 }
+      harvest: { perRes: true, name: 'Récolteur', icon: '🧺', desc: '+10 % de récolte de cette ressource pour ton héros en défense de tour', cost: 150, growth: 1.5, max: 10 },
+      // outils de zone : payés avec le butin rare de la zone (gemme, sève dorée, miel) et sa ressource (costs[niveau actuel])
+      pioche: { tool: 'mine', name: 'Pioche renforcée', icon: '⛏️', desc: 'Caverne : +10 % de pierre à chaque récolte, zone de coup parfait plus large', max: 5,
+        costs: [{ gemme: 1, pierre: 120 }, { gemme: 2, pierre: 220 }, { gemme: 3, pierre: 360 }, { gemme: 4, pierre: 540 }, { gemme: 6, pierre: 800 }] },
+      cognee: { tool: 'foret', name: 'Hache affûtée', icon: '🪓', desc: 'Forêt : +10 % de bois à chaque récolte, rythme plus tolérant, arbres qui frappent plus fort en tombant', max: 5,
+        costs: [{ seve: 1, bois: 120 }, { seve: 2, bois: 220 }, { seve: 3, bois: 360 }, { seve: 4, bois: 540 }, { seve: 6, bois: 800 }] },
+      panier: { tool: 'champ', name: 'Panier', icon: '🧺', desc: 'Clairière : +10 % de baies à chaque récolte, baies visibles plus longtemps', max: 5,
+        costs: [{ miel: 1, baies: 120 }, { miel: 2, baies: 220 }, { miel: 3, baies: 360 }, { miel: 4, baies: 540 }, { miel: 6, baies: 800 }] }
     }
   };
   // Grêlons de la récompense « Bourse de Grêlons » dans la salle room
   const miniGrelons = (room) => MINI.GRELONS_REWARD.base + MINI.GRELONS_REWARD.per * room;
+  // Nom et icône d'un type de salle (les salles d'événement dépendent de la zone)
+  const miniRoomInfo = (mode, type) => (type === 'event' ? MINI.EVENTS[mode] : MINI.ROOMS[type]) || MINI.ROOMS.normal;
+  // Niveau de l'outil d'une zone (pioche, hache, panier)
+  const miniToolLvl = (mode, up) => ((up || {})[(MINI.MODES[mode] || {}).tool] || 0);
+  // Multiplicateur maximal de récolte d'un point (tout parfait + outil de la zone + familiers « butin ») : borne du serveur
+  const miniHarvestCap = (mode, up, petLoot) => MINI.HV.MAX * (1 + MINI.HV.TOOL * miniToolLvl(mode, up)) * (1 + Math.min(0.5, petLoot || 0));
+  // Armes d'expédition
+  const miniWeapon = (id) => MINI.WEAPONS[id] || MINI.WEAPONS.epee;
+  function miniWeaponUnlocked(W, best) {
+    if (!W || !W.unlock) return false;
+    const b = best || {};
+    return W.unlock.best ? Math.max(0, ...Object.values(b)) >= W.unlock.best : (b[W.unlock.zone] || 0) >= W.unlock.room;
+  }
+  // armes disponibles : celle de départ, celles fabriquées, et celles débloquées par un record de profondeur
+  function miniArmory(m) {
+    const have = new Set((m && m.weapons && m.weapons.have) || []);
+    return Object.keys(MINI.WEAPONS).filter((id) => MINI.WEAPONS[id].start || have.has(id) || miniWeaponUnlocked(MINI.WEAPONS[id], m && m.best));
+  }
+  const miniUnlockText = (W) => (W && W.unlock ? (W.unlock.best ? `atteins la salle ${W.unlock.best} d’un mini-jeu` : `atteins la salle ${W.unlock.room} — ${MINI.MODES[W.unlock.zone].name.toLowerCase()}`) : '');
+  // Coûts mêlant ressources du compte (pierre, bois, baies) et butins des monstres
+  const miniStockOf = (m, k) => (RESOURCES[k] ? ((m && m.res) || {})[k] || 0 : ((m && m.trophies) || {})[k] || 0);
+  const miniCanPay = (m, cost) => !!cost && Object.entries(cost).every(([k, n]) => miniStockOf(m, k) >= n);
   // Identifiant d'une amélioration de mini-jeu (luck_mine, potion, harvest…) et son coût au niveau lvl
   function miniUpgradeCost(id, lvl) {
     const [key, suf] = id.split('_');
     const u = MINI.UPGRADES[key];
     if (!u || (u.perMode && !MINI.MODES[suf]) || (u.perRes && !RESOURCES[suf])) return null;
-    if (u.trophy) return u.costs[lvl || 0] ? { ...u.costs[lvl || 0] } : null; // butins des monstres
+    if (u.trophy || u.tool) return u.costs[lvl || 0] ? { ...u.costs[lvl || 0] } : null; // butins des monstres (outils : butin rare + ressource de la zone)
     const v = Math.round(u.cost * Math.pow(u.growth, lvl || 0));
     return { [u.perMode ? MINI.MODES[suf].res : u.perRes ? suf : u.res]: v };
   }
@@ -1804,6 +1916,20 @@
   achSeries('mini', 'parries', '🔰', (n) => `Réussis ${n} parades parfaites`, [[50, 'Parade parfaite', 'Maître de la parade'], [500, 'Mur vivant', 'Mur vivant']]);
   achSeries('mini', 'rolls', '🤸', (n) => `Fais ${n} roulades`, [[200, 'Acrobate', 'Acrobate']]);
   achSeries('mini', 'miniDeaths', '😵', (n) => `Tombe ${n} fois en expédition`, [[10, 'Imprudent', 'Imprudent']]);
+  // zones des mini-jeux : récolte en mini-jeu et mécaniques propres à chaque zone
+  achSeries('mini', 'perfectStrikes', '⛏️', (n) => `Réussis ${nfmt(n)} coups de pioche parfaits (caverne)`, [[50, 'Coup de maître', 'Pioche d’or'], [500, 'Frappe chirurgicale', 'Tailleur de pierre']]);
+  achSeries('mini', 'gems', '💎', (n) => `Trouve ${n} gemmes (caverne)`, [[5, 'Éclat dans la roche', 'Chercheur de gemmes'], [50, 'Trésor des profondeurs', 'Joaillier des profondeurs']]);
+  achSeries('mini', 'lanterns', '🏮', (n) => `Allume ${n} lanternes (caverne)`, [[50, 'Que la lumière soit', 'Porteur de lumière']]);
+  achSeries('mini', 'rails', '🛤️', (n) => `Traverse ${n} salles de wagonnets fous (caverne)`, [[5, 'Sans dérailler', 'Cheminot des profondeurs']]);
+  achSeries('mini', 'felled', '🪓', (n) => `Abats ${nfmt(n)} arbres (forêt)`, [[100, 'Timber !', 'Bûcheron'], [1000, 'Déforestation', 'Fléau des forêts']]);
+  achSeries('mini', 'treeHits', '🌲', (n) => `Écrase ${n} monstres sous un arbre qui tombe (forêt)`, [[10, 'Attention à la chute', 'Bûcheron redoutable'], [100, 'Chute fatale', 'Faucheur sylvestre']]);
+  achSeries('mini', 'saps', '💧', (n) => `Récolte ${n} gouttes de sève dorée (forêt)`, [[5, 'Sève précieuse', 'Alchimiste sylvestre']]);
+  achSeries('mini', 'trades', '🧙', (n) => `Fais ${n} échanges avec le marchand perdu (forêt)`, [[5, 'Bon client', 'Ami des marchands']]);
+  achSeries('mini', 'rabbits', '🐰', (n) => `Rattrape ${n} lapins voleurs (clairière)`, [[10, 'Attrape-lapins', 'Attrape-lapins'], [100, 'Terreur des terriers', 'Terreur des terriers']]);
+  achSeries('mini', 'honey', '🍯', (n) => `Pille ${n} ruches (clairière)`, [[10, 'Doux butin', 'Apiculteur intrépide']]);
+  achSeries('mini', 'goldBerries', '🌟', (n) => `Cueille ${n} baies dorées (clairière)`, [[25, 'Baie dorée', 'Gourmet doré']]);
+  achSeries('mini', 'festivals', '🎪', (n) => `Participe à ${n} festivals des récoltes (clairière)`, [[5, 'Jour de fête', 'Roi du festival']]);
+  achSeries('mini', 'weapons', '⚔️', (n) => `Possède ${n} armes d’expédition`, [[4, 'Râtelier', 'Maître d’armes'], [12, 'Arsenal complet', 'Collectionneur d’armes']]);
   // familiers
   achSeries('familiers', 'pets', '🐾', (n) => `Possède ${n} ${plural(n, 'familier', 'familiers')}`, [[1, 'Premier compagnon', 'Ami des bêtes'], [6, 'Ménagerie', 'Maître de la ménagerie'], [15, 'Zoologiste', 'Zoologiste']]);
   achSeries('familiers', 'eggs', '🥚', (n) => (n === 1 ? 'Fais éclore un œuf' : `Fais éclore ${n} œufs`), [[1, 'Couvée', 'Couveur'], [10, 'Éleveur', 'Éleveur']]);
@@ -1845,5 +1971,5 @@
   const achRewardText = (r) => [r.gold ? `${r.gold} Grêlons` : '', r.glacons ? `${r.glacons} glaçon${r.glacons > 1 ? 's' : ''}` : '',
     r.egg ? `${r.egg} œuf${r.egg > 1 ? 's' : ''} mystère` : ''].filter(Boolean).join(' + ');
 
-  return { BASTION, bastionCost, bastionCostText, bastionXp, bastionPlanZone, bastionPlanName, bastionPlanKeys, ACH_CATS, ACHIEVEMENTS, COLLECTION_SIZE, achRewardText, bastionBossCap, miniCostText, isTrophyCost, miniGrelons, PETS, petPower, petMaxHp, petStage, petName, petSprite, petFxText, MINI, miniStats, miniUpgradeCost, miniUpgradeIds, miniJackpotMul, miniDecor, RESOURCES, RES_IDS, TOWER_RES, HARVEST, upgradeResCost, canPay, costText, TOWER_SPECS, WALLS, passiveLines, summonEffects, SUMMON_EVERY, SUMMON_RESPAWN, SUMMON_SECOND_RANK, POST_ULT, SUMMONS, SUMMON_CAP, SUMMON_CAP_MAX, SUMMON_RANK_POWER, requiredRank, summonRanks, summonText, ultUnlocked, SKILL_MODS, bonusText, isConsumable, setSize, BUILDING_VARIANTS, MODES, DIFFICULTIES, equivalentWave, eraFor, HOUSE_RESPEC_REFUND, houseSpent, HOUSE_UPGRADES, HOUSE_SPECIALS, houseCost, houseOf, houseHp, houseHeal, houseSpecial, placeBuilding, SKILLS, SKILL_TREE, INITIATION, startedBranch, SKILL_MAX_RANK, skillsOfFamily, skillPoints, skillBonus, BUILDINGS, buildingPos, BALANCE, NET, WORLD, PALETTE, CLASSES, BASE_CLASSES, CLASS_IDS, specsOf, PROGRESSION, ATTRIBUTES, ATTR_IDS, emptyAttrs, computeStats, familyOf, SLOTS, SLOT_NAMES, RARITIES, rollRarity, GLACONS, recycleValue, SETS, TEMPLATES, STAT_NAMES, canUse, itemStats, itemName, gearFor, setBonuses, itemLook, WEAPON_METAL, SET_SLOTS, SET_JEWELS, SHARDS, TRASH, GUIDE, FORGE, forgeCost, forgeShardsSpent, recycleShards, FUSION, BOSS_LOOT, STAT_WEIGHT, SLOT_BUDGET, AFFIXES, AFFIX_COUNT, JEWEL_AFFIX_COUNT, JEWEL_AFFIX_MUL, rollAffixes, itemAffixes, lineMul, forgeLines, itemPower, setTemplates, rollBossItem, AI_OPTIONS, DEFAULT_AI, CONTROL, harvestPrio, sectorOf, AUTO_EVERY, autoSlots, nextAutoSlot, hhmm, CHAT, LOOK_OPTIONS, DEFAULT_LOOK, randomLook, sanitizeLook, MOBS, MOB_IDS, BOSS_WAVES, UPGRADES, ERAS, eraOfWave };
+  return { BASTION, bastionCost, bastionCostText, bastionXp, bastionPlanZone, bastionPlanName, bastionPlanKeys, ACH_CATS, ACHIEVEMENTS, COLLECTION_SIZE, achRewardText, bastionBossCap, miniCostText, isTrophyCost, miniGrelons, miniRoomInfo, miniToolLvl, miniHarvestCap, miniWeapon, miniWeaponUnlocked, miniArmory, miniUnlockText, miniStockOf, miniCanPay, PETS, petPower, petMaxHp, petStage, petName, petSprite, petFxText, MINI, miniStats, miniUpgradeCost, miniUpgradeIds, miniJackpotMul, miniDecor, RESOURCES, RES_IDS, TOWER_RES, HARVEST, upgradeResCost, canPay, costText, TOWER_SPECS, WALLS, passiveLines, summonEffects, SUMMON_EVERY, SUMMON_RESPAWN, SUMMON_SECOND_RANK, POST_ULT, SUMMONS, SUMMON_CAP, SUMMON_CAP_MAX, SUMMON_RANK_POWER, requiredRank, summonRanks, summonText, ultUnlocked, SKILL_MODS, bonusText, isConsumable, setSize, BUILDING_VARIANTS, MODES, DIFFICULTIES, equivalentWave, eraFor, HOUSE_RESPEC_REFUND, houseSpent, HOUSE_UPGRADES, HOUSE_SPECIALS, houseCost, houseOf, houseHp, houseHeal, houseSpecial, placeBuilding, SKILLS, SKILL_TREE, INITIATION, startedBranch, SKILL_MAX_RANK, skillsOfFamily, skillPoints, skillBonus, BUILDINGS, buildingPos, BALANCE, NET, WORLD, PALETTE, CLASSES, BASE_CLASSES, CLASS_IDS, specsOf, PROGRESSION, ATTRIBUTES, ATTR_IDS, emptyAttrs, computeStats, familyOf, SLOTS, SLOT_NAMES, RARITIES, rollRarity, GLACONS, recycleValue, SETS, TEMPLATES, STAT_NAMES, canUse, itemStats, itemName, gearFor, setBonuses, itemLook, WEAPON_METAL, SET_SLOTS, SET_JEWELS, SHARDS, TRASH, GUIDE, FORGE, forgeCost, forgeShardsSpent, recycleShards, FUSION, BOSS_LOOT, STAT_WEIGHT, SLOT_BUDGET, AFFIXES, AFFIX_COUNT, JEWEL_AFFIX_COUNT, JEWEL_AFFIX_MUL, rollAffixes, itemAffixes, lineMul, forgeLines, itemPower, setTemplates, rollBossItem, AI_OPTIONS, DEFAULT_AI, CONTROL, harvestPrio, sectorOf, AUTO_EVERY, autoSlots, nextAutoSlot, hhmm, CHAT, LOOK_OPTIONS, DEFAULT_LOOK, randomLook, sanitizeLook, MOBS, MOB_IDS, BOSS_WAVES, UPGRADES, ERAS, eraOfWave };
 });

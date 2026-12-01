@@ -2,13 +2,15 @@
 /*
  * Mini-jeux en temps réel : un bot joue des expéditions complètes (moteur shared/expedition.js + serveur server/mini.js)
  * et mesure la salle atteinte, les morts, ce qui est rapporté (ressources, butins) et la durée.
- *   node tools/sim/minijeux.js [--mode=mine|foret|champ|tous] [--n=30] [--classe=paladin] [--parade=0.4]
- *                              [--familiers=k_loup,araignee:3] [--rentrer=15]
+ *   node tools/sim/minijeux.js [--mode=mine|foret|champ|tous] [--n=30] [--arme=epee] [--parade=0.4] [--adresse=0.6]
+ *                              [--rapide] [--familiers=k_loup,araignee:3] [--rentrer=15]
  * Le bot : se bat contre le monstre le plus proche (compétence dès qu'elle est prête), lève le bouclier au bon moment,
  * roule (Espace) pour esquiver les attaques annoncées des gardiens ou quand ses PV sont bas,
- * avec une probabilité --parade (habileté du joueur), récolte tant que le sac n'est pas plein, vide le sac dans le seau,
- * renvoie le seau quand il est presque plein, prend la sortie quand il n'y a plus rien à faire (ou avant les renforts),
- * boit une potion sous 35 % de PV et rentre avec le seau quand ses PV sont bas sans potion (ou à la salle --rentrer).
+ * avec une probabilité --parade (habileté du joueur) ; récolte en jouant aux mini-jeux de récolte avec l'habileté --adresse
+ * (--rapide : réglage « récolte rapide », sans mini-jeu) ; vide le sac dans le seau, renvoie le seau presque plein,
+ * évite les éboulements, les pièges et les wagonnets, poursuit les lapins voleurs, fait affaire avec le marchand,
+ * prend la sortie quand il n'y a plus rien à faire (ou avant les renforts), boit une potion sous 35 % de PV
+ * et rentre avec le seau quand ses PV sont bas sans potion (ou à la salle --rentrer).
  * Repères : sans amélioration ≈ salles 6-10, à mi-chemin ≈ 15-20, au maximum ≈ 25+ ; la mort doit rester un vrai risque.
  */
 const GD = require('../../shared/constants');
@@ -17,22 +19,24 @@ const mini = require('../../server/mini');
 const { args } = require('./lib');
 const A = args();
 const MODES = !A.mode || A.mode === 'tous' ? Object.keys(GD.MINI.MODES) : [A.mode];
-const N = Number(A.n || 30), CLS = A.classe || 'paladin', PARRY = A.parade === undefined ? 0.4 : Number(A.parade);
+const N = Number(A.n || 30), PARRY = A.parade === undefined ? 0.4 : Number(A.parade), SKILL = A.adresse === undefined ? 0.6 : Number(A.adresse);
+const WEAPON = A.arme || (A.classe ? X.weaponFromClass(A.classe) : 'epee'), FAST = !!A.rapide;
 const HOME_AT = A.rentrer ? Number(A.rentrer) : Infinity;
 const PETS = A.familiers ? String(A.familiers).split(',') : [];
-const DT = 0.05, M = GD.MINI;
+const DT = 0.05, M = GD.MINI, HV = M.HV;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const clone = (a) => (a || []).map((x) => ({ ...x }));
 const PREF = ['hp', 'dmg', 'crit', 'potion', 'egg', 'res', 'heal', 'grelons'];
+if (!M.WEAPONS[WEAPON]) { console.error(`Arme inconnue : ${WEAPON} (${Object.keys(M.WEAPONS).join(', ')})`); process.exit(1); }
 
 function makeUser(tier) {
   const up = {};
-  for (const [k, U] of Object.entries(M.UPGRADES)) if (U.stat || U.trophy) up[k] = Math.round(U.max * tier);
+  for (const [k, U] of Object.entries(M.UPGRADES)) if (U.stat || U.trophy || U.tool) up[k] = Math.round(U.max * tier);
   for (const m of Object.keys(M.MODES)) for (const k of ['luck', 'bounty', 'jackpot', 'fortune']) up[`${k}_${m}`] = Math.round(M.UPGRADES[k].max * tier);
   const now = Date.now();
   return {
-    cls: CLS, level: 30, attrs: GD.emptyAttrs(), skills: {}, gold: 0, xp: 0,
-    mini: { energy: 3, energyAt: now, up },
+    cls: 'habitant', level: 30, attrs: GD.emptyAttrs(), skills: {}, gold: 0, xp: 0,
+    mini: { energy: 3, energyAt: now, up, weapons: { have: [WEAPON], cur: WEAPON } },
     pets: { list: PETS.map((s, i) => { const [kind, r] = s.split(':'); return { id: 'p' + i, kind, rarity: Number(r) || 0, level: 1, xp: 0, hp: GD.petMaxHp(kind, Number(r) || 0), at: now }; }), active: PETS.map((s, i) => 'p' + i), main: null }
   };
 }
@@ -42,24 +46,31 @@ function expedition(mode, tier) {
   const u = makeUser(tier);
   let now = 1e12;
   const run = mini.start(u, mode, {}, { now });
-  const st = { deposits: 0, sends: 0, parries: 0, hurt: 0, roomTime: 0 };
+  const st = { deposits: 0, sends: 0, parries: 0, hurt: 0, roomTime: 0, games: 0, quality: 0, felled: 0, wrath: 0, events: 0, trades: 0, rabbits: 0, rocks: 0 };
   let s = null, roomNo = 0;
-  const report = () => ({ k: [...s.killed], ops: s.ops.splice(0), hp: Math.round(s.hero.hp), pets: s.pets.map((p) => Math.max(0, Math.round(p.hp))) });
+  const report = () => ({ k: [...s.killed], ops: s.ops.splice(0), hp: Math.round(s.hero.hp), pets: s.pets.map((p) => Math.max(0, Math.round(p.hp))), zc: { ...s.zc } });
   const act = (action, extra) => mini.act(u, { action, report: report(), ...(extra || {}) }, { now, grantXp: () => 0 });
   // salle simulée à partir de l'état du serveur (comme la page)
   function build() {
     const room = X.genRoom(run.mode, run.seed, run.room, run.gen);
-    s = X.createSim({ room, cls: CLS, hp: run.hp, max: run.max, dmg: run.dmg, crit: run.crit, armor: run.armor, shield: run.shield, speed: run.speed, haste: run.haste, stamina: run.stamina,
+    s = X.createSim({ room, weapon: run.weapon, tool: run.tool, hvSkip: FAST, hp: run.hp, max: run.max, dmg: run.dmg, crit: run.crit, armor: run.armor, shield: run.shield, speed: run.speed, haste: run.haste, stamina: run.stamina,
       buff: { dmg: run.buff.dmg, crit: run.buff.crit }, pets: clone(run.pets), potions: run.potions, bag: clone(run.bag), bagCap: X.bagCap(u.mini.up, run.pets),
       cart: { items: clone(run.cart.items), cap: X.cartCap(u.mini.up), here: !run.cart.back, skin: run.cart.skin },
       killed: run.cur.killed, harv: run.cur.harv, picked: run.cur.picked, extra: run.cur.extra, rewardDone: run.cur.reward === 'done' });
     roomNo = run.room;
+    if (room.event) st.events++;
+    // marchand perdu : un échange utile s'il est abordable (le serveur fait foi)
+    if (room.merchant) for (const id of room.merchant.offers) {
+      if (id === 'force' || (id === 'soin' && run.hp > run.max * 0.6)) continue;
+      try { act('trade', { id }); sync(); s.hero.hp = run.hp; st.trades++; } catch (e) { /* pas de quoi payer */ }
+    }
   }
   // après une action : l'inventaire du serveur fait foi
   function sync() {
     s.bag.splice(0, s.bag.length, ...clone(run.bag));
     s.cart.items = clone(run.cart.items); s.cart.here = !run.cart.back;
     s.potions = run.potions; s.hero.buff = { dmg: run.buff.dmg, crit: run.buff.crit };
+    for (const x of run.cur.extra) if (!s.drops.some((d) => d.id === x.id) && !(run.cur.picked[x.id] >= x.n)) s.drops.push({ id: x.id, r: x.res, n: x.n - (run.cur.picked[x.id] || 0), x: x.x, y: x.y });
   }
   build();
   for (let guard = 0; guard < 400000 && run.state !== 'over'; guard++) {
@@ -67,35 +78,97 @@ function expedition(mode, tier) {
       const id = run.hp < run.max * 0.5 && run.rewards.includes('heal') ? 'heal' : PREF.find((k) => run.rewards.includes(k));
       act('reward', { id });
       s.hero.max = run.max; s.hero.hp = run.hp; sync();
-      for (const x of run.cur.extra) if (!s.drops.some((d) => d.id === x.id)) s.drops.push({ id: x.id, r: x.res, n: x.n, x: x.x, y: x.y });
       X.openExit(s);
       continue;
     }
     if (run.room !== roomNo) build();
     const h = s.hero, C = s.cart;
     // rentrer avec le seau (PV bas sans potion, ou salle visée atteinte)
-    if (C.here && X.startMobsLeft(s) === 0 && ((h.hp < h.max * 0.3 && s.potions === 0) || run.room >= HOME_AT)) { act('home'); break; }
+    if (!s.hv && C.here && X.startMobsLeft(s) === 0 && ((h.hp < h.max * 0.3 && s.potions === 0) || run.room >= HOME_AT)) { act('home'); break; }
     // vider le sac dans le seau, renvoyer le seau presque plein
-    if (X.nearCart(s) && s.bag.length >= s.bagCap - 1 && C.items.length < C.cap) { act('deposit', { slot: 'all' }); sync(); st.deposits++; }
-    if (C.here && C.items.length >= C.cap - 1) { act('send'); sync(); st.sends++; }
+    if (!s.hv && X.nearCart(s) && s.bag.length >= s.bagCap - 1 && C.items.length < C.cap) { act('deposit', { slot: 'all' }); sync(); st.deposits++; }
+    if (!s.hv && C.here && C.items.length >= C.cap - 1) { act('send'); sync(); st.sends++; }
     X.stepSim(s, DT, decide(s));
     now += DT * 1000; st.roomTime += DT;
-    for (const e of s.events.splice(0)) { if (e.k === 'parry') st.parries++; if (e.k === 'hurt') st.hurt++; }
+    for (const e of s.events.splice(0)) {
+      if (e.k === 'parry') st.parries++; if (e.k === 'hurt') st.hurt++; if (e.k === 'rock') st.rocks++;
+      if (e.k === 'hvEnd') { st.games++; st.quality += e.q; } if (e.k === 'treeFall') st.felled++; if (e.k === 'wrath') st.wrath += e.n; if (e.k === 'rabbitCaught') st.rabbits++;
+    }
     if (s.needReward) { s.needReward = false; act('sync'); }
     if (s.dead) { act('die'); break; }
     if (s.exitReached) { act('exit'); sync(); }
   }
   if (run.state !== 'over') act('die'); // garde-fou
   // anti-triche : un bot qui joue honnêtement ne doit déclencher aucune alerte
-  const alerts = ((u.cheat && u.cheat.log) || []).map((l) => l.kind);
+  const alerts = ((u.cheat && u.cheat.log) || []).map((l) => `${l.kind} (${l.detail})`);
   return { ...run.over, ...st, minutes: st.roomTime / 60, alerts };
+}
+
+// Mini-jeu de récolte : gestes du bot (habileté --adresse : coups parfaits, bons ou ratés)
+const plan = () => { const r = Math.random(); return r < SKILL * 0.6 ? 'perfect' : r < SKILL * 0.6 + 0.35 ? 'good' : 'miss'; };
+function harvestGestures(s) {
+  const hv = s.hv, g = [];
+  if (hv.mode === 'mine') {
+    const P = hv.pass;
+    if (P.pause > 0) return g;
+    P._plan ||= plan();
+    // le geste est évalué au pas suivant : le curseur aura avancé de DT
+    const x = Math.min(1, (P.t + DT) / HV.mine.pass), aim = P._plan === 'perfect' ? P.c : P._plan === 'good' ? P.c + (P.perfect + P.good) / 2 : P.c - P.good - 0.05;
+    if (x >= aim - 0.02) g.push('strike');
+  } else if (hv.mode === 'foret') {
+    for (const b of hv.beats) {
+      if (b.score !== null || b._sent) continue;
+      b._plan ||= plan();
+      const off = b._plan === 'perfect' ? 0 : b._plan === 'good' ? (hv.pwin + hv.win) / 2 : null;
+      if (off === null) { if (hv.t > b.t + hv.win) b._sent = true; continue; }
+      if (hv.t + DT >= b.t + off - 0.02) { g.push(b.side); b._sent = true; } // évalué au pas suivant
+    }
+  } else {
+    for (const b of hv.berries) {
+      if (b.slot < 0 || b.picked || b.gone || b._seen) continue;
+      if (hv.t - b.at < 0.28) continue; // temps de réaction
+      b._seen = true;
+      const good = b.kind === 'ripe' || b.kind === 'gold';
+      if (good ? Math.random() < 0.5 + 0.5 * SKILL : Math.random() < (1 - SKILL) * 0.25) g.push({ k: 'pick', slot: b.slot });
+    }
+  }
+  return g;
 }
 
 // Décision du bot pour un pas de simulation
 function decide(s) {
   const h = s.hero, inp = { mx: 0, my: 0 };
-  const go = (x, y, stop) => { const dx = x - h.x, dy = y - h.y, d = Math.hypot(dx, dy); if (d > (stop || 4)) { inp.mx = dx / d; inp.my = dy / d; if (d > 160 && h.stamina > h.staminaMax * 0.3) inp.sprint = true; } return d; };
+  const traps = s.traps.filter((t) => t.armed);
+  const go = (x, y, stop) => {
+    const dx = x - h.x, dy = y - h.y, d = Math.hypot(dx, dy);
+    if (d > (stop || 4)) {
+      inp.mx = dx / d; inp.my = dy / d;
+      // contourne les pièges de chasseur
+      const nx = h.x + inp.mx * 30, ny = h.y + inp.my * 30;
+      const tp = traps.find((t) => Math.hypot(t.x - nx, t.y - ny) < 28);
+      if (tp) { const sx = -inp.my, sy = inp.mx, k = (tp.x - h.x) * sx + (tp.y - h.y) * sy > 0 ? -1 : 1; inp.mx = sx * k; inp.my = sy * k; }
+      if (d > 160 && h.stamina > h.staminaMax * 0.3) inp.sprint = true;
+    }
+    return d;
+  };
+  // récolte en cours : on joue au mini-jeu (la forêt : l'arbre tombe sur le monstre le plus proche)
+  if (s.hv) {
+    inp.hv = harvestGestures(s);
+    if (s.hv.mode === 'foret') {
+      const n = s.hv.node, m = s.mobs.filter((x) => !x.dead).sort((a, b) => dist(a, n) - dist(b, n))[0];
+      if (m && dist(m, n) < 220) { inp.ax = m.x; inp.ay = m.y; }
+    }
+    return inp;
+  }
   const mobs = s.mobs.filter((m) => !m.dead);
+  // éboulement annoncé : on s'écarte de l'ombre
+  const rock = s.rocks.find((r) => Math.hypot(h.x - r.x, h.y - r.y) < r.r + h.r + 12);
+  if (rock) {
+    const a = Math.atan2(h.y - rock.y, h.x - rock.x) || Math.random() * 6;
+    inp.mx = Math.cos(a); inp.my = Math.sin(a);
+    if (rock.t < 0.3 && h.stamina >= M.ROLL.cost) inp.roll = true;
+    return inp;
+  }
   // parade : on lève le bouclier juste avant le coup (avec la probabilité --parade, tirée une fois par coup préparé)
   for (const m of mobs) {
     if (m.wind > 0.3) m._p = Math.random() < PARRY;
@@ -116,34 +189,49 @@ function decide(s) {
       if (along > 0 && Math.abs(side) < m.r + h.r + 20) { const k = side >= 0 ? 1 : -1; inp.mx = px * k; inp.my = py * k; if (c.t < 0.25 && h.stamina >= M.ROLL.cost) inp.roll = true; return inp; }
     }
   }
-  const exitOpen = s.exitOpen, reinf = s.room.boss < 0 ? X.reinfAfter(s.room.room) : Infinity, since = s.t + 25 - reinf; // since > 25 - n : renforts dans n s
+  const exitOpen = s.exitOpen, reinf = s.room.boss < 0 && !s.room.noReinf ? X.reinfAfter(s.room.room) : Infinity, since = s.t + 25 - reinf; // since > 25 - n : renforts dans n s
+  const melee = s.style === 'melee', W = s.weapon;
+  const attackTo = (x, y, d, reach) => { inp.ax = x; inp.ay = y; if (d <= reach + 6) inp.attack = true; };
   // combat : le monstre le plus proche (éveillé ou à moins de 300 px)
   let tg = null, bd = 1e9;
   for (const m of mobs) { const d = dist(m, h); if ((m.aggro || d < 300) && d < bd) { bd = d; tg = m; } }
   if (tg && !(exitOpen && since > 25 - 8 && !tg.boss && !tg.elite)) {
-    const reach = s.style === 'melee' ? tg.r + 44 : 230;
+    const reach = melee ? tg.r + (W.reach || 64) - 20 : Math.min(230, (W.range || 380) * 0.6);
     go(tg.x, tg.y, reach - 12);
-    inp.ax = tg.x; inp.ay = tg.y;
-    if (bd <= reach + 6) inp.attack = true;
-    if (h.skillCd <= 0 && bd < (s.style === 'melee' ? 100 : 260)) inp.skill = true;
+    attackTo(tg.x, tg.y, bd, reach);
+    if (h.skillCd <= 0 && bd < (melee ? 100 : 260)) inp.skill = true;
     return inp;
   }
+  // essaim : on file (en ramassant le miel s'il est tout près)
+  const sw = s.swarms.find((w) => Math.hypot(w.x - h.x, w.y - h.y) < 170);
+  if (sw) {
+    const honey = s.drops.find((d) => d.t === 'miel' && dist(d, h) < 45);
+    if (honey) { go(honey.x, honey.y, 2); return inp; }
+    const a = Math.atan2(h.y - sw.y, h.x - sw.x); inp.mx = Math.cos(a); inp.my = Math.sin(a); inp.sprint = h.stamina > 20;
+    return inp;
+  }
+  // ruche : quand la voie est libre, on la brise pour son miel (puis on fuit l'essaim)
+  const hive = s.hives.find((hv) => !hv.broken);
+  if (hive && h.hp > h.max * 0.5 && !mobs.some((m) => m.aggro) && since < 25 - 8) { const d = go(hive.x, hive.y, melee ? 40 : 150); attackTo(hive.x, hive.y, d, melee ? 60 : 260); return inp; }
+  // lapin voleur chargé de baies : on le rattrape
+  const rb = s.rabbits.find((r) => (r.state === 'flee' || r.state === 'steal') && r.carry > 0 && dist(r, h) < 320);
+  if (rb) { const d = go(rb.x, rb.y, melee ? 30 : 160); attackTo(rb.x, rb.y, d, melee ? 50 : 300); return inp; }
   // butins et tas de ressources
   const roomInBag = s.bag.length < s.bagCap;
   const drop = s.drops.find((d) => roomInBag || (!d.t && s.bag.some((x) => x.r === d.r && x.n < X.SLOT)));
-  if (drop && since < 25 - 5) { go(drop.x, drop.y, 2); return inp; }
+  if (drop && since < 25 - 5 && !(s.room.lanes && laneDanger(s, drop.x, drop.y))) { goSafe(s, inp, go, drop.x, drop.y, 2); return inp; }
   // sac plein : vers le seau s'il est là et qu'il a de la place
   if (!roomInBag && s.cart.here && s.cart.items.length < s.cart.cap) { go(s.cart.x, s.cart.y, 40); return inp; }
-  // récolte
+  // récolte : un clic sur le point (un nouveau clic à chaque fois)
   if (roomInBag && since < 25 - 6) {
     let n = null, nd = 1e9;
     for (const q of s.nodes) if (q.left > 0) { const d = dist(q, h); if (d < nd) { nd = d; n = q; } }
-    if (n) { go(n.x, n.y, 48); inp.ax = n.x; inp.ay = n.y; if (nd < 60) inp.attack = true; return inp; }
+    if (n) { go(n.x, n.y, 48); inp.ax = n.x; inp.ay = n.y; if (nd < 60) inp.attack = FAST || !s.prevAtk; return inp; }
   }
   // sortie
   if (exitOpen) {
     const e = s.room.exit;
-    if (e.kind === 'hole') go(e.x, e.y, 0);
+    if (e.kind === 'hole') goSafe(s, inp, go, e.x, e.y, 0);
     else go(e.side === 'w' ? -40 : e.side === 'e' ? M.ARENA.W + 40 : e.x, e.side === 'n' ? -40 : e.side === 's' ? M.ARENA.H + 40 : e.y, 0);
     return inp;
   }
@@ -153,19 +241,39 @@ function decide(s) {
   if (far) { go(far.x, far.y, 30); inp.ax = far.x; inp.ay = far.y; }
   return inp;
 }
+// wagonnets fous : un wagonnet arrive-t-il sur la voie au point (x, y) ?
+function laneDanger(s, x, y) {
+  for (const L of s.room.lanes || []) {
+    if (Math.abs(x - L.x) > 40) continue;
+    for (const t of [0, 0.25, 0.5]) if (X.cartsAt(L, s.t + t).some((cy) => Math.abs(cy - y) < 70)) return true;
+  }
+  return false;
+}
+// avance vers (x, y) en attendant que la voie suivante soit libre
+function goSafe(s, inp, go, x, y, stop) {
+  const h = s.hero;
+  if (s.room.lanes) {
+    const dir = Math.sign(x - h.x) || 1;
+    const next = s.room.lanes.find((L) => (L.x - h.x) * dir > 0 && (L.x - h.x) * dir < 70);
+    if (next && laneDanger(s, next.x, h.y)) { inp.mx = 0; inp.my = 0; return; }
+  }
+  go(x, y, stop);
+}
 
-console.log(`Bot : ${GD.CLASSES[CLS] ? GD.CLASSES[CLS].name : CLS}, parade réussie ${Math.round(PARRY * 100)} %${PETS.length ? `, familiers ${PETS.join(' + ')}` : ''}${isFinite(HOME_AT) ? `, rentre à la salle ${HOME_AT}` : ''} · ${N} expéditions par ligne`);
+console.log(`Bot : ${M.WEAPONS[WEAPON].icon} ${M.WEAPONS[WEAPON].name}, parade réussie ${Math.round(PARRY * 100)} %, ${FAST ? 'récolte rapide (sans mini-jeu)' : `adresse aux mini-jeux de récolte ${Math.round(SKILL * 100)} %`}${PETS.length ? `, familiers ${PETS.join(' + ')}` : ''}${isFinite(HOME_AT) ? `, rentre à la salle ${HOME_AT}` : ''} · ${N} expéditions par ligne`);
 for (const mode of MODES) {
-  const R = GD.MINI.MODES[mode], icon = GD.RESOURCES[R.res].icon;
+  const R = GD.MINI.MODES[mode], icon = GD.RESOURCES[R.res].icon, loot = M.TROPHIES[R.loot];
   console.log(`\n${R.icon} ${R.name}`);
   for (const tier of [0, 0.25, 0.5, 0.75, 1]) {
     const rs = Array.from({ length: N }, () => expedition(mode, tier));
     const avg = (f) => rs.reduce((a, r) => a + f(r), 0) / rs.length;
     const rooms = rs.map((r) => r.room).sort((a, b) => a - b);
-    const tro = (r) => Object.values(r.banked.tro || {}).reduce((a, b) => a + b, 0);
+    const tro = (r) => Object.entries(r.banked.tro || {}).filter(([k]) => k !== R.loot).reduce((a, [, b]) => a + b, 0);
+    const extra = mode === 'mine' ? `éboulements ${avg((r) => r.rocks).toFixed(0)}` : mode === 'foret' ? `arbres ${avg((r) => r.felled).toFixed(1)} · tréants ${avg((r) => r.wrath).toFixed(1)} · échanges ${avg((r) => r.trades).toFixed(1)}` : `lapins ${avg((r) => r.rabbits).toFixed(1)}`;
+    const alerts = [...new Set(rs.flatMap((r) => r.alerts))];
     console.log(`  améliorations ${String(Math.round(tier * 100)).padStart(3)} % : salle moy. ${avg((r) => r.room).toFixed(1)} (méd. ${rooms[N >> 1]}, max ${rooms[N - 1]}) · morts ${Math.round((100 * rs.filter((r) => r.dead).length) / N)} %`
-      + ` · rapporté ${icon} ${Math.round(avg((r) => r.banked.res[R.res] || 0))} + ${avg(tro).toFixed(1)} butins · perdu ${icon} ${Math.round(avg((r) => (r.lost.res || {})[R.res] || 0))}`
-      + ` · ${avg((r) => r.minutes).toFixed(1)} min · seau renvoyé ${avg((r) => r.sends).toFixed(1)}× · parades ${avg((r) => r.parries).toFixed(0)}`
-      + (rs.some((r) => r.alerts.length) ? ` · ⚠️ alertes anti-triche : ${[...new Set(rs.flatMap((r) => r.alerts))].join(', ')} (${rs.filter((r) => r.alerts.length).length} expéditions)` : ' · aucune alerte anti-triche'));
+      + ` · rapporté ${icon} ${Math.round(avg((r) => r.banked.res[R.res] || 0))} + ${avg(tro).toFixed(1)} butins + ${loot.icon} ${avg((r) => (r.banked.tro || {})[R.loot] || 0).toFixed(2)} · perdu ${icon} ${Math.round(avg((r) => (r.lost.res || {})[R.res] || 0))}`
+      + ` · ${avg((r) => r.minutes).toFixed(1)} min · récoltes ${avg((r) => r.games).toFixed(0)} (score ${(avg((r) => r.quality) / Math.max(1, avg((r) => r.games))).toFixed(2)}) · événements ${avg((r) => r.events).toFixed(1)} · ${extra}`
+      + (alerts.length ? ` · ⚠️ alertes anti-triche : ${alerts.slice(0, 4).join(' | ')} (${rs.filter((r) => r.alerts.length).length} expéditions)` : ' · aucune alerte anti-triche'));
   }
 }

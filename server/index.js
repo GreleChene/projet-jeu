@@ -263,6 +263,8 @@ app.post('/api/pets/hatch', auth, (req, res) => {
 app.post('/api/pets/heal', auth, (req, res) => miniReply(res, req.user, () => pets.heal(req.user, String((req.body || {}).id))));
 app.post('/api/pets/main', auth, (req, res) => miniReply(res, req.user, () => { pets.setMain(req.user, (req.body || {}).id ? String(req.body.id) : null); afterProfileChange(req.user); }));
 app.post('/api/mini/upgrade', auth, (req, res) => miniReply(res, req.user, () => { mini.buyUpgrade(req.user, String((req.body || {}).id)); afterProfileChange(req.user); }));
+// armes d'expédition : équiper (id) ou fabriquer (id, craft)
+app.post('/api/mini/weapon', auth, (req, res) => miniReply(res, req.user, () => { const b = req.body || {}; if (b.craft) mini.craftWeapon(req.user, String(b.id)); else mini.setWeapon(req.user, String(b.id)); }));
 
 /* ============================== Bastion (défense de tour solo) ============================== */
 // La page joue ; le serveur applique les mêmes actions et rejoue chaque vague (shared/bastion.js)
@@ -281,12 +283,14 @@ function bastionReply(res, u, fn, light) {
 }
 app.get('/api/bastion', auth, (req, res) => res.json({ bastion: bastion.publicState(req.user) }));
 app.get('/api/bastion/ladder', auth, (req, res) => res.json({ ladder: bastion.ladder(db.allUsers()) }));
-// classement des mini-jeux : meilleure salle atteinte dans chaque mini-jeu (10 premiers), puis nombre d'expéditions
+// classement des mini-jeux : meilleure salle atteinte dans chaque mini-jeu (10 premiers), puis nombre d'expéditions ;
+// et la spécialité de chaque zone (gemmes trouvées, arbres abattus, lapins rattrapés)
+const MINI_SPECIALTY = { mine: 'gems', foret: 'felled', champ: 'rabbits' };
 app.get('/api/mini/ladder', auth, (req, res) => {
   const users = db.allUsers().filter((u) => !u.banned && u.mini && u.mini.best);
   res.json({ ladder: Object.fromEntries(Object.keys(GD.MINI.MODES).map((k) => [k, users.filter((u) => (u.mini.best[k] || 0) > 0)
     .sort((a, b) => b.mini.best[k] - a.mini.best[k] || ach.value(b, 'expeditions') - ach.value(a, 'expeditions'))
-    .slice(0, 10).map((u) => ({ pseudo: u.pseudo, title: ach.titleOf(u), room: u.mini.best[k], runs: ach.value(u, 'expeditions') }))])) });
+    .slice(0, 10).map((u) => ({ pseudo: u.pseudo, title: ach.titleOf(u), room: u.mini.best[k], runs: ach.value(u, 'expeditions'), spec: ach.value(u, MINI_SPECIALTY[k]) }))])) });
 });
 app.post('/api/bastion/start', auth, (req, res) => bastionReply(res, req.user, () => { bastion.start(req.user, String((req.body || {}).zone)); }));
 app.post('/api/bastion/act', auth, (req, res) => {

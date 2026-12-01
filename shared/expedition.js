@@ -1,9 +1,13 @@
 /*
  * Expéditions des mini-jeux (vue du dessus, temps réel) — partagé serveur / page / outils.
- *  - genRoom : contenu d'une salle, déterministe (même graine → même salle côté serveur et côté page)
+ *  - genRoom : contenu d'une salle, déterministe (même graine → même salle côté serveur et côté page), avec les
+ *    mécaniques propres à chaque zone (caverne : lanternes, filons cachés, gemmes, éboulements, air ; forêt : arbres,
+ *    sève dorée, buissons, pièges de chasseur, brouillard ; clairière : météo, ruches, lapins voleurs, baies dorées)
+ *    et les salles d'événement (wagonnets fous, marchand perdu, festival des récoltes)
  *  - sac / seau-charrette : cases de 15 ressources ou d'un butin de monstre
- *  - createSim / stepSim : simulation d'une salle (héros, parade, monstres, gardiens, projectiles,
- *    familiers, récolte, renforts). Utilisée par la page (le jeu) et par tools/sim/minijeux.js (bot).
+ *  - createSim / stepSim : simulation d'une salle (héros et son arme, parade, monstres, gardiens, projectiles,
+ *    familiers, récolte en mini-jeu au ralenti, dangers de la zone, renforts). Utilisée par la page (le jeu)
+ *    et par tools/sim/minijeux.js (bot).
  * Le serveur ne simule pas : il valide les rapports (monstres tués, récoltes, ramassages) et garde l'inventaire.
  */
 (function (root, factory) {
@@ -12,9 +16,10 @@
 })(typeof self !== 'undefined' ? self : this, function (GD, T) {
   'use strict';
   const { MINI, MOBS } = GD;
-  const A = MINI.ARENA, H = MINI.HERO;
+  const A = MINI.ARENA, H = MINI.HERO, HV = MINI.HV, Z = MINI.ZONES;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
   const rngFor = (seed, room, salt) => T.mulberry32(((seed | 0) ^ Math.imul(room + 7, 2654435761) ^ Math.imul(salt + 3, 40503)) | 0);
   const SIDES = ['n', 'e', 's', 'w'];
   const OPP = { n: 's', s: 'n', e: 'w', w: 'e' };
@@ -31,6 +36,7 @@
     const r = rngFor(seed, room, 11)(), RO = MINI.ROOMS;
     if (r < RO.repos.chance) return 'repos';
     if (r < RO.repos.chance + RO.riche.chance) return 'riche';
+    if (r < RO.repos.chance + RO.riche.chance + RO.event.chance) return 'event';
     return 'normal';
   }
   // Ouvertures (forêt, clairière) : on entre par le côté opposé à la sortie de la salle précédente
@@ -73,13 +79,17 @@
   // Contenu d'une salle. gen = améliorations figées au départ { luck, bounty, jackpot, fortune }
   function genRoom(mode, seed, room, gen) {
     gen = gen || {};
-    const R = rngFor(seed, room, 1), M = MINI.MODES[mode], type = roomType(seed, room), RT = MINI.ROOMS[type];
+    const R = rngFor(seed, room, 1), RZ = rngFor(seed, room, 77), M = MINI.MODES[mode], type = roomType(seed, room), RT = MINI.ROOMS[type];
+    const EV = type === 'event' ? MINI.EVENTS[mode] : null, ZM = Z[mode], plain = type === 'normal' || type === 'riche';
     const tier = Math.min(2, Math.floor((room - 1) / MINI.DECOR_ROOMS));
     const { decor, sub } = GD.miniDecor(room, seed);
     const rnd = (a, b) => a + R() * (b - a);
     const sides = sidesFor(seed, room);
-    const entry = M.exit === 'side' && sides.entry ? { ...sidePoint(sides.entry, 0, A.WALL + 46), side: sides.entry } : { x: A.W / 2, y: A.H / 2, side: null };
-    const taken = [{ x: entry.x, y: entry.y, r: 110 }];
+    const rails = !!(EV && EV.key === 'rails');
+    const entry = rails ? { x: A.WALL + 60, y: A.H / 2, side: null }
+      : M.exit === 'side' && sides.entry ? { ...sidePoint(sides.entry, 0, A.WALL + 46), side: sides.entry } : { x: A.W / 2, y: A.H / 2, side: null };
+    // l'entrée, et les panneaux d'informations de la page (en haut à gauche, au centre et à droite) restent dégagés
+    const taken = [{ x: entry.x, y: entry.y, r: 110 }, { x: 165, y: 75, r: 150, ui: true }, { x: A.W / 2, y: 40, r: 70, ui: true }, { x: A.W - 130, y: 55, r: 110, ui: true }];
     const free = (r, minEntry) => {
       for (let k = 0; k < 80; k++) {
         const p = { x: rnd(IN.x0 + r + 10, IN.x1 - r - 10), y: rnd(IN.y0 + r + 10, IN.y1 - r - 10) };
@@ -92,19 +102,52 @@
       taken.push({ ...p, r });
       return p;
     };
+    // wagonnets fous : voies verticales (rien n'y est posé), sortie de l'autre côté
+    let lanes = null, piles = null;
+    if (rails) {
+      const n = EV.lanes, xs = Array.from({ length: n }, (_, k) => Math.round(225 + (k * 520) / (n - 1)));
+      lanes = xs.map((x, k) => ({ x, dir: k % 2 ? 1 : -1, speed: Math.round(rnd(EV.carts.speed[0], EV.carts.speed[1])), every: +rnd(EV.carts.every[0], EV.carts.every[1]).toFixed(2), off: +rnd(0, 2).toFixed(2) }));
+      for (const x of xs) taken.push({ x, y: A.H / 2, r: 0, lane: true });
+      piles = [];
+      const gemGap = Math.floor(R() * (n - 1));
+      for (let k = 0; k < n - 1; k++) {
+        const x = Math.round((xs[k] + xs[k + 1]) / 2), y = Math.round(rnd(IN.y0 + 50, IN.y1 - 50));
+        piles.push({ id: 'o' + piles.length, res: M.res, n: 6 + room, x, y });
+        if (k === gemGap) piles.push({ id: 'o' + piles.length, t: M.loot, x, y: y > A.H / 2 ? y - 170 : y + 170 });
+      }
+    }
     // sortie : une cavité au sol (caverne) ou une ouverture dans un des côtés (forêt, clairière)
     let exit;
-    if (M.exit === 'hole') { const p = free(34, 260); exit = { kind: 'hole', x: p.x, y: p.y, r: 30 }; }
+    if (rails) { exit = { kind: 'hole', x: A.W - A.WALL - 66, y: Math.round(A.H / 2 + rnd(-140, 140)), r: 30 }; taken.push({ ...exit, r: 50 }); }
+    else if (M.exit === 'hole') { const p = free(34, 260); exit = { kind: 'hole', x: p.x, y: p.y, r: 30 }; }
     else { const off = Math.round(rnd(-150, 150)); exit = { kind: 'side', side: sides.exit, off, ...sidePoint(sides.exit, off, A.WALL / 2), w: 110 }; taken.push({ ...sidePoint(sides.exit, off, A.WALL + 40), r: 70 }); }
     // fontaine (salle de repos)
     const fountain = type === 'repos' ? { ...free(40, 160), r: 34 } : null;
-    // points de récolte
-    const nN = Math.round(Math.floor(rnd(RT.nodes[0], RT.nodes[1] + 1)) * (1 + 0.08 * (gen.luck || 0)));
+    // marchand perdu (forêt) : 3 offres différentes
+    let merchant = null;
+    if (EV && EV.key === 'marchand') {
+      const p = free(42, 150), ids = MINI.MERCHANT.map((o) => o.id), offers = [];
+      for (let k = 0; k < 40 && offers.length < 3; k++) { const id = ids[Math.floor(R() * ids.length)]; if (!offers.includes(id)) offers.push(id); }
+      merchant = { x: Math.round(p.x), y: Math.round(p.y), r: 26, offers };
+    }
+    // météo (clairière) : pluie (buissons plus chargés, tout le monde ralenti) ou sécheresse (les baies sèchent)
+    let weather = 'clair';
+    if (mode === 'champ' && !EV && type !== 'repos') { const w = RZ(), W = ZM.weather; weather = w < W.pluie ? 'pluie' : w < W.pluie + W.secheresse ? 'secheresse' : 'clair'; }
+    // points de récolte (forêt : plus d'arbres, un peu moins de bois chacun)
+    const nr = EV ? EV.nodes : RT.nodes, forest = mode === 'foret';
+    let nN = Math.round(Math.floor(rnd(nr[0], nr[1] + 1)) * (1 + 0.08 * (gen.luck || 0)));
+    if (forest && !EV) nN = Math.round(nN * ZM.trees);
+    const base = (3.2 + 0.32 * (room - 1)) * (1 + 0.15 * (gen.bounty || 0));
     const nodes = [];
     for (let i = 0; i < nN; i++) {
       const p = free(26, 90);
       const gold = R() < 0.04 * (gen.jackpot || 0) ? 1.5 + 0.5 * (gen.fortune || 0) : 0;
-      nodes.push({ i, x: Math.round(p.x), y: Math.round(p.y), k: resKind(mode), r: 24, gold, amt: Math.max(2, Math.round((3.2 + 0.32 * (room - 1)) * (1 + 0.15 * (gen.bounty || 0)) * (gold || 1))) });
+      const n = { i, x: Math.round(p.x), y: Math.round(p.y), k: resKind(mode), r: 24, gold,
+        amt: Math.max(2, Math.round(base * (gold || 1) * (forest ? ZM.treeAmt : 1) * (weather === 'pluie' ? Z.champ.rain.amt : 1))) };
+      if (mode === 'mine' && RZ() < ZM.gem) n.gem = 1;                          // une gemme cachée (coup parfait)
+      if (forest && RZ() < ZM.sap) n.sap = 1;                                   // arbre à sève dorée (abattu en rythme)
+      if (mode === 'champ' && RZ() < (EV ? EV.goldBerry : ZM.goldBerry)) n.gb = 1; // baie dorée (soin)
+      nodes.push(n);
     }
     // monstres déjà présents dans la salle (avec leurs butins tirés d'avance)
     const T3 = M.trophies, pickC = () => T3.common[Math.floor(R() * T3.common.length)];
@@ -122,25 +165,78 @@
     };
     if (type === 'gardien') add(M.bosses[tier].type, 'boss');
     if (type === 'elite') add(pool[Math.floor(R() * pool.length)], 'elite');
-    const nM = type === 'repos' ? 0 : type === 'gardien' ? 2 : type === 'elite' ? Math.min(3, 1 + Math.floor(room / 10)) : startMobs(room);
+    const nM = type === 'repos' || EV ? 0 : type === 'gardien' ? 2 : type === 'elite' ? Math.min(3, 1 + Math.floor(room / 10)) : startMobs(room);
     for (let k = 0; k < nM; k++) add(pool[Math.floor(R() * pool.length)], '');
-    // pas sous les panneaux d'informations de la page (en haut à gauche, au centre et à droite)
-    taken.push({ x: 165, y: 75, r: 150 }, { x: A.W / 2, y: 40, r: 70 }, { x: A.W - 130, y: 55, r: 110 });
-    const cp = free(30, 130), cart = { x: Math.round(cp.x), y: Math.round(cp.y) };
+    const out = { lanterns: [], bushes: [], traps: [], hives: [], rabbits: [], rocks: false, air: 0, fog: false };
+    // près d'un mur, sans chevaucher le reste (lanternes, filon caché)
+    const nearWall = (inset, r) => {
+      for (let k = 0; k < 30; k++) {
+        const side = Math.floor(RZ() * 4), t = 0.08 + RZ() * 0.84;
+        const p = side === 0 ? { x: IN.x0 + t * (IN.x1 - IN.x0), y: IN.y0 + inset } : side === 1 ? { x: IN.x0 + t * (IN.x1 - IN.x0), y: IN.y1 - inset }
+          : side === 2 ? { x: IN.x0 + inset, y: IN.y0 + t * (IN.y1 - IN.y0) } : { x: IN.x1 - inset, y: IN.y0 + t * (IN.y1 - IN.y0) };
+        if (dist(p, entry) < 90 || taken.some((q) => !q.lane && dist(p, q) < q.r + r + 8)) continue;
+        taken.push({ ...p, r });
+        return { x: Math.round(p.x), y: Math.round(p.y) };
+      }
+      return null;
+    };
+    if (mode === 'mine' && !EV) {
+      // filon caché contre un mur : plus de pierre et toujours une gemme (il ne brille que de près)
+      if (plain && RZ() < ZM.vein.chance) { const p = nearWall(8, 26); if (p) nodes.push({ i: nodes.length, ...p, k: resKind(mode), r: 24, gold: 0, amt: Math.max(3, Math.round(base * ZM.vein.amt)), gem: 1, vein: 1 }); }
+      const nl = ZM.lanterns[0] + Math.floor(RZ() * (ZM.lanterns[1] - ZM.lanterns[0] + 1));
+      for (let k = 0; k < nl; k++) { const p = nearWall(22, 14); if (p) out.lanterns.push({ k, ...p }); }
+      out.rocks = type !== 'repos';
+      out.air = room >= ZM.air.from && type !== 'repos' ? ZM.air.time[tier] || 0 : 0;
+    }
+    if (forest && !EV && type !== 'repos') {
+      for (let k = 0; k < ZM.bushes; k++) { const p = free(ZM.bushR, 120); out.bushes.push({ k, x: Math.round(p.x), y: Math.round(p.y), r: ZM.bushR }); }
+      if (plain) { const nt = ZM.traps[0] + Math.floor(RZ() * (ZM.traps[1] - ZM.traps[0] + 1)); for (let k = 0; k < nt; k++) { const p = free(12, 150); out.traps.push({ k, x: Math.round(p.x), y: Math.round(p.y) }); } }
+      out.fog = RZ() < ZM.fog[tier];
+    }
+    if (mode === 'champ' && plain) {
+      if (RZ() < ZM.hive.chance) { const p = free(ZM.hive.r + 8, 170); out.hives.push({ k: 0, x: Math.round(p.x), y: Math.round(p.y), r: ZM.hive.r }); }
+      if (RZ() < ZM.rabbit.chance) out.rabbits.push({ k: 0, at: +(ZM.rabbit.at[0] + RZ() * (ZM.rabbit.at[1] - ZM.rabbit.at[0])).toFixed(1), side: SIDES[Math.floor(RZ() * 4)] });
+    }
+    // seau / charrette (wagonnets : à gauche, avant les voies)
+    let cart;
+    if (rails) cart = { x: 120, y: Math.round(A.H / 2 + (R() < 0.5 ? -1 : 1) * rnd(90, 160)) };
+    else { const cp = free(30, 130); cart = { x: Math.round(cp.x), y: Math.round(cp.y) }; }
     return { mode, room, type, decor, sub, tier, seed, entry, exit, fountain, nodes, mobs, cart,
-      exitDelay: RT.exit, boss: type === 'gardien' || type === 'elite' ? 0 : -1 };
+      exitDelay: EV ? EV.exit : RT.exit, boss: type === 'gardien' || type === 'elite' ? 0 : -1,
+      event: EV ? EV.key : null, noReinf: !!EV, weather, ...out, lanes, piles, merchant, festival: EV && EV.key === 'festival' ? EV.exit : 0 };
   }
 
   // Renforts (et invocations des gardiens) : déterministes, numérotés à partir de REINF0 ; ils ne lâchent jamais de butin
   const REINF0 = 100;
   function reinfSpec(mode, seed, room, tier, idx) {
-    const R = rngFor(seed, room, 1000 + idx), M = MINI.MODES[mode], pool = M.mobs[tier], T3 = M.trophies;
+    const R = rngFor(seed, room, 1000 + idx), M = MINI.MODES[mode], pool = M.mobs[tier];
     const type = pool[Math.floor(R() * pool.length)];
     const p = sidePoint(SIDES[Math.floor(R() * 4)], (R() - 0.5) * 300, A.WALL + 30);
     return { i: REINF0 + idx, ...mobStats(type, room, ''), xp: 0, drops: [], reinf: true, x: Math.round(p.x), y: Math.round(p.y), abil: null };
   }
-  // monstre d'une salle par son numéro (renforts compris)
-  const mobAt = (R, i) => (i >= REINF0 ? reinfSpec(R.mode, R.seed, R.room, R.tier, i - REINF0) : R.mobs[i]);
+  // Colère de la forêt : tréants numérotés à partir de WRATH0 (jamais de butin ni d'XP)
+  const WRATH0 = 1000;
+  function wrathSpec(mode, seed, room, idx) {
+    const R = rngFor(seed, room, 3000 + idx);
+    const p = sidePoint(SIDES[Math.floor(R() * 4)], (R() - 0.5) * 300, A.WALL + 30);
+    return { i: WRATH0 + idx, ...mobStats('treant', room, ''), name: 'Tréant en colère', xp: 0, drops: [], reinf: true, wrath: true, x: Math.round(p.x), y: Math.round(p.y), abil: null };
+  }
+  // nombre d'arbres abattus dans la salle pour que le tréant numéro j apparaisse
+  const wrathNeed = (j) => { const W = Z.foret.wrath; return j < W.first ? W.at : W.at + (j - W.first + 1); };
+  // monstre d'une salle par son numéro (renforts et tréants compris)
+  const mobAt = (R, i) => (i >= WRATH0 ? wrathSpec(R.mode, R.seed, R.room, i - WRATH0) : i >= REINF0 ? reinfSpec(R.mode, R.seed, R.room, R.tier, i - REINF0) : R.mobs[i]);
+
+  // Wagonnets fous : positions (y) des wagonnets d'une voie au temps t
+  function cartsAt(lane, t) {
+    const span = A.H + 120, travel = span / lane.speed, out = [];
+    const n1 = Math.floor((t - lane.off) / lane.every);
+    for (let n = n1; n >= 0 && n >= n1 - Math.ceil(travel / lane.every) - 1; n--) {
+      const age = t - lane.off - n * lane.every;
+      if (age < 0 || age > travel) continue;
+      out.push(lane.dir > 0 ? -60 + age * lane.speed : A.H + 60 - age * lane.speed);
+    }
+    return out;
+  }
 
   /* ============================== Sac et seau / charrette ============================== */
   const SLOT = MINI.HARVEST.slot;
@@ -157,6 +253,22 @@
   }
   const resRoom = (items, cap, res) => items.reduce((s, x) => s + (x.r === res ? SLOT - x.n : 0), 0) + (cap - items.length) * SLOT;
   function addTrophy(items, cap, t) { if (items.length >= cap) return false; items.push({ t }); return true; }
+  // retire n ressources (des plus petites piles d'abord) ; renvoie false (et ne touche à rien) s'il n'y en a pas assez
+  function takeRes(items, res, n) {
+    if (items.reduce((a, s) => a + (s.r === res ? s.n : 0), 0) < n) return false;
+    let left = n;
+    const idx = items.map((s, i) => i).filter((i) => items[i].r === res).sort((a, b) => items[a].n - items[b].n);
+    for (const i of idx) { const k = Math.min(items[i].n, left); items[i].n -= k; left -= k; if (!left) break; }
+    for (let i = items.length - 1; i >= 0; i--) if (items[i].r && items[i].n <= 0) items.splice(i, 1);
+    return true;
+  }
+  // retire n butins choisis par ok(t) ; renvoie false (et ne touche à rien) s'il n'y en a pas assez
+  function takeTrophies(items, ok, n) {
+    const idx = items.map((s, i) => i).filter((i) => items[i].t && ok(items[i].t));
+    if (idx.length < n) return false;
+    for (const i of idx.slice(0, n).sort((a, b) => b - a)) items.splice(i, 1);
+    return true;
+  }
   // déplace une case (ou ce qui rentre) d'un contenant à l'autre
   function moveSlot(from, i, to, cap) {
     const s = from[i];
@@ -194,39 +306,58 @@
   }
 
   /* ============================== Simulation d'une salle ============================== */
-  // style d'attaque selon la classe : corps à corps (arc), tir (projectile de la classe) ou magie (projectile + explosion)
+  // ancien style d'attaque selon la classe (pour les anciennes expéditions et les outils) : épée, arc ou bâton
   function heroStyle(cls) {
     const C = GD.CLASSES[cls] || GD.CLASSES.habitant, fam = GD.familyOf(cls);
     if (fam === 'mage' || fam === 'menestrel') return { style: 'magic', proj: C.projectile || 'orb' };
     if (C.projectile) return { style: 'shot', proj: C.projectile };
     return { style: 'melee', proj: null };
   }
-  // o : { room, cls, hp, max, dmg, crit, armor, shield, buff, pets, potions, bag, bagCap, cart, killed, harv, picked, extra, rewardDone }
+  const weaponFromClass = (cls) => { const st = heroStyle(cls).style; return st === 'shot' ? 'arc' : st === 'magic' ? 'baton' : 'epee'; };
+  // o : { room, weapon (ou cls), hp, max, dmg, crit, armor, shield, buff, pets, potions, bag, bagCap, cart, killed, harv, picked, extra,
+  //       rewardDone, tool (niveau de l'outil de la zone), hvSkip (récolte rapide, sans mini-jeu) }
   function createSim(o) {
-    const R = o.room, st = heroStyle(o.cls);
+    const R = o.room, W = GD.miniWeapon(o.weapon || weaponFromClass(o.cls));
     const killed = new Set(o.killed || []), picked = o.picked || {}, harv = o.harv || {};
     const s = {
-      t: 0, room: R, mode: R.mode, style: st.style, proj: st.proj, timeScale: 1,
+      t: 0, room: R, mode: R.mode, weapon: W, style: W.style, proj: W.proj || null, timeScale: 1, tool: o.tool || 0, hvSkip: !!o.hvSkip, hv: null, prevAtk: false,
       hero: { x: R.entry.x, y: R.entry.y, r: H.radius, hp: o.hp, max: o.max, dmg: o.dmg, crit: o.crit, armor: o.armor, buff: o.buff || { dmg: 0, crit: 0 },
         speed: o.speed || MINI.BASE.speed, haste: o.haste || 0, staminaMax: o.stamina || MINI.BASE.stamina, stamina: o.stamina || MINI.BASE.stamina, sprinting: false, restT: 9, rollT: 0, invT: 0, rollDx: 1, rollDy: 0, shieldMax: o.shield, shield: o.shield, shieldUp: false, shieldAt: -9, broken: 0, idle: 9, atkCd: 0.3, skillCd: 0, face: 0, aimX: R.entry.x + 1, aimY: R.entry.y,
-        iframes: 0, swing: 0, hurt: 0, moving: false, dead: false, guardUsed: false, lootFrac: 0 },
+        iframes: 0, swing: 0, hurt: 0, moving: false, dead: false, guardUsed: false, lootFrac: 0, rootT: 0, lastAtk: -9 },
       mobs: R.mobs.map((m) => ({ ...m, home: { x: m.x, y: m.y }, aggro: false, wake: 0.6 + m.i * 0.25, cdT: 0.5 + Math.random() * 0.6, wind: 0, target: -1, retarget: 0, frozen: 0, stun: 0,
         mark: 0, markT: 0, weak: 0, weakT: 0, pdot: null, dead: killed.has(m.i), hit: 0, wander: Math.random() * 6, abilT: {}, act: null })),
-      nodes: R.nodes.map((n) => ({ ...n, left: Math.max(0, n.amt - (harv[n.i] || 0)), shake: 0 })),
+      nodes: R.nodes.map((n) => ({ ...n, left: Math.max(0, n.amt - (harv[n.i] || 0)), shake: 0, gemOut: !!picked['g' + n.i], sapOut: !!picked['s' + n.i] })),
       drops: [], pets: [], projs: [], events: [], ops: [],
       exitOpen: false, exitAt: R.boss >= 0 ? (o.rewardDone ? 0 : Infinity) : R.exitDelay, exitOpenedAt: 0, reinfT: 0, reinfN: 0,
       fountainLeft: R.fountain ? MINI.FOUNTAIN.time : 0,
       bag: o.bag, bagCap: o.bagCap, cart: o.cart, potions: o.potions || 0, killed,
-      needReward: false, dead: false, exitReached: false
+      needReward: false, dead: false, exitReached: false,
+      // zone : lanternes, éboulements, air, pièges, ruches et essaims, lapins, arbres abattus (colère), compteurs (succès)
+      lanterns: (R.lanterns || []).map((l) => ({ ...l, lit: false })), rocks: [], rockT: R.rocks ? Z.mine.rocks.first[0] + Math.random() * (Z.mine.rocks.first[1] - Z.mine.rocks.first[0]) : Infinity,
+      airMax: R.air || 0, air: R.air || 0, airHurt: 0,
+      traps: (R.traps || []).map((t) => ({ ...t, armed: true })), hidden: false,
+      hives: (R.hives || []).map((hv) => ({ ...hv, hp: Z.champ.hive.hp, broken: !!picked['ruche' + hv.k] })), swarms: [],
+      rabbits: (R.rabbits || []).map((rb) => ({ ...rb, state: 'wait', x: -99, y: -99, carry: 0, from: -1 })),
+      slow: R.weather === 'pluie' ? Z.champ.rain.slow : 1, felled: 0, wrathN: 0, festivalOver: false,
+      zc: { pf: 0, ln: 0, th: 0, rb: 0, gb: 0 }
     };
     // butins des monstres déjà tués (pas encore ramassés) et tas de ressources des récompenses
     for (const m of R.mobs) if (killed.has(m.i)) m.drops.forEach((t, j) => { const id = `m${m.i}_${j}`; if (!picked[id]) s.drops.push({ id, t, x: m.x + (j - 1) * 18, y: m.y + 10 }); });
     for (const i of killed) if (i >= REINF0) {
       const m = mobAt(R, i);
-      s.reinfN = Math.max(s.reinfN, i - REINF0 + 1);
+      if (i >= WRATH0) s.wrathN = Math.max(s.wrathN, i - WRATH0 + 1);
+      else s.reinfN = Math.max(s.reinfN, i - REINF0 + 1);
       m.drops.forEach((t, j) => { const id = `m${i}_${j}`; if (!picked[id]) s.drops.push({ id, t, x: m.x, y: m.y + 10 }); });
     }
     for (const x of o.extra || []) { const left = x.n - (picked[x.id] || 0); if (left > 0) s.drops.push({ id: x.id, r: x.res, n: left, x: x.x, y: x.y }); }
+    // tas de minerai des wagonnets fous (et la gemme)
+    for (const p of R.piles || []) {
+      if (p.t) { if (!picked[p.id]) s.drops.push({ id: p.id, t: p.t, x: p.x, y: p.y }); }
+      else { const left = p.n - (picked[p.id] || 0); if (left > 0) s.drops.push({ id: p.id, r: p.res, n: left, x: p.x, y: p.y }); }
+    }
+    // page rechargée : arbres déjà abattus (colère de la forêt)
+    for (const n of s.nodes) if (n.left <= 0 && R.mode === 'foret') s.felled++;
+    for (const hv of s.hives) if (hv.broken) hv.hp = 0;
     // familiers
     (o.pets || []).forEach((p, i) => {
       const fx = GD.petPower(p.kind, p.rarity), M2 = MOBS[p.kind];
@@ -243,12 +374,19 @@
   const fxSum = (s, k) => petsAlive(s).reduce((a, p) => a + (p.fx[k] || 0), 0);
   const heroDmg = (s) => s.hero.dmg * (1 + (s.hero.buff.dmg || 0) + fxSum(s, 'rally'));
   function openExit(s) { if (s.exitOpen) return; s.exitOpen = true; s.exitOpenedAt = s.t; ev(s, 'exit'); }
+  // butin rare de la zone (gemme, sève) posé au sol près du point de récolte
+  function dropZoneLoot(s, n, t, id, x, y) {
+    if (s.drops.some((d) => d.id === id)) return;
+    if (t === 'gemme') n.gemOut = true; else n.sapOut = true;
+    s.drops.push({ id, t, x: Math.round(clamp(x, IN.x0, IN.x1)), y: Math.round(clamp(y, IN.y0, IN.y1)), zone: true });
+    ev(s, 'zoneLoot', { x, y, t });
+  }
 
   function damageMob(s, m, dmg, o) {
     if (m.dead) return;
     const d = Math.max(1, Math.round(dmg * (1 + (m.mark || 0))));
     m.hp -= d; m.hit = 0.15; m.aggro = true;
-    ev(s, 'dmg', { x: m.x, y: m.y - m.r * 2, n: d, crit: o && o.crit, pet: o && o.pet, parry: o && o.parry });
+    ev(s, 'dmg', { x: m.x, y: m.y - m.r * 2, n: d, crit: o && o.crit, pet: o && o.pet, parry: o && o.parry, env: o && o.env });
     if (m.hp <= 0) killMob(s, m);
   }
   function killMob(s, m) {
@@ -283,8 +421,22 @@
     h.hp -= d; h.iframes = 0.25; h.hurt = 0.25;
     ev(s, 'hurt', { x: h.x, y: h.y, n: d });
     if (src.mob && src.mob.dot && Math.random() < 0.5) h.dot = { k: src.mob.dot, dps: Math.max(1, src.mob.dmg * 0.15), t: 2 };
+    if (s.hv) finishHarvest(s, true, true); // un coup interrompt la récolte
     if (h.hp <= 0) { h.hp = 0; h.dead = true; s.dead = true; ev(s, 'death', { x: h.x, y: h.y }); }
     return 'hit';
+  }
+  // Dangers de la zone (éboulement, piège, essaim, wagonnet, manque d'air) : ni bouclier ni parade, la roulade les évite
+  // o : { kind, keep (ne coupe pas la récolte), raw (sans armure) }
+  function envHurt(s, raw, o) {
+    const h = s.hero;
+    o = o || {};
+    if (h.dead || h.invT > 0) return false;
+    const d = Math.max(1, Math.round(raw * (o.raw ? 1 : 1 - h.armor * 0.5)));
+    h.hp -= d; h.hurt = 0.25;
+    ev(s, 'hurt', { x: h.x, y: h.y, n: d, env: o.kind || 'env' });
+    if (s.hv && !o.keep) finishHarvest(s, true, true);
+    if (h.hp <= 0) { h.hp = 0; h.dead = true; s.dead = true; ev(s, 'death', { x: h.x, y: h.y }); }
+    return true;
   }
   function hurtPet(s, p, raw) {
     if (p.hp <= 0) return;
@@ -311,23 +463,24 @@
     u.x += dx * k; u.y += dy * k;
     return true;
   }
-  // garde les corps dans l'arène et hors des points de récolte
+  // garde les corps dans l'arène et hors des obstacles (points de récolte, seau, ruches, étal du marchand)
   function keepIn(s, u, r) {
     u.x = clamp(u.x, IN.x0 + r - 18, IN.x1 - r + 18); u.y = clamp(u.y, IN.y0 + r - 18, IN.y1 - r + 18);
+    const push = (ox, oy, or) => {
+      const dx = u.x - ox, dy = u.y - oy, d = Math.hypot(dx, dy), m = or + r - 4;
+      if (d < m && d > 0.01) { u.x = ox + (dx / d) * m; u.y = oy + (dy / d) * m; }
+    };
     const C = s.cart;
-    if (C && C.here && C.x !== undefined && u !== C) {
-      const dx = u.x - C.x, dy = u.y - C.y, d = Math.hypot(dx, dy), m = 20 + r - 4;
-      if (d < m && d > 0.01) { u.x = C.x + (dx / d) * m; u.y = C.y + (dy / d) * m; }
-    }
-    for (const n of s.nodes) {
-      if (n.left <= 0) continue;
-      const dx = u.x - n.x, dy = u.y - n.y, d = Math.hypot(dx, dy), m = n.r + r - 4;
-      if (d < m && d > 0.01) { u.x = n.x + (dx / d) * m; u.y = n.y + (dy / d) * m; }
-    }
+    if (C && C.here && C.x !== undefined && u !== C) push(C.x, C.y, 20);
+    for (const n of s.nodes) if (n.left > 0) push(n.x, n.y, n.r);
+    for (const hv of s.hives) if (!hv.broken) push(hv.x, hv.y, hv.r);
+    const Mc = s.room.merchant;
+    if (Mc) push(Mc.x, Mc.y, Mc.r);
   }
   function shoot(s, owner, x, y, tx, ty, o) {
     const a = Math.atan2(ty - y, tx - x), sp = o.speed;
-    s.projs.push({ owner, x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: o.range / sp, dmg: o.dmg, kind: o.kind, crit: o.crit, src: o.src, pet: o.pet, r: o.r || 8, scale: o.scale || 1 });
+    s.projs.push({ owner, x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: o.range / sp, dmg: o.dmg, kind: o.kind, crit: o.crit, src: o.src, pet: o.pet, r: o.r || 8, scale: o.scale || 1,
+      pierce: o.pierce || 0, splash: o.splash || 0, freeze: o.freeze || 0, burn: o.burn || 0 });
   }
   function spawnReinf(s, n) {
     for (let k = 0; k < n; k++) {
@@ -337,25 +490,49 @@
     }
     ev(s, 'reinforce');
   }
+  // colère de la forêt : des tréants surgissent des bords de la salle
+  function spawnWrath(s, n) {
+    if (n <= 0) return;
+    for (let k = 0; k < n; k++) {
+      const m = wrathSpec(s.mode, s.room.seed, s.room.room, s.wrathN++);
+      s.mobs.push({ ...m, home: { x: m.x, y: m.y }, aggro: true, cdT: 1, wind: 0, target: -1, retarget: 0,
+        frozen: 0, stun: 0, mark: 0, markT: 0, weak: 0, weakT: 0, pdot: null, dead: false, hit: 0, wander: 0, abilT: {}, act: null });
+    }
+    ev(s, 'wrath', { n });
+  }
 
-  // input : { mx, my (déplacement -1..1), ax, ay (visée, coordonnées de l'arène), attack, shield (maintenus), skill, potion (appuis) }
+  // input : { mx, my (déplacement -1..1), ax, ay (visée, coordonnées de l'arène), attack, shield (maintenus), skill, potion, roll (appuis),
+  //           hv : liste des gestes du mini-jeu de récolte ('strike' ; 'L' / 'R' ; { k: 'pick', slot }) }
   function stepSim(s, dtReal, input) {
-    const dt = Math.min(0.05, dtReal) * (s.timeScale == null ? 1 : s.timeScale);
+    const dr = Math.min(0.05, dtReal), ts = s.timeScale == null ? 1 : s.timeScale;
+    // pendant la récolte, le temps est ralenti comme au seau (sauf au festival : ses 30 s restent 30 s)
+    const dt = dr * (s.hv && !s.room.festival ? Math.min(ts, HV.SLOW) : ts);
     if (dt <= 0 || s.dead || s.exitReached) return;
+    let inp = input || {};
+    // nouveau clic (le bouton d'attaque n'était pas déjà enfoncé) : lance une récolte sur un point visé
+    const press = !!inp.attack && !s.prevAtk;
+    s.prevAtk = !!inp.attack;
+    // récolte en mini-jeu : elle avance en temps réel ; le héros reste sur place (Espace : il lâche tout et roule)
+    if (s.hv) {
+      stepHarvest(s, dr, inp);
+      if (s.hv) inp = { ax: inp.ax, ay: inp.ay, potion: inp.potion };
+      if (s.dead) return;
+    }
     s.t += dt;
-    const h = s.hero, inp = input || {};
+    const h = s.hero;
     /* --- héros --- */
     h.iframes = Math.max(0, h.iframes - dt); h.hurt = Math.max(0, h.hurt - dt); h.swing = Math.max(0, h.swing - dt);
     h.atkCd -= dt; h.skillCd -= dt; h.broken = Math.max(0, h.broken - dt);
-    h.rollT = Math.max(0, h.rollT - dt); h.invT = Math.max(0, h.invT - dt);
+    h.rollT = Math.max(0, h.rollT - dt); h.invT = Math.max(0, h.invT - dt); h.rootT = Math.max(0, h.rootT - dt);
     if (h.dot) { h.dot.t -= dt; if (h.invT <= 0) h.hp -= h.dot.dps * dt; if (h.dot.t <= 0) h.dot = null; if (h.hp <= 0) { h.hp = 0; h.dead = true; s.dead = true; ev(s, 'death', { x: h.x, y: h.y }); return; } }
-    // déplacement demandé
+    // déplacement demandé (piège de chasseur : immobilisé un instant)
     let mx = inp.mx || 0, my = inp.my || 0;
+    if (h.rootT > 0) { mx = 0; my = 0; }
     const ml = Math.hypot(mx, my);
     if (ml > 1) { mx /= ml; my /= ml; }
     // roulade (Espace) : bond dans la direction du déplacement (ou vers la visée), puis invulnérable
     const RO = MINI.ROLL;
-    if (inp.roll && h.rollT <= 0) {
+    if (inp.roll && h.rollT <= 0 && h.rootT <= 0) {
       if (h.stamina >= RO.cost) {
         let dx = mx, dy = my;
         if (ml < 0.1) { dx = Math.cos(h.face); dy = Math.sin(h.face); }
@@ -377,7 +554,7 @@
     else { h.restT += dt; if (h.restT > SP.delay) h.stamina = Math.min(h.staminaMax, h.stamina + SP.regen * dt); }
     if (rolling) { h.x += h.rollDx * RO.speed * dt; h.y += h.rollDy * RO.speed * dt; h.moving = true; }
     else {
-      const sp = h.speed * (h.shieldUp ? MINI.SHIELD.slow : 1) * (h.sprinting ? SP.mult : 1);
+      const sp = h.speed * (h.shieldUp ? MINI.SHIELD.slow : 1) * (h.sprinting ? SP.mult : 1) * s.slow;
       h.x += mx * sp * dt; h.y += my * sp * dt; h.moving = ml > 0.1;
     }
     // la sortie (ouverture d'un côté) permet de franchir le mur
@@ -390,15 +567,15 @@
     } else keepIn(s, h, h.r);
     if (s.exitOpen && ex.kind === 'hole' && dist(h, ex) < ex.r - 4) { s.exitReached = true; ev(s, 'leave'); return; }
     if (inp.ax !== undefined) { h.aimX = inp.ax; h.aimY = inp.ay; }
-    h.face = Math.atan2(h.aimY - h.y, h.aimX - h.x);
-    // attaque / récolte (même bouton)
-    if (inp.attack && h.atkCd <= 0 && !h.shieldUp && !rolling) {
+    h.face = s.hv ? Math.atan2(s.hv.node.y - h.y, s.hv.node.x - h.x) : Math.atan2(h.aimY - h.y, h.aimX - h.x);
+    // attaque / récolte (même bouton) : un nouveau clic sur un point de récolte lance le mini-jeu de récolte
+    if (inp.attack && !h.shieldUp && !rolling && !s.hv) {
       const node = harvestTarget(s);
-      if (node) harvest(s, node);
-      else attack(s);
+      if (node && !s.hvSkip) { if (press) startHarvest(s, node); }
+      else if (h.atkCd <= 0) { if (node) harvest(s, node); else attack(s); }
     }
     // compétence (E)
-    if (inp.skill && h.skillCd <= 0 && !h.shieldUp && !rolling) skill(s);
+    if (inp.skill && h.skillCd <= 0 && !h.shieldUp && !rolling && !s.hv) skill(s);
     // potion (A)
     if (inp.potion && s.potions > 0 && h.hp < h.max) {
       s.potions--; h.hp = Math.min(h.max, h.hp + Math.round(h.max * MINI.POTION_HEAL)); s.ops.push(['pot']);
@@ -411,8 +588,8 @@
       s.fountainLeft -= k; h.hp = Math.min(h.max, h.hp + MINI.FOUNTAIN.hps * k);
       if (Math.random() < dt * 4) ev(s, 'heal', { x: h.x, y: h.y });
     }
-    // ramassage des butins et des tas de ressources
-    for (let i = s.drops.length - 1; i >= 0; i--) {
+    // ramassage des butins et des tas de ressources (pas pendant une récolte)
+    if (!s.hv) for (let i = s.drops.length - 1; i >= 0; i--) {
       const d = s.drops[i];
       if (dist(h, d) > h.r + 16) continue;
       if (d.t) {
@@ -424,8 +601,8 @@
         else bagFull(s);
       }
     }
-    /* --- seau / charrette : suit le héros --- */
     /* --- monstres --- */
+    s.hidden = heroHidden(s);
     for (const m of s.mobs) if (!m.dead) stepMob(s, m, dt);
     // les monstres ne s'empilent pas
     const alive = s.mobs.filter((m) => !m.dead);
@@ -437,10 +614,13 @@
     for (const p of s.pets) stepPet(s, p, dt);
     /* --- projectiles --- */
     stepProjs(s, dt);
+    /* --- dangers et curiosités de la zone --- */
+    stepZone(s, dt);
+    if (s.dead) return;
     /* --- sortie et renforts --- */
     if (!s.exitOpen && s.t >= s.exitAt) openExit(s);
-    // renforts : 20 s après l'entrée dans la salle, puis toutes les 5 s ; jamais en salle d'élite ou de gardien
-    if (s.room.boss < 0 && s.t >= reinfAfter(s.room.room) && s.t >= s.reinfT) { const R2 = MINI.REINFORCE; s.reinfT = s.t + R2.every; spawnReinf(s, R2.count); }
+    // renforts : 20 s après l'entrée dans la salle, puis toutes les 5 s ; jamais en salle d'élite, de gardien ou d'événement
+    if (s.room.boss < 0 && !s.room.noReinf && s.t >= reinfAfter(s.room.room) && s.t >= s.reinfT) { const R2 = MINI.REINFORCE; s.reinfT = s.t + R2.every; spawnReinf(s, R2.count); }
   }
   function bagFull(s) { if (!s.fullT || s.t > s.fullT) { s.fullT = s.t + 1.2; ev(s, 'bagfull', { x: s.hero.x, y: s.hero.y }); } }
 
@@ -455,12 +635,15 @@
       const dAim = Math.hypot(h.aimX - n.x, h.aimY - n.y);
       const ang = Math.abs(Math.atan2(Math.sin(Math.atan2(n.y - h.y, n.x - h.x) - h.face), Math.cos(Math.atan2(n.y - h.y, n.x - h.x) - h.face)));
       if (dAim > n.r + 34 && ang > 0.8) continue;
-      // un monstre plus proche dans la même direction passe avant la récolte
+      // un monstre (ou un lapin voleur, une ruche) visé passe avant la récolte
       if (s.mobs.some((m) => !m.dead && dist(h, m) < dh && Math.hypot(h.aimX - m.x, h.aimY - m.y) < m.r + 30)) continue;
+      if (s.rabbits.some((rb) => rabbitOut(rb) && Math.hypot(h.aimX - rb.x, h.aimY - rb.y) < 34)) continue;
+      if (s.hives.some((hv) => !hv.broken && Math.hypot(h.aimX - hv.x, h.aimY - hv.y) < hv.r + 16)) continue;
       if (dAim < bd) { bd = dAim; best = n; }
     }
     return best;
   }
+  // Récolte rapide (réglage « sans mini-jeu ») : coup après coup, rendement ×1
   function harvest(s, n) {
     const h = s.hero, res = GD.RES_IDS[n.k];
     h.atkCd = H.atkCd / (1 + h.haste); h.swing = 0.22;
@@ -472,41 +655,219 @@
     h.lootFrac -= got; n.left -= got; n.shake = 0.2;
     s.ops.push(['h', n.i, got]);
     ev(s, 'harvest', { x: n.x, y: n.y, r: res, n: got, gold: !!n.gold });
-    if (n.left <= 0) ev(s, 'depleted', { x: n.x, y: n.y });
+    if (n.left <= 0) { ev(s, 'depleted', { x: n.x, y: n.y }); if (s.mode === 'foret') fellTree(s, n, null); }
   }
-  function attack(s) {
-    const h = s.hero, crit = Math.random() < h.crit + (h.buff.crit || 0), dmg = heroDmg(s) * (crit ? 2 : 1);
-    if (s.style === 'melee') {
-      h.atkCd = H.atkCd / (1 + h.haste); h.swing = 0.22;
-      ev(s, 'swing', { x: h.x, y: h.y, a: h.face });
+
+  /* ============================== Récolte en mini-jeu ============================== */
+  // emplacements des baies sur le buisson de la clairière (coordonnées 0..1 du panneau de cueillette)
+  const BERRY_SLOTS = [[0.24, 0.32], [0.5, 0.2], [0.76, 0.32], [0.16, 0.6], [0.4, 0.5], [0.62, 0.52], [0.85, 0.62], [0.5, 0.8]];
+  function startHarvest(s, n) {
+    const h = s.hero, res = GD.RES_IDS[n.k];
+    if (resRoom(s.bag, s.bagCap, res) <= 0) { bagFull(s); return false; }
+    const C = HV[s.mode], lvl = s.tool || 0;
+    // une récolte prend au plus un « morceau » du point (les gros points en demandent plusieurs)
+    const hv = { mode: s.mode, node: n, t: 0, scores: [], total: 0, fumbles: 0, raw: Math.min(n.left, chunkOf(s)) };
+    if (s.mode === 'mine') { hv.total = C.strikes; minePass(hv, lvl, 0.3); }
+    else if (s.mode === 'foret') {
+      hv.total = C.beats; hv.win = C.good + C.toolWin * lvl; hv.pwin = C.perfect + C.toolWin * lvl * 0.5;
+      hv.beats = Array.from({ length: C.beats }, (_, i) => ({ t: C.lead + i * C.every, side: i % 2 ? 'R' : 'L', score: null }));
+      hv.end = C.lead + (C.beats - 1) * C.every + hv.win;
+    } else {
+      // apparitions de baies : mûres, vertes, empoisonnées ; une dorée si le buisson en cache une
+      hv.dur = C.time + C.toolTime * lvl; hv.life = C.life + C.toolLife * lvl;
+      hv.berries = []; hv.picked = 0; hv.green = 0; hv.ripe = 0; hv.combo = 0; hv.best = 0;
+      for (let t = 0.15; t < hv.dur - hv.life * 0.55; t += C.every[0] + Math.random() * (C.every[1] - C.every[0])) {
+        const r = Math.random();
+        hv.berries.push({ kind: r < C.ripe ? 'ripe' : r < C.ripe + C.green ? 'green' : 'poison', t0: t, slot: -1, picked: false, gone: false });
+      }
+      if (n.gb && !n.gbOut && hv.berries.length > 2) hv.berries[1 + Math.floor(Math.random() * (hv.berries.length - 2))].kind = 'gold';
+    }
+    s.hv = hv;
+    h.face = Math.atan2(n.y - h.y, n.x - h.x); h.sprinting = false; h.shieldUp = false; h.swing = 0;
+    ev(s, 'hvStart', { mode: s.mode, x: n.x, y: n.y });
+    return true;
+  }
+  // caverne : nouveau passage du curseur (une zone « bon coup » au hasard, son centre « parfait »)
+  function minePass(hv, lvl, pause) {
+    const C = HV.mine;
+    hv.pass = { t: 0, c: C.zone[0] + Math.random() * (C.zone[1] - C.zone[0]), good: C.good + C.toolGood * lvl, perfect: C.perfect + C.toolPerfect * lvl, pause: pause || 0 };
+  }
+  const mineCursor = (hv) => Math.min(1, hv.pass.t / HV.mine.pass); // position du curseur (0..1)
+  const chunkOf = (s) => Math.round(HV.CHUNK[0] + HV.CHUNK[1] * s.room.room); // ce qu'une récolte peut prendre au plus
+  // la forêt : l'arbre tombe vers la visée (curseur loin de l'arbre), sinon à l'opposé du héros
+  function fallAngle(s, n) {
+    const h = s.hero, dx = h.aimX - n.x, dy = h.aimY - n.y;
+    return Math.hypot(dx, dy) > 44 ? Math.atan2(dy, dx) : Math.atan2(n.y - h.y, n.x - h.x);
+  }
+  const gestures = (inp) => (Array.isArray(inp.hv) ? inp.hv : []);
+  function stepHarvest(s, dr, inp) {
+    const hv = s.hv, n = hv.node, C = HV[hv.mode];
+    if (inp.roll) { finishHarvest(s, true); return; } // Espace : on lâche tout (et on roule)
+    if (n.left <= 0) { finishHarvest(s, true); return; } // point vidé entre-temps (lapin voleur, sécheresse)
+    hv.t += dr;
+    const keys = gestures(inp);
+    if (hv.mode === 'mine') {
+      const P = hv.pass;
+      if (P.pause > 0) { P.pause -= dr; return; }
+      P.t += dr;
+      const hit = keys.some((k) => k === 'strike' || (k && k.k === 'strike'));
+      if (!hit && P.t < C.pass) return;
+      const d = Math.abs(mineCursor(hv) - P.c);
+      const sc = hit ? (d <= P.perfect ? HV.SCORE.perfect : d <= P.good ? HV.SCORE.good : HV.SCORE.miss) : HV.SCORE.miss;
+      hv.scores.push(sc); n.shake = 0.22;
+      ev(s, 'hvHit', { mode: 'mine', q: sc, x: n.x, y: n.y, k: hv.scores.length });
+      if (sc === HV.SCORE.perfect) { s.zc.pf++; if (n.gem && !n.gemOut) dropZoneLoot(s, n, 'gemme', 'g' + n.i, n.x + 26, n.y + 18); }
+      if (hv.scores.length >= hv.total) { finishHarvest(s, false); return; }
+      minePass(hv, s.tool || 0, sc > 0 ? C.pause : C.missPause);
+    } else if (hv.mode === 'foret') {
+      for (const k of keys) {
+        const side = k === 'L' || k === 'R' ? k : k && (k.k === 'L' || k.k === 'R') ? k.k : null;
+        if (!side) continue;
+        const b = hv.beats.find((x) => x.score === null && Math.abs(hv.t - x.t) <= hv.win);
+        if (!b) { hv.fumbles++; ev(s, 'hvFumble', { x: n.x, y: n.y }); continue; }
+        b.score = b.side !== side ? HV.SCORE.miss : Math.abs(hv.t - b.t) <= hv.pwin ? HV.SCORE.perfect : HV.SCORE.good;
+        n.shake = 0.18;
+        ev(s, 'hvHit', { mode: 'foret', q: b.score, x: n.x, y: n.y, side, wrong: b.side !== side });
+      }
+      for (const b of hv.beats) if (b.score === null && hv.t > b.t + hv.win) { b.score = HV.SCORE.miss; ev(s, 'hvHit', { mode: 'foret', q: 0, x: n.x, y: n.y, late: true }); }
+      if (hv.t >= hv.end) { hv.scores = hv.beats.map((b) => b.score || 0); finishHarvest(s, false); }
+    } else {
+      for (const b of hv.berries) {
+        if (b.slot < 0 && hv.t >= b.t0) {
+          const used = new Set(hv.berries.filter((x) => x.slot >= 0 && !x.gone && !x.picked).map((x) => x.slot));
+          const freeSlots = BERRY_SLOTS.map((_, i) => i).filter((i) => !used.has(i));
+          if (!freeSlots.length) { b.t0 += 0.1; continue; }
+          b.slot = freeSlots[Math.floor(Math.random() * freeSlots.length)]; b.at = hv.t;
+          if (b.kind === 'ripe') hv.ripe++;
+        }
+        if (b.slot >= 0 && !b.gone && !b.picked && hv.t > b.at + hv.life * (b.kind === 'gold' ? 0.7 : 1)) b.gone = true;
+      }
+      for (const k of keys) {
+        if (!k || k.k !== 'pick') continue;
+        const b = hv.berries.find((x) => x.slot === k.slot && !x.gone && !x.picked && x.slot >= 0);
+        if (!b) continue;
+        b.picked = true;
+        if (b.kind === 'ripe') { hv.picked++; hv.combo++; hv.best = Math.max(hv.best, hv.combo); }
+        else if (b.kind === 'green') { hv.green++; hv.combo = 0; }
+        else if (b.kind === 'poison') { hv.combo = 0; envHurt(s, C.poisonDmg * s.hero.max, { keep: true, raw: true, kind: 'poison' }); }
+        else if (b.kind === 'gold') { n.gbOut = true; s.zc.gb++; const hh = s.hero, g = Math.round(hh.max * C.goldHeal); hh.hp = Math.min(hh.max, hh.hp + g); ev(s, 'goldBerry', { x: hh.x, y: hh.y, n: g }); }
+        ev(s, 'hvPick', { kind: b.kind, slot: b.slot, combo: hv.combo, x: n.x, y: n.y });
+        if (s.dead) return;
+      }
+      const pending = hv.berries.some((b) => !b.gone && !b.picked);
+      if (hv.t >= hv.dur || (!pending && hv.t > 0.6)) finishHarvest(s, false);
+    }
+  }
+  // score de la récolte (0..1)
+  function harvestScore(hv) {
+    if (hv.mode === 'mine') return avg(hv.scores);
+    if (hv.mode === 'foret') return clamp(avg(hv.beats.filter((b) => b.score !== null).map((b) => b.score)) - 0.08 * hv.fumbles, 0, 1);
+    return clamp((hv.picked - 0.5 * hv.green) / Math.max(1, hv.ripe) + (hv.best >= HV.champ.combo ? 0.1 : 0), 0, 1);
+  }
+  // fin de la récolte : rendement selon le score (interrompue : seulement la part faite)
+  function finishHarvest(s, interrupted, hurt) {
+    const hv = s.hv;
+    if (!hv) return;
+    s.hv = null;
+    const n = hv.node, h = s.hero, res = GD.RES_IDS[n.k], q = harvestScore(hv);
+    let frac = 1;
+    if (interrupted) frac = hv.mode === 'mine' ? hv.scores.length / hv.total : hv.mode === 'foret' ? hv.beats.filter((b) => b.score !== null).length / hv.total : Math.min(1, hv.t / hv.dur);
+    h.atkCd = Math.max(h.atkCd, 0.25);
+    ev(s, 'hvEnd', { mode: hv.mode, q, interrupted: !!interrupted, hurt: !!hurt, x: n.x, y: n.y });
+    const raw = Math.min(n.left, Math.round(Math.min(n.left, hv.raw) * frac));
+    if (raw <= 0) return;
+    const mul = (HV.MIN + (HV.MAX - HV.MIN) * q) * (1 + HV.TOOL * (s.tool || 0)) * (1 + Math.min(0.5, fxSum(s, 'loot')));
+    const want = Math.max(1, Math.round(raw * mul));
+    const got = addRes(s.bag, s.bagCap, res, want);
+    if (got <= 0) { bagFull(s); return; }
+    const used = got >= want ? raw : Math.min(raw, Math.max(1, Math.ceil(got / mul)));
+    n.left -= used; n.shake = 0.3;
+    s.ops.push(['h', n.i, got]);
+    ev(s, 'harvest', { x: n.x, y: n.y, r: res, n: got, gold: !!n.gold, q, mul });
+    if (got < want) bagFull(s);
+    if (n.left <= 0) {
+      ev(s, 'depleted', { x: n.x, y: n.y });
+      if (s.mode === 'foret') fellTree(s, n, interrupted ? null : q);
+    }
+  }
+  // un arbre abattu : il tombe (en rythme : il écrase et assomme les monstres), la forêt se met en colère
+  function fellTree(s, n, q) {
+    s.felled++;
+    const h = s.hero;
+    if (q !== null && q !== undefined) {
+      const F = HV.foret.fall, a = fallAngle(s, n), lvl = s.tool || 0;
+      const dmg = heroDmg(s) * F.dmg * (1 + F.tool * lvl) * (0.6 + 0.4 * q);
+      let hits = 0;
       for (const m of s.mobs) {
         if (m.dead) continue;
-        const d = dist(h, m), a = Math.atan2(m.y - h.y, m.x - h.x), da = Math.abs(Math.atan2(Math.sin(a - h.face), Math.cos(a - h.face)));
-        if (d <= H.meleeRange + m.r && (da <= H.meleeArc || d < m.r + h.r + 6)) damageMob(s, m, dmg, { crit });
+        const dx = m.x - n.x, dy = m.y - n.y, along = dx * Math.cos(a) + dy * Math.sin(a), side = Math.abs(-dx * Math.sin(a) + dy * Math.cos(a));
+        if (along > 0 && along < F.len + m.r && side < F.w + m.r) { damageMob(s, m, dmg, { env: 'tree' }); if (!m.dead) m.stun = Math.max(m.stun, F.stun); hits++; }
       }
+      for (const hv of s.hives) if (!hv.broken) { const dx = hv.x - n.x, dy = hv.y - n.y, along = dx * Math.cos(a) + dy * Math.sin(a); if (along > 0 && along < F.len && Math.abs(-dx * Math.sin(a) + dy * Math.cos(a)) < F.w + hv.r) breakHive(s, hv); }
+      s.zc.th += hits;
+      ev(s, 'treeFall', { x: n.x, y: n.y, a, len: F.len, hits });
+      if (n.sap && !n.sapOut && q >= HV.foret.sap) dropZoneLoot(s, n, 'seve', 's' + n.i, n.x + Math.cos(a) * F.len * 0.75, n.y + Math.sin(a) * F.len * 0.75);
+    } else ev(s, 'treeFall', { x: n.x, y: n.y, a: Math.atan2(n.y - h.y, n.x - h.x), len: 150, hits: 0, soft: true });
+    // colère de la forêt : trop d'arbres abattus dans la salle
+    const W = Z.foret.wrath;
+    if (s.felled === W.at) spawnWrath(s, Math.min(W.first, W.max - s.wrathN));
+    else if (s.felled > W.at && s.wrathN < W.max) spawnWrath(s, 1);
+  }
+
+  /* ============================== Combat ============================== */
+  // un point (x, y, rayon r) est-il dans l'arc du coup du héros ?
+  function inArc(h, x, y, r, reach, arc) {
+    const d = Math.hypot(x - h.x, y - h.y), a = Math.atan2(y - h.y, x - h.x), da = Math.abs(Math.atan2(Math.sin(a - h.face), Math.cos(a - h.face)));
+    return d <= reach + r && (da <= arc || d < r + h.r + 6);
+  }
+  function attack(s) {
+    const h = s.hero, W = s.weapon, crit = Math.random() < h.crit + (h.buff.crit || 0) + (W.crit || 0), dmg = heroDmg(s) * W.dmg * (crit ? 2 : 1);
+    h.lastAtk = s.t;
+    h.atkCd = W.cd / (1 + h.haste);
+    if (W.style === 'melee') {
+      h.swing = 0.22;
+      ev(s, 'swing', { x: h.x, y: h.y, a: h.face, reach: W.reach, arc: W.arc });
+      for (const m of s.mobs) {
+        if (m.dead || !inArc(h, m.x, m.y, m.r, W.reach, W.arc)) continue;
+        damageMob(s, m, dmg, { crit });
+        if (!m.dead && W.stun && Math.random() < W.stun) { m.stun = Math.max(m.stun, 0.8); ev(s, 'status', { x: m.x, y: m.y - m.r * 2, s: '💫' }); }
+      }
+      for (const hv of s.hives) if (!hv.broken && inArc(h, hv.x, hv.y, hv.r, W.reach, W.arc)) hitHive(s, hv);
+      for (const rb of s.rabbits) if (rabbitOut(rb) && inArc(h, rb.x, rb.y, 12, W.reach, W.arc)) catchRabbit(s, rb);
     } else {
-      h.atkCd = H.shotCd / (1 + h.haste); h.swing = 0.18;
+      h.swing = 0.18;
       ev(s, 'shoot', { x: h.x, y: h.y });
-      shoot(s, 'hero', h.x + Math.cos(h.face) * 16, h.y - 18 + Math.sin(h.face) * 16, h.aimX, h.aimY - 18, { speed: H.shotSpeed, range: H.shotRange, dmg: dmg * H.shotDmg, kind: s.proj, crit });
+      shoot(s, 'hero', h.x + Math.cos(h.face) * 16, h.y - 18 + Math.sin(h.face) * 16, h.aimX, h.aimY - 18,
+        { speed: W.speed, range: W.range, dmg, kind: W.proj, crit, pierce: W.pierce, splash: W.splash, freeze: W.freeze, burn: W.burn });
     }
   }
   function skill(s) {
-    const h = s.hero, base = heroDmg(s);
-    h.skillCd = H.skillCd; h.swing = 0.3;
+    const h = s.hero, base = heroDmg(s), W = s.weapon;
+    h.skillCd = H.skillCd; h.swing = 0.3; h.lastAtk = s.t;
     if (s.style === 'melee') { // tourbillon autour du héros
       ev(s, 'skill', { kind: 'whirl', x: h.x, y: h.y, r: 95 });
       for (const m of s.mobs) if (!m.dead && dist(h, m) <= 95 + m.r) damageMob(s, m, base * 2.2, {});
+      for (const hv of s.hives) if (!hv.broken && dist(h, hv) <= 95 + hv.r) hitHive(s, hv);
+      for (const rb of s.rabbits) if (rabbitOut(rb) && dist(h, rb) <= 105) catchRabbit(s, rb);
     } else if (s.style === 'shot') { // volée de 3 projectiles en éventail
       ev(s, 'skill', { kind: 'volley', x: h.x, y: h.y });
       for (let k = -1; k <= 1; k++) {
         const a = h.face + k * 0.16;
-        shoot(s, 'hero', h.x, h.y - 18, h.x + Math.cos(a) * 300, h.y - 18 + Math.sin(a) * 300, { speed: H.shotSpeed, range: H.shotRange, dmg: base * 1.1 * H.shotDmg, kind: s.proj, scale: 1.4 });
+        shoot(s, 'hero', h.x, h.y - 18, h.x + Math.cos(a) * 300, h.y - 18 + Math.sin(a) * 300, { speed: W.speed, range: W.range, dmg: base * 1.1 * W.dmg, kind: s.proj, scale: 1.4, pierce: W.pierce });
       }
     } else { // explosion là où l'on vise
       const d = Math.min(300, Math.hypot(h.aimX - h.x, h.aimY - h.y)), x = h.x + Math.cos(h.face) * d, y = h.y + Math.sin(h.face) * d;
       ev(s, 'skill', { kind: 'nova', x, y, r: 95 });
-      for (const m of s.mobs) if (!m.dead && Math.hypot(m.x - x, m.y - y) <= 95 + m.r) damageMob(s, m, base * 2 * H.shotDmg, {});
+      for (const m of s.mobs) if (!m.dead && Math.hypot(m.x - x, m.y - y) <= 95 + m.r) damageMob(s, m, base * 2 * W.dmg, {});
+      for (const hv of s.hives) if (!hv.broken && Math.hypot(hv.x - x, hv.y - y) <= 95 + hv.r) hitHive(s, hv);
+      for (const rb of s.rabbits) if (rabbitOut(rb) && Math.hypot(rb.x - x, rb.y - y) <= 105) catchRabbit(s, rb);
     }
+  }
+  // effets de l'arme à l'impact d'un projectile du héros (éclat, gel, brûlure)
+  function projFx(s, q, m) {
+    if (q.freeze && !m.dead && Math.random() < q.freeze) { m.frozen = Math.max(m.frozen, 0.8); ev(s, 'status', { x: m.x, y: m.y - m.r * 2, s: '❄️' }); }
+    if (q.burn && !m.dead) m.pdot = { k: 'burn', dps: q.dmg * q.burn, t: 2, acc: (m.pdot && m.pdot.acc) || 0 };
+    if (q.splash) for (const o of s.mobs) if (o !== m && !o.dead && Math.hypot(o.x - m.x, o.y - m.y) <= q.splash + o.r) damageMob(s, o, q.dmg * 0.5, {});
   }
 
   function stepMob(s, m, dt) {
@@ -516,14 +877,25 @@
     if (m.pdot) { m.pdot.t -= dt; m.pdot.acc = (m.pdot.acc || 0) + m.pdot.dps * dt; if (m.pdot.acc >= 1) { const n = Math.floor(m.pdot.acc); m.pdot.acc -= n; m.hp -= n; if (m.hp <= 0) { killMob(s, m); return; } } if (m.pdot.t <= 0) m.pdot = null; }
     if (m.frozen > 0) { m.frozen -= dt; m.wind = 0; return; }
     if (m.stun > 0) { m.stun -= dt; m.wind = 0; return; }
-    const h = s.hero;
+    const h = s.hero, sp = m.speed * s.slow, fog = s.room.fog;
     if (!m.aggro) {
-      if (dist(m, h) < 280 || m.hit > 0 || s.t >= m.wake) { m.aggro = true; m.target = chooseTarget(s, m); ev(s, 'aggro', { x: m.x, y: m.y }); }
-      else { m.wander += dt; moveToward(m, m.home.x + Math.cos(m.wander * 0.7) * 40, m.home.y + Math.sin(m.wander * 0.9) * 30, m.speed * 0.25, dt); keepIn(s, m, m.r); return; }
+      // brouillard : les monstres voient moins loin ; héros caché dans un buisson : ils ne le voient pas
+      const wakeR = fog ? Z.foret.fogWake : 280;
+      if (!s.hidden && (dist(m, h) < wakeR || m.hit > 0 || s.t >= m.wake + (fog ? 4 : 0))) { m.aggro = true; m.target = chooseTarget(s, m); ev(s, 'aggro', { x: m.x, y: m.y }); }
+      else { m.wander += dt; moveToward(m, m.home.x + Math.cos(m.wander * 0.7) * 40, m.home.y + Math.sin(m.wander * 0.9) * 30, sp * 0.25, dt); keepIn(s, m, m.r); return; }
     }
     if ((m.retarget -= dt) <= 0) { m.retarget = 3; m.target = chooseTarget(s, m); }
     const tg = targetOf(s, m), d = dist(m, tg);
     m.cdT -= dt;
+    // héros caché dans un buisson : les monstres perdent sa trace (sauf s'ils sont tout près)
+    if (s.hidden && tg === h && d > 75 && !m.boss) {
+      if (!m.lost) m.lost = { x: h.x + (Math.random() - 0.5) * 160, y: h.y + (Math.random() - 0.5) * 120, t: 0 };
+      m.lost.t += dt; m.wind = 0;
+      moveToward(m, m.lost.x + Math.cos(m.lost.t * 0.8) * 50, m.lost.y + Math.sin(m.lost.t) * 30, sp * 0.45, dt);
+      keepIn(s, m, m.r);
+      return;
+    }
+    m.lost = null;
     // capacités des gardiens (charge, onde de choc, salve, invocation)
     if (m.boss && bossAbility(s, m, dt, tg)) { keepIn(s, m, m.r); return; }
     const reach = m.r + (tg.r || 14) + 22;
@@ -536,11 +908,11 @@
         else if (dist(m, tg) <= reach + 18) { if (tg === h) hurtHero(s, dmg, { mob: m }); else hurtPet(s, tg, dmg); m.act = 0.2; }
       }
     } else if (m.ranged) {
-      if (d > 260) moveToward(m, tg.x, tg.y, m.speed, dt);
-      else if (d < 150) moveToward(m, m.x + (m.x - tg.x), m.y + (m.y - tg.y), m.speed * 0.8, dt);
+      if (d > 260) moveToward(m, tg.x, tg.y, sp, dt);
+      else if (d < 150) moveToward(m, m.x + (m.x - tg.x), m.y + (m.y - tg.y), sp * 0.8, dt);
       if (m.cdT <= 0 && d < 420) { m.wind = 0.35; ev(s, 'windup', { x: m.x, y: m.y - m.r * 2 }); }
     } else {
-      if (d > reach) moveToward(m, tg.x, tg.y, m.speed, dt, reach - 4);
+      if (d > reach) moveToward(m, tg.x, tg.y, sp, dt, reach - 4);
       else if (m.cdT <= 0) { m.wind = 0.45; ev(s, 'windup', { x: m.x, y: m.y - m.r * 2 }); }
     }
     m.act = Math.max(0, (m.act || 0) - dt);
@@ -609,11 +981,11 @@
     if (fx.aoe && (p.aoeT -= dt) <= 0) { p.aoeT = 3; let any = false; for (const m of s.mobs) if (!m.dead && dist(p, m) < 120) { any = true; damageMob(s, m, heroDmg(s) * fx.aoe, { pet: true }); } if (any) ev(s, 'petAoe', { x: p.x, y: p.y, r: 120 }); }
     // soin du héros
     if (fx.heal && (p.healT -= dt) <= 0) { p.healT = 4; if (h.hp < h.max) { const n = Math.max(1, Math.round(h.max * fx.heal)); h.hp = Math.min(h.max, h.hp + n); ev(s, 'petHeal', { x: h.x, y: h.y, n }); } }
-    // récolte automatique (écureuil, mulot)
+    // récolte automatique (écureuil, mulot) : pas sur le point que le héros est en train de récolter
     if (fx.sniff && (p.harvT -= dt) <= 0) {
       p.harvT = 2;
-      const n = s.nodes.find((q) => q.left > 0 && dist(q, p) < q.r + 60);
-      if (n) { const got = addRes(s.bag, s.bagCap, GD.RES_IDS[n.k], 1); if (got) { n.left -= got; n.shake = 0.15; s.ops.push(['h', n.i, got]); ev(s, 'harvest', { x: n.x, y: n.y, r: GD.RES_IDS[n.k], n: got, pet: true }); if (n.left <= 0) ev(s, 'depleted', { x: n.x, y: n.y }); } }
+      const n = s.nodes.find((q) => q.left > 0 && dist(q, p) < q.r + 60 && !(s.hv && s.hv.node === q));
+      if (n) { const got = addRes(s.bag, s.bagCap, GD.RES_IDS[n.k], 1); if (got) { n.left -= got; n.shake = 0.15; s.ops.push(['h', n.i, got]); ev(s, 'harvest', { x: n.x, y: n.y, r: GD.RES_IDS[n.k], n: got, pet: true }); if (n.left <= 0) { ev(s, 'depleted', { x: n.x, y: n.y }); if (s.mode === 'foret') fellTree(s, n, null); } } }
     }
     keepIn(s, p, 12);
   }
@@ -635,9 +1007,16 @@
       q.x += q.vx * dt; q.y += q.vy * dt; q.life -= dt;
       let done = q.life <= 0 || q.x < 10 || q.x > A.W - 10 || q.y < 10 || q.y > A.H - 10;
       if (!done && (q.owner === 'hero' || q.owner === 'pet')) {
-        for (const m of s.mobs) {
-          if (m.dead || Math.hypot(m.x - q.x, m.y - m.r - q.y) > m.r + q.r) continue;
-          if (q.owner === 'pet') petHit(s, q.pet, m); else damageMob(s, m, q.dmg, { crit: q.crit, parry: q.reflected });
+        if (q.owner === 'hero') {
+          for (const hv of s.hives) if (!hv.broken && Math.hypot(hv.x - q.x, hv.y - 14 - q.y) < hv.r + q.r) { hitHive(s, hv); done = true; break; }
+          if (!done) for (const rb of s.rabbits) if (rabbitOut(rb) && Math.hypot(rb.x - q.x, rb.y - 8 - q.y) < 14 + q.r) { catchRabbit(s, rb); done = true; break; }
+        }
+        if (!done) for (const m of s.mobs) {
+          if (m.dead || (q.hits && q.hits.includes(m.i)) || Math.hypot(m.x - q.x, m.y - m.r - q.y) > m.r + q.r) continue;
+          if (q.owner === 'pet') { petHit(s, q.pet, m); done = true; break; }
+          damageMob(s, m, q.dmg, { crit: q.crit, parry: q.reflected });
+          projFx(s, q, m);
+          if (q.pierce > 0) { q.pierce--; (q.hits || (q.hits = [])).push(m.i); continue; } // carreau qui traverse
           done = true; break;
         }
       } else if (!done) {
@@ -652,10 +1031,173 @@
       if (done) { s.projs.splice(i, 1); ev(s, 'impact', { x: q.x, y: q.y, kind: q.kind }); }
     }
   }
+
+  /* ============================== Dangers et curiosités des zones ============================== */
+  // héros caché dans un buisson (forêt), sans avoir attaqué depuis un instant
+  const heroHidden = (s) => !!(s.room.bushes && s.room.bushes.length && s.t - s.hero.lastAtk > 1.2 && s.room.bushes.some((b) => dist(s.hero, b) < b.r - 6));
+  const rabbitOut = (rb) => rb.state === 'run' || rb.state === 'steal' || rb.state === 'flee';
+  function hitHive(s, hv) {
+    if (hv.broken) return;
+    hv.hp--; hv.shake = 0.25;
+    ev(s, 'hiveHit', { x: hv.x, y: hv.y });
+    if (hv.hp <= 0) breakHive(s, hv);
+  }
+  // ruche brisée : un rayon de miel… et un essaim qui pique tout le monde
+  function breakHive(s, hv) {
+    if (hv.broken) return;
+    hv.broken = true; hv.hp = 0;
+    const id = 'ruche' + hv.k;
+    if (!s.drops.some((d) => d.id === id)) s.drops.push({ id, t: 'miel', x: hv.x + 6, y: hv.y + 16, zone: true });
+    s.swarms.push({ x: hv.x, y: hv.y - 20, t: Z.champ.swarm.life, tick: 0.6 });
+    ev(s, 'hive', { x: hv.x, y: hv.y });
+  }
+  function catchRabbit(s, rb) {
+    if (!rabbitOut(rb)) return;
+    rb.state = 'caught';
+    s.zc.rb++;
+    if (rb.carry > 0) s.drops.push({ id: 'r' + rb.from, r: GD.RES_IDS[s.nodes[rb.from].k], n: rb.carry, x: Math.round(clamp(rb.x, IN.x0, IN.x1)), y: Math.round(clamp(rb.y, IN.y0, IN.y1)) });
+    ev(s, 'rabbitCaught', { x: rb.x, y: rb.y, n: rb.carry });
+  }
+  function stepZone(s, dt) {
+    const h = s.hero, R = s.room;
+    // --- caverne : lanternes, éboulements, air ---
+    for (const l of s.lanterns) if (!l.lit && dist(h, l) < 46) { l.lit = true; s.zc.ln++; ev(s, 'lantern', { x: l.x, y: l.y }); }
+    if (R.rocks) {
+      const RK = Z.mine.rocks;
+      if (s.t >= s.rockT) {
+        s.rockT = s.t + RK.every[0] + Math.random() * (RK.every[1] - RK.every[0]);
+        const n = RK.count[Math.min(RK.count.length - 1, R.tier)];
+        const alive = s.mobs.filter((m) => !m.dead);
+        for (let k = 0; k < n; k++) {
+          const near = k === 0 || !alive.length ? h : alive[Math.floor(Math.random() * alive.length)];
+          s.rocks.push({ x: clamp(near.x + (Math.random() - 0.5) * 120, IN.x0, IN.x1), y: clamp(near.y + (Math.random() - 0.5) * 100, IN.y0, IN.y1), t: RK.warn, r: RK.r });
+        }
+        ev(s, 'rumble');
+      }
+      for (let i = s.rocks.length - 1; i >= 0; i--) {
+        const r = s.rocks[i];
+        r.t -= dt;
+        if (r.t > 0) continue;
+        s.rocks.splice(i, 1);
+        ev(s, 'rock', { x: r.x, y: r.y, r: r.r });
+        if (Math.hypot(h.x - r.x, h.y - r.y) <= r.r + h.r * 0.5) envHurt(s, RK.hero * h.max, { kind: 'rock' });
+        for (const m of s.mobs) if (!m.dead && Math.hypot(m.x - r.x, m.y - r.y) <= r.r + m.r * 0.6) { damageMob(s, m, heroDmg(s) * RK.mob, { env: 'rock' }); if (!m.dead) m.stun = Math.max(m.stun, RK.stun); }
+        if (s.dead) return;
+      }
+    }
+    if (s.airMax) {
+      s.air = Math.max(0, s.air - dt);
+      if (s.air <= 0) {
+        s.airHurt += Z.mine.air.dps * h.max * dt;
+        if (s.airHurt >= 1) { const k = Math.floor(s.airHurt); s.airHurt -= k; envHurt(s, k, { keep: true, raw: true, kind: 'air' }); if (s.dead) return; }
+      }
+    }
+    // --- forêt : pièges de chasseur ---
+    for (const tp of s.traps) {
+      if (!tp.armed) continue;
+      const TR = Z.foret.trap;
+      if (Math.hypot(h.x - tp.x, h.y - tp.y) < 18 && h.rollT <= 0 && h.invT <= 0) {
+        tp.armed = false; h.rootT = TR.root;
+        ev(s, 'trap', { x: tp.x, y: tp.y, hero: true });
+        envHurt(s, TR.hero * h.max, { kind: 'trap' });
+        if (s.dead) return;
+        continue;
+      }
+      for (const m of s.mobs) if (!m.dead && Math.hypot(m.x - tp.x, m.y - tp.y) < 18 + m.r * 0.4) {
+        tp.armed = false;
+        ev(s, 'trap', { x: tp.x, y: tp.y });
+        damageMob(s, m, heroDmg(s) * TR.mob, { env: 'trap' });
+        if (!m.dead) m.stun = Math.max(m.stun, TR.mobRoot);
+        break;
+      }
+    }
+    // --- clairière : sécheresse, essaims, lapins voleurs ---
+    if (R.weather === 'secheresse') {
+      const D = Z.champ.drought;
+      for (const n of s.nodes) {
+        if (n.left <= 0 || (s.hv && s.hv.node === n)) continue;
+        const floor = Math.ceil(n.amt * D.floor);
+        n.dry = (n.dry || 0) + D.rate * n.amt * dt;
+        while (n.dry >= 1 && n.left > floor) { n.left--; n.dry--; }
+        if (n.left <= floor) n.dry = 0;
+      }
+    }
+    for (const hv of s.hives) if (hv.shake > 0) hv.shake = Math.max(0, hv.shake - dt);
+    if (s.swarms.length) {
+      const SW = Z.champ.swarm;
+      for (const w of s.swarms) {
+        w.t -= dt;
+        moveToward(w, h.x, h.y - 10, SW.speed * s.slow, dt);
+        if ((w.tick -= dt) > 0) continue;
+        w.tick = SW.every;
+        if (Math.hypot(w.x - h.x, w.y - h.y + 10) < SW.r) envHurt(s, SW.hero * h.max, { kind: 'sting' });
+        for (const m of s.mobs) if (!m.dead && Math.hypot(w.x - m.x, w.y - m.y) < SW.r + m.r) damageMob(s, m, heroDmg(s) * SW.mob, { env: 'sting' });
+        if (s.dead) return;
+      }
+      s.swarms = s.swarms.filter((w) => w.t > 0);
+    }
+    for (const rb of s.rabbits) {
+      const RB = Z.champ.rabbit;
+      if (rb.state === 'wait' && s.t >= rb.at) {
+        const p = sidePoint(rb.side, 0, A.WALL + 6);
+        rb.x = p.x; rb.y = p.y; rb.state = 'run'; rb.face = 0;
+        ev(s, 'rabbit', { x: rb.x, y: rb.y });
+      }
+      if (rb.state === 'run') {
+        let tg = null, bd = Infinity;
+        for (const n of s.nodes) if (n.left > 2 && !(s.hv && s.hv.node === n)) { const d = dist(rb, n); if (d < bd) { bd = d; tg = n; } }
+        if (!tg) { rb.state = 'flee'; rb.dest = null; }
+        else {
+          rb.face = tg.x < rb.x ? Math.PI : 0;
+          moveToward(rb, tg.x, tg.y, RB.speed * s.slow, dt, tg.r + 8);
+          if (dist(rb, tg) <= tg.r + 10) { rb.state = 'steal'; rb.st = 0.7; rb.node = tg.i; }
+        }
+      } else if (rb.state === 'steal') {
+        rb.st -= dt;
+        if (rb.st <= 0) {
+          const n = s.nodes[rb.node];
+          const k = Math.min(Math.max(0, n.left), RB.steal + Math.floor(R.room / 4));
+          if (k > 0) { n.left -= k; n.shake = 0.3; rb.carry = k; rb.from = n.i; ev(s, 'rabbitSteal', { x: rb.x, y: rb.y, n: k }); if (n.left <= 0) ev(s, 'depleted', { x: n.x, y: n.y }); }
+          rb.state = 'flee'; rb.dest = null;
+        }
+      } else if (rb.state === 'flee') {
+        if (!rb.dest) { // le côté le plus éloigné du héros
+          const opts = SIDES.map((sd) => sidePoint(sd, (Math.random() - 0.5) * 200, A.WALL - 10));
+          rb.dest = opts.sort((a, b) => dist(b, h) - dist(a, h))[0];
+        }
+        rb.face = rb.dest.x < rb.x ? Math.PI : 0;
+        moveToward(rb, rb.dest.x, rb.dest.y, RB.speed * 1.05 * s.slow, dt);
+        if (dist(rb, rb.dest) < 6) { rb.state = 'gone'; ev(s, 'rabbitGone', { x: rb.x, y: rb.y, n: rb.carry }); }
+      }
+    }
+    // --- wagonnets fous : gare aux voies ! ---
+    if (R.lanes && h.invT <= 0 && h.iframes <= 0) {
+      for (const L of R.lanes) {
+        if (Math.abs(h.x - L.x) > 28) continue;
+        if (cartsAt(L, s.t).some((y) => Math.abs(h.y - y) < 34)) {
+          envHurt(s, MINI.EVENTS.mine.hit * h.max, { kind: 'cart' });
+          h.x += (h.x < L.x ? -1 : 1) * 52; h.iframes = 0.8;
+          ev(s, 'cartHit', { x: h.x, y: h.y });
+          keepIn(s, h, h.r);
+          break;
+        }
+      }
+      if (s.dead) return;
+    }
+    // --- festival des récoltes : au bout de 30 s, les buissons fanent ---
+    if (R.festival && !s.festivalOver && s.t >= R.festival) {
+      s.festivalOver = true;
+      if (s.hv) finishHarvest(s, true);
+      for (const n of s.nodes) n.left = 0;
+      ev(s, 'festivalEnd');
+    }
+  }
   // monstres présents au départ de la salle encore en vie (il faut les éliminer pour pouvoir rentrer)
   const startMobsLeft = (s) => s.mobs.filter((m) => !m.dead && !m.reinf).length;
   const nearCart = (s) => !!(s.cart && s.cart.here && s.cart.x !== undefined && dist(s.hero, s.cart) < 80);
+  const nearMerchant = (s) => !!(s.room.merchant && dist(s.hero, s.room.merchant) < 90);
 
-  return { roomType, sidesFor, genRoom, mobStats, bagCap, cartCap, hasPocket, carrySlots, addRes, resRoom, addTrophy, moveSlot, moveAll, totals, deathSplit,
-    heroStyle, createSim, stepSim, startMobs, reinfAfter, nearCart, startMobsLeft, openExit, SLOT, REINF0, reinfSpec, mobAt };
+  return { roomType, sidesFor, genRoom, mobStats, bagCap, cartCap, hasPocket, carrySlots, addRes, resRoom, addTrophy, takeRes, takeTrophies, moveSlot, moveAll, totals, deathSplit,
+    heroStyle, weaponFromClass, createSim, stepSim, startMobs, reinfAfter, nearCart, nearMerchant, startMobsLeft, openExit, SLOT, REINF0, WRATH0, reinfSpec, wrathSpec, wrathNeed, mobAt,
+    cartsAt, BERRY_SLOTS, mineCursor, fallAngle, harvestScore, startHarvest, finishHarvest, heroHidden };
 });

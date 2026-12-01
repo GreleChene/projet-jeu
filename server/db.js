@@ -143,6 +143,14 @@ function migrateUser(u) {
     if (u.mini.run && u.mini.run.v !== 2) { if (u.mini.run.state !== 'over') u.mini.energy = Math.min(99, (u.mini.energy || 0) + 1); u.mini.run = null; }
     u.miniV3 = true;
   }
+  // v4 : armes d'expédition indépendantes de la classe — l'épée pour tous ; l'arc ou le bâton de l'ancienne classe est offert
+  // (et équipé) pour que personne ne perde sa façon de jouer
+  if (!u.miniV4) {
+    u.mini.weapons ||= { have: [], cur: 'epee' };
+    const w = require('../shared/expedition').weaponFromClass(u.cls);
+    if (w !== 'epee' && !u.mini.weapons.have.includes(w)) { u.mini.weapons.have.push(w); u.mini.weapons.cur = w; }
+    u.miniV4 = true;
+  }
   // familiers des mini-jeux (chenil, œufs)
   if (!u.petsV1) { u.pets = { list: [], active: [], main: null, ...(u.pets || {}) }; u.petsV1 = true; }
   // équipement v5 : effets secondaires (tirés pour les objets rares et plus déjà possédés), éclats de glace (forge),

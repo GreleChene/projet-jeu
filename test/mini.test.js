@@ -61,7 +61,7 @@ test('mini-jeux : salles générées à l’identique (graine), types de salles,
   assert.strictEqual(X.roomType(1, 10), 'gardien');
   const types = new Set();
   for (let r = 2; r < 300; r++) if (r % 5) types.add(X.roomType(3, r));
-  assert.deepStrictEqual([...types].sort(), ['normal', 'repos', 'riche'], 'salles normales, riches et de repos');
+  assert.deepStrictEqual([...types].sort(), ['event', 'normal', 'repos', 'riche'], 'salles normales, riches, de repos et d’événement');
   // gardien de zone (salle 10) : le butin rare de la zone + 3 communs ; élite (salle 5) : sortie seulement une fois vaincue
   const g = X.genRoom('foret', 42, 10, {});
   assert.ok(g.mobs[0].boss && g.boss === 0 && g.mobs[0].type === M.MODES.foret.bosses[0].type);
@@ -85,11 +85,12 @@ test('mini-jeux : salles générées à l’identique (graine), types de salles,
 test('mini-jeux : le serveur valide les rapports (récolte limitée au point et au sac, butins des monstres tués seulement)', () => {
   const u = user();
   const run = mini.start(u, 'mine', {}, { now: T0, rnd: fixed(0.3) });
-  const R = X.genRoom('mine', run.seed, 1, run.gen), amt = R.nodes[0].amt;
-  mini.act(u, { action: 'sync', report: { k: [], ops: [['h', 0, 999]], hp: run.hp } }, { now: T0 + 1000 });
-  assert.deepStrictEqual(X.totals(run.bag).res, { pierre: amt }, 'pas plus que ce que contient le point');
-  mini.act(u, { action: 'sync', report: { ops: [['h', 0, 5], ['h', 99, 5], ['x', 1, 2], 'n’importe quoi'] } }, { now: T0 + 1000 });
-  assert.strictEqual(X.totals(run.bag).res.pierre, amt, 'point épuisé, point inconnu et opérations invalides ignorés');
+  const R = X.genRoom('mine', run.seed, 1, run.gen), amt = R.nodes[0].amt, most = Math.ceil(amt * M.HV.MAX) + 2;
+  mini.act(u, { action: 'sync', report: { k: [], ops: [['h', 0, 999]], hp: run.hp } }, { now: T0 + 60e3 });
+  const got = X.totals(run.bag).res.pierre;
+  assert.ok(got > amt && got <= most, `pas plus que ce que peut donner le point (récolte parfaite : ×1,5) — ${got} / ${amt}`);
+  mini.act(u, { action: 'sync', report: { ops: [['h', 0, 5], ['h', 99, 5], ['x', 1, 2], 'n’importe quoi'] } }, { now: T0 + 60e3 });
+  assert.strictEqual(X.totals(run.bag).res.pierre, got, 'point épuisé, point inconnu et opérations invalides ignorés');
   // sac : une case = 15 ressources, place limitée
   const items = [];
   assert.strictEqual(X.addRes(items, 2, 'pierre', 40), 30);
@@ -287,9 +288,9 @@ test('mini-jeux (simulation) : parade parfaite = coup renvoyé ; bouclier levé 
   assert.ok(s.projs.length === 1 && s.projs[0].owner === 'hero' && s.projs[0].vx > 0, 'flèche renvoyée');
 });
 
-test('mini-jeux (simulation) : récolte avec la touche d’attaque, sac plein, sortie après 10 s, renforts après 45 s', () => {
-  // récolte : même bouton que l'attaque, vers le point visé
-  let s = arena([], { nodes: [{ i: 0, x: 530, y: 300, k: 0, r: 24, gold: 0, amt: 40 }] }, { bagCap: 1 });
+test('mini-jeux (simulation) : récolte rapide avec la touche d’attaque, sac plein, sortie après 10 s, renforts après 20 s', () => {
+  // récolte rapide (réglage sans mini-jeu) : même bouton que l'attaque, vers le point visé
+  let s = arena([], { nodes: [{ i: 0, x: 530, y: 300, k: 0, r: 24, gold: 0, amt: 40 }] }, { bagCap: 1, hvSkip: true }); // récolte rapide (sans mini-jeu)
   for (let i = 0; i < 120; i++) X.stepSim(s, 0.05, { attack: true, ax: 530, ay: 300 });
   assert.deepStrictEqual(s.bag, [{ r: 'pierre', n: 15 }], 'une case = 15 ressources');
   assert.ok(s.events.some((e) => e.k === 'bagfull'), 'sac plein signalé');

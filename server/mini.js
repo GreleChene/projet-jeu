@@ -2,12 +2,15 @@
 /*
  * Mini-jeux solo en temps réel, vus du dessus (onglet « Mini-jeux ») : caverne (pierre), forêt (bois), clairière (baies).
  *   - une expédition coûte 1 énergie (1 toutes les 6 h, 3 au plus) ; les salles s'enchaînent, la sortie apparaît après 10 s
- *     (une cavité dans la caverne, une ouverture dans un côté ailleurs) ; élite toutes les 5 salles, gardien toutes les 10
+ *     (une cavité dans la caverne, une ouverture dans un côté ailleurs) ; élite toutes les 5 salles, gardien toutes les 10,
+ *     salles d'événement propres à chaque zone (wagonnets fous, marchand perdu, festival des récoltes)
+ *   - la récolte est un petit mini-jeu propre à chaque zone (temps ralenti) : de ×0,5 à ×1,5 de ce que contient le point
  *   - le héros remplit son sac (récolte, butins des monstres) et le vide dans le seau / la charrette qui le suit ;
  *     renvoyé(e) à la base, son contenu est à l'abri et il/elle revient 2 salles plus tard ; « Rentrer » termine l'expédition
  *   - mort : tout ce qui n'a pas été renvoyé est perdu, sauf 25 % des ressources du sac (et la poche sécurisée)
+ *   - armes d'expédition : indépendantes de la classe ; l'épée pour tous, les autres fabriquées au camp ou débloquées
  * La page simule la salle (shared/expedition.js) et envoie des rapports : le serveur les valide (monstres de la salle,
- * ressources disponibles, butins tombés, place dans le sac) et garde l'inventaire.
+ * ressources disponibles, butins tombés, place dans le sac, compteurs des succès) et garde l'inventaire.
  */
 const GD = require('../shared/constants');
 const X = require('../shared/expedition');
@@ -16,9 +19,17 @@ const ach = require('./achievements');
 const AC = require('./anticheat');
 const { MINI } = GD;
 const ENERGY_MS = MINI.ENERGY_HOURS * 3600e3;
+const RUN_V = 3; // version des expéditions (3 : récolte en mini-jeu, zones, événements, armes)
 
 class MiniError extends Error {}
 const fail = (msg) => { throw new MiniError(msg); };
+
+// Range des objets à la base (compte) ; o = { res, tro } (totaux) ; into : totaux à compléter
+function bank(m, o, into) {
+  for (const [k, n] of Object.entries(o.res || {})) { m.res[k] = (m.res[k] || 0) + n; if (into) into.res[k] = (into.res[k] || 0) + n; }
+  for (const [k, n] of Object.entries(o.tro || {})) { m.trophies[k] = (m.trophies[k] || 0) + n; if (into) into.tro[k] = (into.tro[k] || 0) + n; }
+}
+const addTot = (a, b) => { for (const [k, n] of Object.entries(b.res || {})) a.res[k] = (a.res[k] || 0) + n; for (const [k, n] of Object.entries(b.tro || {})) a.tro[k] = (a.tro[k] || 0) + n; return a; };
 
 // Données mini-jeux du profil, avec régénération de l'énergie
 function ensure(u, now = Date.now()) {
@@ -28,6 +39,9 @@ function ensure(u, now = Date.now()) {
   m.trophies ||= {};
   m.up ||= {};
   m.best ||= {};
+  m.weapons ||= { have: [], cur: 'epee' };
+  m.weapons.have ||= [];
+  if (!MINI.WEAPONS[m.weapons.cur]) m.weapons.cur = 'epee';
   if (m.energy === undefined) { m.energy = MINI.ENERGY_MAX; m.energyAt = now; }
   if (m.energy >= MINI.ENERGY_MAX) m.energyAt = now;
   else {
@@ -37,8 +51,15 @@ function ensure(u, now = Date.now()) {
       m.energyAt = m.energy >= MINI.ENERGY_MAX ? now : m.energyAt + g * ENERGY_MS;
     }
   }
-  // ancienne expédition au tour par tour : abandonnée, l'énergie est rendue
-  if (m.run && m.run.v !== 2) { if (m.run.state !== 'over') m.energy = Math.min(99, m.energy + 1); m.run = null; }
+  // expédition d'avant la récolte en mini-jeu (v2) : close sans perte — sac et seau mis à l'abri, énergie rendue
+  if (m.run && m.run.v === 2 && m.run.state !== 'over') {
+    bank(m, X.totals(m.run.bag));
+    if (m.run.cart && !m.run.cart.back) bank(m, X.totals(m.run.cart.items));
+    m.energy = Math.min(99, m.energy + 1);
+    m.run = null;
+  }
+  // ancienne expédition au tour par tour (ou terminée sous une ancienne version) : abandonnée, l'énergie est rendue
+  if (m.run && m.run.v !== RUN_V) { if (m.run.state !== 'over') m.energy = Math.min(99, m.energy + 1); m.run = null; }
   return m;
 }
 
@@ -50,26 +71,22 @@ const roomOf = (run) => X.genRoom(run.mode, run.seed, run.room, run.gen);
 const bagCapOf = (u, run) => X.bagCap(u.mini.up, run.pets);
 const cartHere = (run) => !run.cart.back;
 const cartName = (run, cap) => (run.cart.skin === 'seau' ? (cap ? 'Le seau' : 'le seau') : cap ? 'La charrette' : 'la charrette');
-
-// Range des objets à la base (compte) ; o = { res, tro } (totaux) ; into : totaux à compléter
-function bank(m, o, into) {
-  for (const [k, n] of Object.entries(o.res || {})) { m.res[k] = (m.res[k] || 0) + n; if (into) into.res[k] = (into.res[k] || 0) + n; }
-  for (const [k, n] of Object.entries(o.tro || {})) { m.trophies[k] = (m.trophies[k] || 0) + n; if (into) into.tro[k] = (into.tro[k] || 0) + n; }
-}
-const addTot = (a, b) => { for (const [k, n] of Object.entries(b.res || {})) a.res[k] = (a.res[k] || 0) + n; for (const [k, n] of Object.entries(b.tro || {})) a.tro[k] = (a.tro[k] || 0) + n; return a; };
+const petLoot = (run) => (run.pets || []).reduce((a, p) => a + (GD.petPower(p.kind, p.rarity).loot || 0), 0);
+// ce qu'un point de récolte peut donner au plus (tout parfait, outil de la zone, familiers « butin »), avec une petite marge d'arrondi
+const nodeCap = (run, node) => Math.ceil(node.amt * MINI.HV.MAX * (1 + MINI.HV.TOOL * (run.tool || 0)) * (1 + Math.min(0.5, petLoot(run)))) + 2;
 
 function newRoom(run, now) {
   run.room++;
   const R = roomOf(run);
   run.type = R.type;
   run.roomAt = now;
-  run.cur = { killed: [], harv: {}, picked: {}, extra: [], reward: R.boss >= 0 ? 'todo' : null };
+  run.cur = { killed: [], harv: {}, picked: {}, extra: [], zc: {}, trades: [], reward: R.boss >= 0 ? 'todo' : null };
   run.state = 'room';
   run.rewards = null;
   // le seau / la charrette renvoyé(e) revient 2 salles plus tard
   if (run.cart.back && run.room >= run.cart.back) { run.cart.back = 0; log(run, `${cartName(run, true)} ${run.cart.skin === 'seau' ? 'est revenu' : 'est revenue'} !`); }
-  const RT = MINI.ROOMS[R.type];
-  log(run, `Salle ${run.room} · ${RT.icon} ${RT.name}`);
+  const RI = GD.miniRoomInfo(run.mode, R.type);
+  log(run, `Salle ${run.room} · ${RI.icon} ${RI.name}`);
   return R;
 }
 
@@ -83,8 +100,9 @@ function start(u, mode, gear, opts = {}) {
   if (m.energy >= MINI.ENERGY_MAX) m.energyAt = now;
   m.energy--;
   const st = GD.miniStats(m.up), M = MINI.MODES[mode];
+  const weapon = GD.miniArmory(m).includes(m.weapons.cur) ? m.weapons.cur : 'epee';
   m.run = {
-    v: 2, mode, seed: Math.floor(rnd() * 1e9), room: 0, state: 'room',
+    v: RUN_V, mode, seed: Math.floor(rnd() * 1e9), room: 0, state: 'room', weapon, tool: GD.miniToolLvl(mode, m.up),
     gen: { luck: m.up['luck_' + mode] || 0, bounty: m.up['bounty_' + mode] || 0, jackpot: m.up['jackpot_' + mode] || 0, fortune: m.up['fortune_' + mode] || 0 },
     hp: st.hp, max: st.hp, baseMax: st.hp, dmg: st.dmg, crit: st.crit, armor: st.armor, shield: st.shield, speed: st.speed, haste: st.haste, stamina: st.stamina,
     buff: { dmg: 0, hp: 0, crit: 0 }, potions: MINI.POTIONS + (m.up.potion || 0),
@@ -92,27 +110,38 @@ function start(u, mode, gear, opts = {}) {
     bag: [], cart: { items: [], back: 0, skin: M.cart }, sent: { res: {}, tro: {} },
     pets: pets.forRun(u)
   };
-  log(m.run, `${M.icon} ${M.verb}…`);
+  log(m.run, `${M.icon} ${M.verb}… (${MINI.WEAPONS[weapon].icon} ${MINI.WEAPONS[weapon].name})`);
   newRoom(m.run, now);
   return m.run;
 }
 
+// compteurs de la zone envoyés par la page (cumulés dans la salle) → succès, bornés par ce que la salle permet
+const ZC_STAT = { pf: 'perfectStrikes', ln: 'lanterns', th: 'treeHits', rb: 'rabbits', gb: 'goldBerries' };
+
 /* Rapport de la page (depuis le dernier envoi) :
  *   k : index des monstres tués dans la salle (liste complète)
  *   ops : opérations dans l'ordre — ['h', point, n] récolte · ['p', butin, n] ramassage · ['pot'] potion
- *   hp : PV du héros · pets : PV des familiers */
+ *   hp : PV du héros · pets : PV des familiers · pa / ro : parades et roulades · zc : compteurs de la zone (cumulés) */
 function applyReport(u, run, rep, rnd = Math.random, now = Date.now()) {
   if (!rep || run.state === 'over') return;
   const R = roomOf(run), cur = run.cur, cap = bagCapOf(u, run), res = MINI.MODES[run.mode].res;
+  cur.zc ||= {};
   // anti-triche : ce qu'un héros peut faire au plus depuis son entrée dans la salle (et depuis le dernier rapport)
   const elapsed = Math.max(0, (now - run.roomAt) / 1000), sinceRep = Math.max(0, (now - (cur.repAt || run.roomAt)) / 1000);
-  const L = AC.miniLimits(run), GRACE = 0.3;
+  const L = AC.miniLimits(run, R), GRACE = 0.3;
+  const ops = Array.isArray(rep.ops) ? rep.ops.slice(0, 2000) : [];
+  // arbres déjà entamés (dans ce rapport compris) : la colère de la forêt fait venir des tréants
+  const felled = R.mode === 'foret' ? R.nodes.filter((n) => (cur.harv[n.i] || 0) > 0 || ops.some((op) => Array.isArray(op) && op[0] === 'h' && (op[1] | 0) === n.i && (op[2] | 0) > 0)).length : 0;
   // --- monstres tués : pas plus vite que les dégâts possibles du héros, et un renfort pas avant d'être apparu ---
   const want = [...new Set((Array.isArray(rep.k) ? rep.k : []).filter(Number.isInteger))].filter((i) => i >= 0 && !cur.killed.includes(i));
   const cand = want.map((i) => {
     if (i < X.REINF0) return R.mobs[i] ? { i, mob: R.mobs[i], t0: 0 } : null;
+    if (i >= X.WRATH0) { // tréant en colère : seulement après assez d'arbres abattus dans la salle
+      const j = i - X.WRATH0;
+      return R.mode === 'foret' && j < GD.MINI.ZONES.foret.wrath.max && felled >= X.wrathNeed(j) ? { i, mob: X.mobAt(R, i), t0: X.wrathNeed(j) } : null;
+    }
     const j = i - X.REINF0, t0 = AC.reinfEarliest(R, j, X);
-    return j < 500 && isFinite(t0) ? { i, mob: X.mobAt(R, i), t0 } : null;
+    return j < 800 && isFinite(t0) ? { i, mob: X.mobAt(R, i), t0 } : null;
   }).filter(Boolean);
   if (cand.length < want.length) AC.flag(u, 'rapport', `${want.length - cand.length} monstre(s) inexistant(s), salle ${run.room}`, now);
   cand.sort((a, b) => a.mob.max - b.mob.max);
@@ -126,27 +155,46 @@ function applyReport(u, run, rep, rnd = Math.random, now = Date.now()) {
     ach.add(u, 'miniKills'); if (c.mob.boss) ach.add(u, 'guardians'); else if (c.mob.elite) ach.add(u, 'elites');
   }
   if (refused) AC.flag(u, 'kills', `${refused} monstre(s) tué(s) trop vite (${elapsed.toFixed(1)} s dans la salle ${run.room})`, now);
-  // --- opérations : récolte (pas plus vite que les coups possibles), ramassages, potions ---
+  // --- opérations : récolte (pas plus vite que possible, ni plus que ce que donne le point), ramassages, potions ---
   let harvested = Object.values(cur.harv).reduce((a, n) => a + n, 0), capped = 0, pots = 0;
   const maxHarvest = L.harvestRate * Math.max(0, elapsed - L.contact) + 2;
-  for (const op of Array.isArray(rep.ops) ? rep.ops.slice(0, 2000) : []) {
+  // ressources d'un point de récolte (mini-jeu, récolte rapide, ou baies rendues par un lapin voleur)
+  const fromNode = (node, n) => {
+    let want2 = Math.min(Math.max(0, n | 0), nodeCap(run, node) - (cur.harv[node.i] || 0));
+    const room = Math.floor(maxHarvest - harvested);
+    if (want2 > room) { capped += want2 - Math.max(0, room); want2 = Math.max(0, room); }
+    if (want2 <= 0) return;
+    const got = X.addRes(run.bag, cap, res, want2);
+    if (got > 0 && !(cur.harv[node.i] > 0) && R.mode === 'foret') ach.add(u, 'felled');
+    cur.harv[node.i] = (cur.harv[node.i] || 0) + got; harvested += got;
+  };
+  const trophy = (id, t, stat) => { if (cur.picked[id]) return; if (X.addTrophy(run.bag, cap, t)) { cur.picked[id] = 1; if (stat) ach.add(u, stat); } };
+  for (const op of ops) {
     if (!Array.isArray(op)) continue;
-    if (op[0] === 'h') { // récolte d'un point (dans la limite de ce qu'il contient et de la place dans le sac)
-      const node = R.nodes[op[1] | 0];
-      if (!node) continue;
-      let want2 = Math.min(Math.max(0, op[2] | 0), node.amt - (cur.harv[node.i] || 0));
-      const room = Math.floor(maxHarvest - harvested);
-      if (want2 > room) { capped += want2 - Math.max(0, room); want2 = Math.max(0, room); }
-      if (want2 <= 0) continue;
-      const got = X.addRes(run.bag, cap, res, want2);
-      cur.harv[node.i] = (cur.harv[node.i] || 0) + got; harvested += got;
-    } else if (op[0] === 'p') { // ramassage d'un butin tombé d'un monstre tué, ou d'un tas de ressources
+    if (op[0] === 'h') { const node = R.nodes[op[1] | 0]; if (node) fromNode(node, op[2]); }
+    else if (op[0] === 'p') { // ramassage : butin d'un monstre tué, tas de ressources, butin de la zone, baies d'un lapin
       const id = String(op[1]);
-      const mm = /^m(\d+)_(\d+)$/.exec(id);
-      if (mm) {
+      let mm;
+      if ((mm = /^m(\d+)_(\d+)$/.exec(id))) {
         const mi = mm[1] | 0, mob = cur.killed.includes(mi) ? X.mobAt(R, mi) : null, t = mob && mob.drops[mm[2] | 0];
         if (!t || !cur.killed.includes(mob.i) || cur.picked[id]) continue;
         if (X.addTrophy(run.bag, cap, t)) cur.picked[id] = 1;
+      } else if ((mm = /^g(\d+)$/.exec(id))) { // gemme d'un point de récolte de la caverne (coup parfait)
+        const node = R.nodes[mm[1] | 0];
+        if (node && node.gem && (cur.harv[node.i] || 0) > 0) trophy(id, MINI.MODES[run.mode].loot, 'gems');
+      } else if ((mm = /^s(\d+)$/.exec(id))) { // sève dorée d'un arbre abattu en rythme
+        const node = R.nodes[mm[1] | 0];
+        if (node && node.sap && (cur.harv[node.i] || 0) > 0) trophy(id, MINI.MODES[run.mode].loot, 'saps');
+      } else if ((mm = /^ruche(\d+)$/.exec(id))) { // rayon de miel d'une ruche brisée
+        if ((R.hives || [])[mm[1] | 0] && elapsed >= 1) trophy(id, MINI.MODES[run.mode].loot, 'honey');
+      } else if ((mm = /^r(\d+)$/.exec(id))) { // baies rattrapées sur un lapin voleur : elles viennent d'un buisson
+        const node = R.nodes[mm[1] | 0];
+        if (node && (R.rabbits || []).length) fromNode(node, op[2]);
+      } else if ((mm = /^o(\d+)$/.exec(id))) { // wagonnets fous : tas de minerai et gemme entre les voies
+        const pile = (R.piles || [])[mm[1] | 0];
+        if (!pile) continue;
+        if (pile.t) trophy(id, pile.t, pile.t === 'gemme' ? 'gems' : null);
+        else { const w = Math.min(Math.max(0, op[2] | 0), pile.n - (cur.picked[id] || 0)); if (w > 0) cur.picked[id] = (cur.picked[id] || 0) + X.addRes(run.bag, cap, pile.res, w); }
       } else {
         const pile = cur.extra.find((x) => x.id === id);
         if (!pile) continue;
@@ -161,10 +209,32 @@ function applyReport(u, run, rep, rnd = Math.random, now = Date.now()) {
   const paMax = Math.ceil(sinceRep * 4) + 5, roMax = Math.ceil(sinceRep * 0.6) + 5;
   if (pa > paMax || ro > roMax) { AC.flag(u, 'compteurs', `${pa} parades / ${ro} roulades en ${sinceRep.toFixed(1)} s`, now); pa = Math.min(pa, paMax); ro = Math.min(ro, roMax); }
   ach.add(u, 'parries', Math.min(60, pa)); ach.add(u, 'rolls', Math.min(60, ro));
-  // --- PV : ils ne remontent qu'avec les potions, la fontaine et les soins des familiers ---
+  // --- compteurs de la zone (cumulés dans la salle) : coups parfaits, lanternes, arbres qui écrasent, lapins, baies dorées ---
+  let heal = 0;
+  if (rep.zc && typeof rep.zc === 'object') {
+    const started = R.nodes.filter((n) => (cur.harv[n.i] || 0) > 0);
+    // récoltes possibles sur ces points : un gros point en demande plusieurs (une récolte en prend au plus un morceau)
+    const chunk = Math.round(MINI.HV.CHUNK[0] + MINI.HV.CHUNK[1] * run.room), games = started.reduce((a, n) => a + Math.ceil(n.amt / chunk) + 2, 0);
+    const bound = {
+      pf: run.mode === 'mine' ? MINI.HV.mine.strikes * games : 0, ln: (R.lanterns || []).length,
+      th: run.mode === 'foret' ? 6 * started.length : 0, rb: (R.rabbits || []).length, gb: started.filter((n) => n.gb).length
+    };
+    let over = 0;
+    for (const [k, stat] of Object.entries(ZC_STAT)) {
+      const v0 = Math.max(0, Number(rep.zc[k]) | 0);
+      if (v0 > bound[k] + 2) over++;
+      const v = Math.min(v0, bound[k]), d = v - (cur.zc[k] || 0);
+      if (d <= 0) continue;
+      cur.zc[k] = v;
+      ach.add(u, stat, d);
+      if (k === 'gb') heal += d * Math.round(run.max * MINI.HV.champ.goldHeal); // baies dorées : du soin
+    }
+    if (over) AC.flag(u, 'compteurs', `compteurs de zone impossibles (salle ${run.room})`, now);
+  }
+  // --- PV : ils ne remontent qu'avec les potions, la fontaine, les baies dorées et les soins des familiers ---
   if (typeof rep.hp === 'number' && isFinite(rep.hp)) {
     let hp = Math.max(0, Math.min(run.max, Math.round(rep.hp)));
-    let allowed = run.hp + pots * Math.round(run.max * MINI.POTION_HEAL) + L.healRate * run.max * sinceRep + 2;
+    let allowed = run.hp + pots * Math.round(run.max * MINI.POTION_HEAL) + heal + L.healRate * run.max * sinceRep + 2;
     const fountain = R.type === 'repos' ? MINI.FOUNTAIN.hps * MINI.FOUNTAIN.time - (cur.fountain || 0) : 0;
     if (hp > allowed && fountain > 0) { const use = Math.min(fountain, hp - allowed); cur.fountain = (cur.fountain || 0) + use; allowed += use; }
     if (hp > allowed) {
@@ -212,7 +282,32 @@ function finish(u, m, run, dead, grantXp) {
   log(run, dead ? 'Ton héros est tombé…' : 'De retour à la base !');
 }
 
-// Action de la page : sync · exit · deposit · send · home · die · reward · close
+// Marchand perdu (forêt) : une offre de la salle, payée avec le contenu du sac
+function trade(u, run, id) {
+  const R = roomOf(run), Mc = R.merchant, cur = run.cur, M = MINI.MODES[run.mode];
+  cur.trades ||= [];
+  if (!Mc || R.event !== 'marchand') fail('Pas de marchand dans cette salle');
+  const O = MINI.MERCHANT.find((o) => o.id === id);
+  if (!O || !Mc.offers.includes(id)) fail('Offre inconnue');
+  if (cur.trades.includes(id)) fail('Le marchand a déjà fait cet échange');
+  const bag = run.bag.map((s) => ({ ...s })), G = O.give;
+  const ok = (!G.common || X.takeTrophies(bag, (t) => M.trophies.common.includes(t), G.common))
+    && (!G.rare || X.takeTrophies(bag, (t) => t === M.trophies.rare, G.rare))
+    && (!G.res || X.takeRes(bag, M.res, G.res));
+  if (!ok) fail('Il te manque de quoi payer (dans le sac)');
+  const W = O.get;
+  if (W.trophy && !X.addTrophy(bag, bagCapOf(u, run), W.trophy)) fail('Plus de place dans le sac');
+  run.bag = bag;
+  if (W.res) cur.extra.push({ id: 'x' + cur.extra.length, res: M.res, n: W.res + (W.per || 0) * run.room, x: Mc.x, y: Mc.y + 46 });
+  if (W.potion) run.potions += W.potion;
+  if (W.heal) run.hp = Math.min(run.max, run.hp + Math.round(run.max * W.heal));
+  if (W.dmg) run.buff.dmg += W.dmg;
+  cur.trades.push(id);
+  ach.add(u, 'trades');
+  log(run, `🧙 Échange avec le marchand : ${O.icon} ${O.name}`);
+}
+
+// Action de la page : sync · exit · deposit · send · home · die · reward · trade · close
 function act(u, body, opts = {}) {
   const now = opts.now || Date.now();
   const m = ensure(u, now);
@@ -242,6 +337,7 @@ function act(u, body, opts = {}) {
     return run;
   }
   if (run.state === 'reward') fail('Choisis d’abord ta récompense');
+  if (a === 'trade') { trade(u, run, body.id); return run; }
   const ccap = X.cartCap(m.up);
   if (a === 'deposit') { // sac → seau / charrette (une case, ou tout)
     if (!cartHere(run)) fail(`${cartName(run, true)} n’est pas là`);
@@ -268,6 +364,8 @@ function act(u, body, opts = {}) {
     const R = roomOf(run);
     if (R.boss >= 0) { if (run.cur.reward !== 'done') fail('La sortie n’est pas encore ouverte'); }
     else if (now - run.roomAt < (R.exitDelay - 1) * 1000) fail('La sortie n’est pas encore ouverte');
+    if (R.event === 'rails') ach.add(u, 'rails');
+    if (R.event === 'festival') ach.add(u, 'festivals');
     newRoom(run, now);
     return run;
   }
@@ -282,10 +380,30 @@ function buyUpgrade(u, id) {
   if (lvl >= U.max) fail('Déjà au niveau maximum');
   const cost = GD.miniUpgradeCost(id, lvl);
   if (!cost) fail('Amélioration inconnue');
-  const stock = U.trophy ? m.trophies : m.res;
-  if (!GD.canPay(stock, cost)) fail(U.trophy ? 'Pas assez de butins' : 'Pas assez de ressources');
-  for (const [k, n] of Object.entries(cost)) stock[k] -= n;
+  if (!GD.miniCanPay(m, cost)) fail(U.trophy ? 'Pas assez de butins' : U.tool ? `Il faut ${GD.miniCostText(cost)}` : 'Pas assez de ressources');
+  for (const [k, n] of Object.entries(cost)) (GD.RESOURCES[k] ? m.res : m.trophies)[k] -= n;
   m.up[id] = lvl + 1;
+  return m;
+}
+
+// Armes d'expédition : équiper une arme disponible, ou fabriquer une arme (ressources + butins des monstres)
+function setWeapon(u, id) {
+  const m = ensure(u);
+  if (!MINI.WEAPONS[id]) fail('Arme inconnue');
+  if (m.run && m.run.state !== 'over') fail('Impossible de changer d’arme pendant une expédition');
+  if (!GD.miniArmory(m).includes(id)) fail('Tu n’as pas encore cette arme');
+  m.weapons.cur = id;
+  return m;
+}
+function craftWeapon(u, id) {
+  const m = ensure(u), W = MINI.WEAPONS[id];
+  if (!W) fail('Arme inconnue');
+  if (GD.miniArmory(m).includes(id)) fail('Tu as déjà cette arme');
+  if (!W.craft) fail(`Cette arme ne se fabrique pas : ${GD.miniUnlockText(W)} pour la débloquer`);
+  if (!GD.miniCanPay(m, W.craft)) fail(`Il faut ${GD.miniCostText(W.craft)}`);
+  for (const [k, n] of Object.entries(W.craft)) (GD.RESOURCES[k] ? m.res : m.trophies)[k] -= n;
+  m.weapons.have.push(id);
+  if (!(m.run && m.run.state !== 'over')) m.weapons.cur = id;
   return m;
 }
 
@@ -297,9 +415,10 @@ function publicState(u, now = Date.now()) {
     energy: m.energy, max: MINI.ENERGY_MAX,
     nextIn: m.energy >= MINI.ENERGY_MAX ? null : Math.max(0, m.energyAt + ENERGY_MS - now),
     res: m.res, trophies: m.trophies, up: m.up, best: m.best,
+    weapons: { cur: m.weapons.cur, armory: GD.miniArmory(m) },
     run: run ? { ...run, bagCap: X.bagCap(m.up, run.pets), cartCap: X.cartCap(m.up), pocket: X.hasPocket(m.up), roomAge: now - run.roomAt } : null,
     pets: pets.publicState(u, now)
   };
 }
 
-module.exports = { MiniError, ensure, start, act, buyUpgrade, publicState };
+module.exports = { MiniError, RUN_V, ensure, start, act, buyUpgrade, setWeapon, craftWeapon, publicState };
