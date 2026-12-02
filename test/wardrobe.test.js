@@ -22,7 +22,7 @@ test('catalogue : emplacements, sources, conditions valides ; une tenue par boss
     assert.ok(W.SOURCES[it.src], `${id} : source`);
     assert.ok(it.name && !/halloween|citrouille|squelette|fantôme/i.test(it.name), `${id} : nom (pas de thème d’Halloween)`);
     if (it.src === 'boutique' || it.src === 'saison') assert.ok(it.price > 0, `${id} : prix`);
-    if (it.src === 'succes' || it.src === 'solo') assert.ok(GD.ACHIEVEMENTS.some((a) => a.id === it.ach), `${id} : succès ${it.ach}`);
+    if ((it.src === 'succes' || it.src === 'solo') && !it.allSlot) assert.ok(GD.ACHIEVEMENTS.some((a) => a.id === it.ach), `${id} : succès ${it.ach}`);
     if (it.src === 'boss') assert.ok(bosses.has(it.boss) && GD.MOBS[it.boss], `${id} : boss ${it.boss}`);
     if (it.src === 'abonne') assert.strictEqual(it.sub, 1, `${id} : tous les cosmétiques des abonnés au palier 1`);
     if (it.slot === 'tenue') assert.ok(it.pieces && it.pieces.body && it.pieces.legs && it.pieces.feet, `${id} : pièces`);
@@ -99,18 +99,20 @@ test('déblocages : succès, boss vaincus, palier d’abonnement ; glaçons rare
   wr.bossDefeated(u, 'phenix_noir');
   assert.deepStrictEqual(wr.sync(u).sort(), ['t_boss_phenix_noir', 'ul_phenix'].sort());
   wr.grantSub(u, 1);
-  assert.deepStrictEqual(wr.sync(u).sort(), ['au_abonne', 'en_fanfare', 'tr_etoiles'].sort(), 'palier 1 : tout sauf la licorne');
-  // licorne : il faut aussi toutes les autres montures (boutique, hiver, boss, Bastion)
+  assert.deepStrictEqual(wr.sync(u).sort(), ['au_abonne', 'en_fanfare', 'tr_etoiles'].sort(), 'palier 1 : tous les cosmétiques des abonnés');
+  // licorne : toutes les autres montures (boutique, hiver, boss, Bastion)
   u.gold = 99999;
   wr.buy(u, 'mo_noir', WINTER); wr.buy(u, 'mo_givre', WINTER);
   wr.bossDefeated(u, 'cerbere');
   assert.ok(!wr.sync(u).includes('mo_licorne'), 'il manque le destrier doré');
   u.ach.done.bastionWins_10 = Date.now();
   assert.deepStrictEqual(wr.sync(u).sort(), ['mo_dore', 'mo_licorne'].sort(), 'la dernière monture débloque la licorne dans la foulée');
-  // sans abonnement, toutes les montures ne suffisent pas
+  // sans abonnement : les quatre autres montures suffisent
   const v = user(); ach.ensure(v);
-  for (const id of ['mo_noir', 'mo_givre', 'mo_feu', 'mo_dore']) wr.ensure(v).own[id] = 1;
-  assert.ok(!wr.sync(v).includes('mo_licorne'));
+  for (const id of ['mo_noir', 'mo_givre', 'mo_feu']) wr.ensure(v).own[id] = 1;
+  assert.deepStrictEqual(wr.sync(v), []);
+  v.wardrobe.own.mo_dore = 1;
+  assert.deepStrictEqual(wr.sync(v), ['mo_licorne']);
   wr.grantSub(u, 3); wr.grantSub(u, 1);
   assert.strictEqual(u.wardrobe.sub, 3, 'le palier le plus haut est gardé');
   // glaçons : rien au-dessus de la chance, un cosmétique « glaçon » pas encore possédé sinon

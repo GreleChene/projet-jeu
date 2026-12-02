@@ -9,7 +9,7 @@
  *   boss    { type: n }           boss de la défense de tour vaincus (en étant dans la partie)
  *   sub     palier d'abonnement Twitch le plus haut (1 à 3 ; tous les cosmétiques des abonnés sont au palier 1)
  * Déblocages : succès (champ ach), boss (boss), abonnement (sub), toutes les autres pièces de l'emplacement
- * (allSlot : la licorne demande toutes les autres montures) → sync() ; boutique et saison
+ * (allSlot : la licorne s'obtient avec toutes les autres montures) → sync() ; boutique et saison
  * d'hiver → buy() en Grêlons ; glaçons → glaconDrop() (tirage rare à l'ouverture, côté serveur).
  */
 const GD = require('../shared/constants');

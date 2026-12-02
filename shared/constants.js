@@ -1957,7 +1957,7 @@
       mo_givre: { slot: 'monture', src: 'saison', price: 1800, name: 'Destrier de givre', pal: { F: '#cfe8ff', f: '#9cc0e0', L: '#eaf6ff', M: '#5ab4f0', R: '#2f6fd1', r: '#1f4f9a', H: '#5a7a9a' } },
       mo_feu: { slot: 'monture', src: 'boss', boss: 'cerbere', name: 'Cheval de feu', pal: { F: '#b23a1a', f: '#7a2010', L: '#e8702a', M: '#ffd23a', R: '#2a1a1a', r: '#1a1010', H: '#3a1510' } },
       mo_dore: { slot: 'monture', src: 'solo', ach: 'bastionWins_10', name: 'Destrier doré', pal: { F: '#e8c25a', f: '#b08a2a', L: '#f6dc8a', M: '#fff3c0', R: '#7a1f2c', r: '#5a1420', H: '#8a6a2a' } },
-      mo_licorne: { slot: 'monture', src: 'abonne', sub: 1, allSlot: true, name: 'Licorne', pal: { F: '#f6f2ff', f: '#d6cfe6', L: '#ffffff', M: '#ff7ad9', R: '#7ad0ff', r: '#4aa0d0', H: '#c8b8e8' }, horn: '#ffd23a' }
+      mo_licorne: { slot: 'monture', src: 'succes', allSlot: true, name: 'Licorne', pal: { F: '#f6f2ff', f: '#d6cfe6', L: '#ffffff', M: '#ff7ad9', R: '#7ad0ff', r: '#4aa0d0', H: '#c8b8e8' }, horn: '#ffd23a' }
     }
   };
   // Tenues des boss de la défense de tour (avoir participé à la mort du boss) : couleurs du boss

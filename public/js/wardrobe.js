@@ -51,7 +51,7 @@
   // condition pour un cosmétique non possédé
   function lockInfo(it) {
     const m = me(), S = WS();
-    if (it.allSlot) { // licorne : abonné + toutes les autres montures
+    if (it.allSlot) { // licorne : toutes les autres montures
       const others = IDS.filter((id) => W.ITEMS[id] !== it && W.ITEMS[id].slot === it.slot), have = others.filter((id) => S.own[id]).length;
       return { text: `Débloque d’abord toutes les autres ${W.SLOTS[it.slot].name.toLowerCase()} (${others.map((id) => W.ITEMS[id].name).join(', ')})${it.sub ? `, et sois abonné à la chaîne Twitch avec ton compte lié${S.sub ? ' ✓' : ''}` : ''}`, v: have, goal: others.length };
     }
