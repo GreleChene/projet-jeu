@@ -7,8 +7,9 @@
  *           + dyeMain / dyeTrim   teintures (couleur principale / bordures de l'armure)
  *   presets [{ name, eq, look }]  styles enregistrés (WARDROBE.PRESETS), apparence comprise
  *   boss    { type: n }           boss de la défense de tour vaincus (en étant dans la partie)
- *   sub     palier d'abonnement Twitch le plus haut (1 à 3)
- * Déblocages : succès (champ ach), boss (boss), palier d'abonnement (sub) → sync() ; boutique et saison
+ *   sub     palier d'abonnement Twitch le plus haut (1 à 3 ; tous les cosmétiques des abonnés sont au palier 1)
+ * Déblocages : succès (champ ach), boss (boss), abonnement (sub), toutes les autres pièces de l'emplacement
+ * (allSlot : la licorne demande toutes les autres montures) → sync() ; boutique et saison
  * d'hiver → buy() en Grêlons ; glaçons → glaconDrop() (tirage rare à l'ouverture, côté serveur).
  */
 const GD = require('../shared/constants');
@@ -34,21 +35,24 @@ const owns = (u, id) => !!ensure(u).own[id];
 // cosmétique gagné sans achat (succès, boss, abonnement) : remplit-il sa condition ?
 function earned(u, it) {
   const w = ensure(u);
+  if (it.allSlot && IDS.some((id) => W.ITEMS[id] !== it && W.ITEMS[id].slot === it.slot && !w.own[id])) return false;
   if (it.ach) return !!(u.ach && u.ach.done && u.ach.done[it.ach]);
   if (it.boss) return (w.boss[it.boss] || 0) > 0;
   if (it.sub) return w.sub >= it.sub;
-  return false;
+  return !!it.allSlot;
 }
 
 // Débloque ce qui est mérité ; renvoie les nouveaux cosmétiques (pour les notifications)
 function sync(u) {
   const w = ensure(u), out = [];
-  for (const id of IDS) {
-    if (w.own[id]) continue;
-    const it = W.ITEMS[id];
-    if (!earned(u, it)) continue;
-    w.own[id] = Date.now();
-    out.push(id);
+  for (let pass = 0, any = true; any && pass < 3; pass++) {
+    any = false;
+    for (const id of IDS) {
+      if (w.own[id] || !earned(u, W.ITEMS[id])) continue;
+      w.own[id] = Date.now();
+      out.push(id);
+      any = true;
+    }
   }
   return out;
 }

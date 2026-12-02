@@ -51,13 +51,17 @@
   // condition pour un cosmétique non possédé
   function lockInfo(it) {
     const m = me(), S = WS();
+    if (it.allSlot) { // licorne : abonné + toutes les autres montures
+      const others = IDS.filter((id) => W.ITEMS[id] !== it && W.ITEMS[id].slot === it.slot), have = others.filter((id) => S.own[id]).length;
+      return { text: `Débloque d’abord toutes les autres ${W.SLOTS[it.slot].name.toLowerCase()} (${others.map((id) => W.ITEMS[id].name).join(', ')})${it.sub ? `, et sois abonné à la chaîne Twitch avec ton compte lié${S.sub ? ' ✓' : ''}` : ''}`, v: have, goal: others.length };
+    }
     if (it.ach) {
       const a = GD.ACHIEVEMENTS.find((x) => x.id === it.ach);
       if (!a) return { text: 'Succès inconnu' };
       return { text: `Succès « ${a.name} » : ${a.desc}`, v: Math.max(0, (m.ach && m.ach.v && m.ach.v[a.stat]) || 0), goal: a.goal };
     }
     if (it.boss) { const d = GD.MOBS[it.boss]; return { text: `Boss de la défense de tour : ${d ? d.name : '?'} (manche ${BOSS_WAVE[it.boss] || '?'} d’une partie classique) — sois dans la partie quand il tombe` }; }
-    if (it.sub) return { text: `Abonne-toi à la chaîne Twitch${it.sub > 1 ? ` (palier ${it.sub})` : ''} avec ton compte lié (onglet Compte)${S.sub ? ` — ton palier : ${S.sub}` : ''}` };
+    if (it.sub) return { text: 'Abonne-toi à la chaîne Twitch (palier 1 ou Prime suffit) avec ton compte lié (onglet Compte)' };
     if (it.src === 'glacon') return { text: `Rare : ${Math.round(W.GLACON_CHANCE * 100)} % de chance à chaque glaçon ouvert (jamais en double)` };
     if (it.src === 'saison' && S.season !== 'hiver') return { text: 'Revient en boutique pendant l’hiver (décembre à février)' };
     return null;
@@ -247,7 +251,7 @@
         el('h3', {}, '✨ Porté en ce moment'),
         wornBox(),
         presetsBox(),
-        el('p', { class: 'tiny muted' }, '🛒 Boutique : en Grêlons · 🏅 Succès · 👹 Boss de la défense de tour · 🎲 Mode solo (mini-jeux, Bastion) · ❄️ Hiver : en boutique de décembre à février · 💜 Abonnés Twitch (selon le palier) · 🧊 Rare dans les glaçons. Couleurs de peau, cheveux et cape : onglet 🎨 Personnalisation.')),
+        el('p', { class: 'tiny muted' }, '🛒 Boutique : en Grêlons · 🏅 Succès · 👹 Boss de la défense de tour · 🎲 Mode solo (mini-jeux, Bastion) · ❄️ Hiver : en boutique de décembre à février · 💜 Abonnés Twitch (dès le palier 1) · 🧊 Rare dans les glaçons. Couleurs de peau, cheveux et cape : onglet 🎨 Personnalisation.')),
       el('div', { class: 'panel wr-main' },
         el('div', { class: 'row' }, el('h3', { style: 'margin:0' }, 'Catalogue'), el('span', { class: 'spacer' }), el('span', { class: 'chip', title: 'Tes Grêlons' }, hail(), fmt(m.gold))),
         el('div', { class: 'wr-filters' }, fbtn(fSlot, 'tout', 'Tout', setSlot), ...SLOT_IDS.map((k) => fbtn(fSlot, k, `${W.SLOTS[k].icon} ${W.SLOTS[k].name}`, setSlot))),

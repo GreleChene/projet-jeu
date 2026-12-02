@@ -24,7 +24,7 @@ test('catalogue : emplacements, sources, conditions valides ; une tenue par boss
     if (it.src === 'boutique' || it.src === 'saison') assert.ok(it.price > 0, `${id} : prix`);
     if (it.src === 'succes' || it.src === 'solo') assert.ok(GD.ACHIEVEMENTS.some((a) => a.id === it.ach), `${id} : succès ${it.ach}`);
     if (it.src === 'boss') assert.ok(bosses.has(it.boss) && GD.MOBS[it.boss], `${id} : boss ${it.boss}`);
-    if (it.src === 'abonne') assert.ok(it.sub >= 1 && it.sub <= 3, `${id} : palier`);
+    if (it.src === 'abonne') assert.strictEqual(it.sub, 1, `${id} : tous les cosmétiques des abonnés au palier 1`);
     if (it.slot === 'tenue') assert.ok(it.pieces && it.pieces.body && it.pieces.legs && it.pieces.feet, `${id} : pièces`);
     if (it.slot === 'teinture') assert.match(it.color, /^#[0-9a-f]{6}$/i);
   }
@@ -99,10 +99,19 @@ test('déblocages : succès, boss vaincus, palier d’abonnement ; glaçons rare
   wr.bossDefeated(u, 'phenix_noir');
   assert.deepStrictEqual(wr.sync(u).sort(), ['t_boss_phenix_noir', 'ul_phenix'].sort());
   wr.grantSub(u, 1);
-  assert.deepStrictEqual(wr.sync(u).sort(), ['au_abonne', 'tr_etoiles'].sort());
-  wr.grantSub(u, 3);
-  assert.deepStrictEqual(wr.sync(u).sort(), ['en_fanfare', 'mo_licorne'].sort());
-  wr.grantSub(u, 1);
+  assert.deepStrictEqual(wr.sync(u).sort(), ['au_abonne', 'en_fanfare', 'tr_etoiles'].sort(), 'palier 1 : tout sauf la licorne');
+  // licorne : il faut aussi toutes les autres montures (boutique, hiver, boss, Bastion)
+  u.gold = 99999;
+  wr.buy(u, 'mo_noir', WINTER); wr.buy(u, 'mo_givre', WINTER);
+  wr.bossDefeated(u, 'cerbere');
+  assert.ok(!wr.sync(u).includes('mo_licorne'), 'il manque le destrier doré');
+  u.ach.done.bastionWins_10 = Date.now();
+  assert.deepStrictEqual(wr.sync(u).sort(), ['mo_dore', 'mo_licorne'].sort(), 'la dernière monture débloque la licorne dans la foulée');
+  // sans abonnement, toutes les montures ne suffisent pas
+  const v = user(); ach.ensure(v);
+  for (const id of ['mo_noir', 'mo_givre', 'mo_feu', 'mo_dore']) wr.ensure(v).own[id] = 1;
+  assert.ok(!wr.sync(v).includes('mo_licorne'));
+  wr.grantSub(u, 3); wr.grantSub(u, 1);
   assert.strictEqual(u.wardrobe.sub, 3, 'le palier le plus haut est gardé');
   // glaçons : rien au-dessus de la chance, un cosmétique « glaçon » pas encore possédé sinon
   assert.strictEqual(wr.glaconDrop(u, () => 0.99), null);
@@ -166,12 +175,12 @@ test('Twitch : un abonnement débloque les cosmétiques des abonnés (palier gar
   const u = { ...user(), id: 'u2', twitchLogin: 'fan_deux' };
   users.push(u);
   tw.onUserNotice({ 'msg-id': 'resub', login: 'fan_deux', 'display-name': 'Fan_Deux', 'msg-param-sub-plan': 'Prime' });
-  assert.ok(wr.owns(u, 'au_abonne') && wr.owns(u, 'tr_etoiles') && !wr.owns(u, 'en_fanfare'));
+  assert.ok(wr.owns(u, 'au_abonne') && wr.owns(u, 'tr_etoiles') && wr.owns(u, 'en_fanfare') && !wr.owns(u, 'mo_licorne'), 'Prime = palier 1');
   assert.ok(notes.some(([id, t]) => id === 'u2' && /abonné/.test(t)));
   // abonnement offert : le donateur et le destinataire
   const dest = { ...user(), id: 'u3', twitchLogin: 'chanceux' };
   users.push(dest);
-  tw.onUserNotice({ 'msg-id': 'subgift', login: 'fan_deux', 'display-name': 'Fan_Deux', 'msg-param-sub-plan': '3000', 'msg-param-recipient-user-name': 'Chanceux' });
-  assert.ok(wr.owns(u, 'mo_licorne') && wr.owns(dest, 'mo_licorne'));
+  tw.onUserNotice({ 'msg-id': 'subgift', login: 'fan_deux', 'display-name': 'Fan_Deux', 'msg-param-sub-plan': '1000', 'msg-param-recipient-user-name': 'Chanceux' });
+  assert.ok(wr.owns(dest, 'en_fanfare') && !wr.owns(dest, 'mo_licorne'));
   for (const b of tw.batch.values()) clearTimeout(b.timer);
 });
