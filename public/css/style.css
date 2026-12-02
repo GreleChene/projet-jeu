@@ -160,13 +160,13 @@ iframe.stream { width: 100%; aspect-ratio: 16 / 9; border: 2px solid var(--outli
 /* ===== Glaçons ===== */
 .ice-shelf { display: flex; align-items: center; gap: 18px; margin-top: 8px; }
 .ice-count { font-family: var(--font-title); font-size: 2.2rem; color: #bfe6ff; }
-.ice-mini, .ice-block, .shard {
+.ice-mini {
   background: linear-gradient(135deg, rgba(255,255,255,.95) 0%, #d6f0ff 22%, #9fd3ff 55%, #5e9fd4 100%);
   border: 3px solid var(--outline); border-radius: 22%;
   box-shadow: inset 6px 6px 0 rgba(255,255,255,.55), inset -8px -8px 0 rgba(47,111,209,.35);
 }
 .ice-mini { width: 64px; height: 64px; animation: float 2.6s ease-in-out infinite; position: relative; }
-.ice-mini::after, .ice-block::after { content: ''; position: absolute; left: 18%; top: 14%; width: 22%; height: 10%; border-radius: 8px; background: rgba(255,255,255,.85); transform: rotate(-20deg); }
+.ice-mini::after { content: ''; position: absolute; left: 18%; top: 14%; width: 22%; height: 10%; border-radius: 8px; background: rgba(255,255,255,.85); transform: rotate(-20deg); }
 @keyframes float { 50% { transform: translateY(-6px) rotate(3deg); } }
 
 .game-dialog-overlay { z-index: 200; }
@@ -177,27 +177,11 @@ iframe.stream { width: 100%; aspect-ratio: 16 / 9; border: 2px solid var(--outli
 .game-dialog-actions { margin-top: 16px; gap: 8px; }
 @keyframes dialogIn { from { transform: scale(.94); opacity: 0; } to { transform: none; opacity: 1; } }
 .modal { position: fixed; inset: 0; background: rgba(10,6,16,.86); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 100; padding: 16px; }
-.ice-stage { position: relative; width: 190px; height: 190px; }
-.ice-skip { margin-top: 18px; opacity: .85; }
-.ice-block { position: absolute; inset: 0; animation: float 2.6s ease-in-out infinite; }
-.ice-glow { position: absolute; inset: -40%; border-radius: 50%; background: radial-gradient(circle, var(--glow, #ffffff) 0%, transparent 60%); opacity: 0; transition: opacity 1.2s; }
-.ice-stage.charging .ice-glow { opacity: .55; }
-.ice-stage.charging .ice-block { animation: shake .5s infinite; background-blend-mode: normal; }
-.ice-stage.charging.hard .ice-block { animation-duration: .25s; }
-@keyframes shake {
-  0%, 100% { transform: translate(0, 0) rotate(0); } 20% { transform: translate(-3px, 1px) rotate(-2deg); }
-  40% { transform: translate(3px, -2px) rotate(2deg); } 60% { transform: translate(-2px, -1px) rotate(-1deg); } 80% { transform: translate(2px, 2px) rotate(1deg); }
-}
-.ice-cracks { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.ice-cracks path { fill: none; stroke: #ffffff; stroke-width: 1.6; stroke-linecap: round; stroke-dasharray: 60; stroke-dashoffset: 60; filter: drop-shadow(0 0 2px var(--glow, #fff)); }
-.ice-stage.charging .ice-cracks path { animation: crack 1.4s forwards; }
-.ice-cracks path:nth-child(2) { animation-delay: .2s !important; } .ice-cracks path:nth-child(3) { animation-delay: .4s !important; }
-.ice-cracks path:nth-child(4) { animation-delay: .6s !important; } .ice-cracks path:nth-child(5) { animation-delay: .8s !important; }
-.ice-cracks path:nth-child(n+6) { animation-delay: 1s !important; }
-@keyframes crack { to { stroke-dashoffset: 0; } }
-.shard { position: absolute; inset: 0; transition: transform .8s cubic-bezier(.15,.7,.3,1), opacity .8s ease-in; }
-.ice-stage.broken .ice-block, .ice-stage.broken .ice-cracks { display: none; }
-.ice-stage.broken .ice-glow { opacity: 1; transform: scale(1.4); transition: opacity .2s, transform .6s; }
+/* le glaçon qui fond : dessiné en pixel art dans un canvas (public/js/icemelt.js) */
+.ice-stage { position: relative; width: 232px; height: 200px; animation: iceIn .35s cubic-bezier(.2,1.4,.4,1); }
+.ice-stage canvas { display: block; image-rendering: pixelated; }
+@keyframes iceIn { from { transform: translateY(-14px) scale(.9); opacity: 0; } }
+.ice-skip { margin-top: 12px; opacity: .85; }
 .flash { position: fixed; inset: 0; background: var(--glow, #fff); opacity: .0; pointer-events: none; animation: flash .6s; z-index: 101; }
 @keyframes flash { 0% { opacity: .55; } 100% { opacity: 0; } }
 

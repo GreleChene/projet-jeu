@@ -55,7 +55,13 @@
   const UI_SFX = {
     tab: (c) => { tone(c, 880, 0.07, 'triangle', 0.05); tone(c, 1320, 0.09, 'sine', 0.035, 0.04); },
     open: (c) => { tone(c, 660, 0.08, 'sine', 0.04); tone(c, 990, 0.1, 'sine', 0.03, 0.05); },
-    toggle: (c) => { tone(c, 1046, 0.06, 'triangle', 0.04); }
+    toggle: (c) => { tone(c, 1046, 0.06, 'triangle', 0.04); },
+    // glaçon qui fond : craquement du dégel, gouttes (« plic »), puis carillon selon la rareté
+    thaw: (c) => { noise(c, 0.5, 0.03, 0, 5200, 'highpass'); tone(c, 1568, 0.3, 'sine', 0.012, 0.05, -500); },
+    drip: (c) => { tone(c, 620 + Math.random() * 520, 0.09, 'sine', 0.032, 0, 900); },
+    reveal: (c) => { tone(c, 784, 0.14, 'triangle', 0.04); tone(c, 1175, 0.22, 'sine', 0.035, 0.08); },
+    revealRare: (c) => { [784, 988, 1175, 1568].forEach((f, i) => tone(c, f, 0.24, 'triangle', 0.04, i * 0.07)); },
+    revealEpic: (c) => { [523, 784, 1047, 1319, 1568, 2093].forEach((f, i) => tone(c, f, 0.32, 'triangle', 0.045, i * 0.07)); noise(c, 0.7, 0.02, 0.15, 6000, 'highpass'); }
   };
   function sfx(name) {
     const now = performance.now();

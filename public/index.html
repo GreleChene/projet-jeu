@@ -42,7 +42,7 @@
       <span class="chip" id="hdrLevel"></span>
       <span class="chip gold" id="hdrGold"></span>
       <span class="chip" id="hdrShards" title="Éclats de glace : obtenus en recyclant, ils servent à la forge"></span>
-      <button class="chip chip-btn" id="hdrIce" title="Glaçons à briser (onglet Équipement)"></button>
+      <button class="chip chip-btn" id="hdrIce" title="Glaçons à faire fondre (onglet Équipement)"></button>
       <a class="chip hidden" id="hdrAdmin" href="/admin">🛠️ Admin</a>
       <span class="chip hdr-plan" id="hdrPlan" title="Planning des batailles de défense de tour (heure de Paris)"></span>
       <button class="small hdr-bell" id="hdrBell" title="Notifications (achats, dons, butin, succès…)">🔔<span class="badge hidden" id="bellBadge"></span></button>
@@ -182,7 +182,7 @@
               <div><b class="ice-count" id="iceCount">0</b><div class="small muted">glaçon(s)</div></div>
             </div>
             <div class="row" style="margin-top:12px">
-              <button class="primary" id="openIce">🧊 Briser un glaçon</button>
+              <button class="primary" id="openIce">🧊 Faire fondre un glaçon</button>
               <button id="openIceFast">⏭️ Ouvrir sans animation</button>
               <button id="buyIce1"></button>
               <button id="buyIce5"></button>
@@ -381,14 +381,8 @@
   </section>
 
   <div id="iceModal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Ouverture d’un glaçon">
-    <div class="ice-stage" id="iceStage">
-      <div class="ice-glow" id="iceGlow"></div>
-      <div class="ice-block" id="iceBlock"></div>
-      <svg class="ice-cracks" id="iceCracks" viewBox="0 0 100 100" preserveAspectRatio="none">
-        <path d="M50 48 L38 22 L30 4" /><path d="M50 48 L71 30 L96 18" /><path d="M50 48 L80 60 L98 82" />
-        <path d="M50 48 L46 74 L54 98" /><path d="M50 48 L22 62 L3 70" /><path d="M38 22 L18 28" /><path d="M80 60 L74 82" />
-      </svg>
-    </div>
+    <!-- le glaçon fond et dévoile l'objet (public/js/icemelt.js) -->
+    <div class="ice-stage" id="iceStage"><canvas id="iceCanvas" aria-hidden="true"></canvas></div>
     <button id="iceSkip" class="small ice-skip">⏭️ Passer l’animation</button>
     <div class="reveal hidden" id="iceReveal"></div>
   </div>
@@ -401,6 +395,7 @@
   <script src="/js/art.js"></script>
   <script src="/js/audio.js"></script>
   <script src="/js/common.js"></script>
+  <script src="/js/icemelt.js"></script>
   <script src="/js/player.js"></script>
   <script src="/js/conseil.js"></script>
   <script src="/js/wardrobe.js"></script>

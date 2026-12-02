@@ -1049,7 +1049,7 @@
           isWorn || it.fav ? '' : el('button', { class: 'small', title: `Recycler contre ${val} Grêlons et ${GD.recycleShards(it)} éclats de glace`, onclick: () => recycle(it) }, '♻️ ', hail(), String(val)),
           isWorn ? '' : el('button', { class: 'small', onclick: () => goMarket(it.uid) }, '🏪')]
       });
-    }) : [el('p', { class: 'muted' }, q ? `Aucun objet ne correspond à « ${invQuery.trim()} ».` : invFilter === 'libre' ? 'Aucun objet à mettre sur un emplacement vide.' : invFilter === 'mieux' ? 'Aucun objet meilleur que ceux que tu portes.' : 'Aucun objet. Brise un glaçon pour en obtenir !')]));
+    }) : [el('p', { class: 'muted' }, q ? `Aucun objet ne correspond à « ${invQuery.trim()} ».` : invFilter === 'libre' ? 'Aucun objet à mettre sur un emplacement vide.' : invFilter === 'mieux' ? 'Aucun objet meilleur que ceux que tu portes.' : 'Aucun objet. Fais fondre un glaçon pour en obtenir !')]));
   }
 
   /* ---------- Onglet Équipement : raccourcis, sections repliables, inventaire ---------- */
@@ -1500,12 +1500,12 @@
   $('#openIce').addEventListener('click', () => openIce());
   $('#openIceFast').addEventListener('click', () => openIce(true));
 
-  /* ---------- Animation : le glaçon tremble, se fissure, puis éclate ---------- */
-  const SHARDS = [[0, 0, 50, 0], [50, 0, 100, 0], [100, 0, 100, 50], [100, 50, 100, 100], [100, 100, 50, 100], [50, 100, 0, 100], [0, 100, 0, 50], [0, 50, 0, 0]];
-  // « Passer l'animation » : les attentes en cours se terminent aussitôt
+  /* ---------- Animation : le glaçon fond (gouttes, flaque) et dévoile l'objet — public/js/icemelt.js ---------- */
+  let melt = null;
+  // « Passer l'animation » : la glace fond d'un coup, les attentes en cours se terminent aussitôt
   let skipIce = false, skipWake = null;
   const sleep = (ms) => (skipIce ? Promise.resolve() : new Promise((r) => { const id = setTimeout(r, ms); skipWake = () => { clearTimeout(id); r(); }; }));
-  $('#iceSkip').addEventListener('click', (e) => { e.stopPropagation(); skipIce = true; if (skipWake) skipWake(); });
+  $('#iceSkip').addEventListener('click', (e) => { e.stopPropagation(); skipIce = true; if (skipWake) skipWake(); if (melt) melt.finish(); });
   let opening = false, lastFast = false;
 
   async function openIce(fast) {
@@ -1516,37 +1516,28 @@
     $('#iceSkip').classList.toggle('hidden', (me.glaconsOpened || 0) < GD.GLACONS.FAST_OPEN_AFTER);
     $('#iceError').textContent = '';
     const modal = $('#iceModal'), stage = $('#iceStage'), reveal = $('#iceReveal');
-    stage.className = 'ice-stage';
-    stage.querySelectorAll('.shard').forEach((x) => x.remove());
+    if (!melt) melt = window.IceMelt.create($('#iceCanvas'), { w: 232, h: 200 });
+    melt.reset(); // glaçon entier, en attendant la réponse du serveur
+    stage.style.animation = 'none'; void stage.offsetWidth; stage.style.animation = ''; // il réapparaît à chaque ouverture
     reveal.classList.add('hidden');
     modal.classList.remove('hidden');
     let res;
     try { res = await api('/api/glacons/open', { method: 'POST' }); }
-    catch (e) { modal.classList.add('hidden'); $('#iceError').textContent = e.message; opening = false; $('#iceSkip').classList.add('hidden'); return; }
+    catch (e) { modal.classList.add('hidden'); $('#iceError').textContent = e.message; opening = false; $('#iceSkip').classList.add('hidden'); if (melt) melt.stop(); return; }
     const item = res.item, rar = R(item.r);
-    // la lueur intérieure trahit la rareté… le suspense monte avec elle
-    modal.style.setProperty('--glow', item.r >= 5 ? '#ff7ad9' : rar.color);
-    await sleep(250);
-    stage.classList.add('charging');
-    if (item.r >= 3) stage.classList.add('hard');
-    await sleep(1500 + item.r * 250);
-    // éclatement
-    stage.classList.add('broken');
-    for (const [x1, y1, x2, y2] of SHARDS) {
-      const sh = el('div', { class: 'shard' });
-      sh.style.clipPath = `polygon(50% 48%, ${x1}% ${y1}%, ${x2}% ${y2}%)`;
-      stage.append(sh);
-      const cx = (50 + x1 + x2) / 3 - 50, cy = (48 + y1 + y2) / 3 - 48;
-      requestAnimationFrame(() => requestAnimationFrame(() => {
-        sh.style.transform = `translate(${cx * 6}px, ${cy * 6 + 40}px) rotate(${(Math.random() - 0.5) * 220}deg) scale(.6)`;
-        sh.style.opacity = '0';
-      }));
-    }
-    const fl = el('div', { class: 'flash' });
-    document.body.append(fl);
-    setTimeout(() => fl.remove(), 700);
+    // la lueur intérieure trahit la rareté… le suspense monte avec elle ; plus l'objet est rare, plus la glace met de temps à fondre
+    const glowCol = item.r >= 5 ? '#ff7ad9' : rar.color;
+    modal.style.setProperty('--glow', glowCol);
+    melt.setArt(itemCanvas(item, 72, 80, 1.35), itemCanvas(item, 120, 130, 2.3));
+    const Au = window.GameAudio;
+    await sleep(200);
+    if (Au && !skipIce) Au.sfx('thaw');
+    await melt.play({ rarity: item.r, color: glowCol, duration: skipIce ? 0 : 2000 + item.r * 350, onDrip: () => Au && Au.sfx('drip') });
+    // la glace a fondu : l'objet surgit au-dessus de la flaque
+    if (item.r >= 3) { const fl = el('div', { class: 'flash' }); document.body.append(fl); setTimeout(() => fl.remove(), 700); }
+    if (Au) Au.sfx(item.r >= 4 ? 'revealEpic' : item.r >= 2 ? 'revealRare' : 'reveal');
     if (navigator.vibrate) navigator.vibrate(item.r >= 4 ? [80, 40, 160] : 60);
-    await sleep(450);
+    await sleep(500);
     // révélation de l'objet
     $('#iceSkip').classList.add('hidden');
     setUser(res.user);
@@ -1557,7 +1548,6 @@
     reveal.replaceChildren(
       el('div', { class: 'rar' }, item.r >= 5 ? '✦ MYSTIQUE ✦' : rar.name.toUpperCase()),
       item.r >= 5 ? el('div', { class: 'small', style: 'color:#ff7ad9' }, 'Tu as découvert une rareté secrète !') : '',
-      itemCanvas(item, 120, 130, 2.3),
       el('h3', { style: 'margin:.2em 0' }, GD.itemName(item, me.cls)),
       el('div', { class: 'small muted' }, t.consumable ? 'Objet à usage unique · à utiliser depuis l’inventaire' : `${GD.SLOT_NAMES[t.slot]} · Set ${GD.SETS[t.set].name}`),
       el('div', { class: 'small', style: 'margin:6px 0 6px' }, statsText(item)),
@@ -1572,7 +1562,7 @@
         el('button', { onclick: closeIce }, 'Fermer')));
     opening = false;
   }
-  function closeIce() { $('#iceModal').classList.add('hidden'); opening = false; }
+  function closeIce() { $('#iceModal').classList.add('hidden'); opening = false; if (melt) melt.stop(); }
   $('#iceModal').addEventListener('click', (e) => { if (e.target.id === 'iceModal' && !opening) closeIce(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !opening) closeIce(); });
 

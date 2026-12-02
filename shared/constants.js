@@ -511,7 +511,7 @@
   const GUIDE = {
     STEPS: [
       { id: 'look', icon: '🎨', label: 'Personnalise ton héros', tab: 'gear' },
-      { id: 'glacon', icon: '🧊', label: 'Brise un glaçon', tab: 'equip' },
+      { id: 'glacon', icon: '🧊', label: 'Fais fondre un glaçon', tab: 'equip' },
       { id: 'equip', icon: '🎒', label: 'Équipe un objet', tab: 'equip' },
       { id: 'battle', icon: '⚔️', label: 'Termine une bataille de défense de tour', tab: 'battle' },
       { id: 'classe', icon: '🧬', label: 'Choisis ta classe (niveau 7)', tab: 'hero' },
