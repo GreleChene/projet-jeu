@@ -4,8 +4,9 @@
  *  - journal d'alertes par joueur (u.cheat : score qui baisse avec le temps + dernières alertes), consultable
  *    et effaçable par l'admin ; au-delà d'un seuil, les mini-jeux sont suspendus jusqu'à décision de l'admin ;
  *  - limitation du débit des requêtes (seaux à jetons) ;
- *  - comptes liés : adresses IP enregistrées seulement sous forme hachée (jamais en clair), pour repérer
- *    les transferts d'objets ou de Grêlons entre comptes d'une même connexion ;
+ *  - comptes liés : adresses IP enregistrées seulement sous forme hachée (jamais en clair) ; les transferts
+ *    d'objets ou de Grêlons (don, échange, achat) entre comptes d'une même connexion des 30 derniers jours sont
+ *    refusés, sauf si l'admin a autorisé ces deux comptes (u.linkOk) ;
  *  - limites de vraisemblance des expéditions (mini-jeux simulés par la page) : dégâts par seconde,
  *    récolte par seconde, soins possibles ; server/mini.js refuse ce qui les dépasse.
  */
@@ -30,6 +31,7 @@ const DECAY_PER_DAY = 2;   // le score baisse de 2 points par jour sans nouvelle
 const SUSPECT = 10;        // affiché « suspect » chez l'admin
 const BLOCK = 30;          // mini-jeux suspendus (jusqu'à ce que l'admin efface les alertes)
 const SHARED_IP_MAX = 6;   // une adresse partagée par plus de comptes (réseau public, proxy) n'est pas un lien
+const LINK_DAYS = 30;      // seule une connexion partagée ces 30 derniers jours lie deux comptes
 let onFlag = null;         // (u, alerte) : journal du serveur / admin
 
 function ensure(u) {
@@ -88,23 +90,29 @@ function seen(u, ip, now = Date.now()) {
   u.iph = u.iph.slice(0, 5);
   return true;
 }
-// comptes qui partagent une adresse avec u (hors adresses partagées par trop de comptes)
-function linked(u, allUsers) {
-  const mine = new Set((u.iph || []).map((x) => x.h));
+// comptes qui partagent une adresse avec u, vue des deux côtés ces 30 derniers jours (hors adresses partagées par trop de comptes)
+function linked(u, allUsers, now = Date.now()) {
+  const fresh = (x) => now - (x.t || 0) <= LINK_DAYS * 864e5;
+  const mine = new Set((u.iph || []).filter(fresh).map((x) => x.h));
   if (!mine.size) return [];
   const byHash = {};
-  for (const o of allUsers) for (const x of o.iph || []) if (mine.has(x.h)) (byHash[x.h] ||= []).push(o);
+  for (const o of allUsers) for (const x of o.iph || []) if (mine.has(x.h) && fresh(x)) (byHash[x.h] ||= []).push(o);
   const out = new Set();
   for (const list of Object.values(byHash)) if (list.length <= SHARED_IP_MAX) for (const o of list) if (o.id !== u.id) out.add(o);
   return [...out];
 }
-// transfert (don, échange, achat) entre deux comptes liés : alerte des deux côtés
-function transfer(a, b, allUsers, what) {
-  if (!a || !b || a.id === b.id) return false;
-  if (!linked(a, allUsers).some((o) => o.id === b.id)) return false;
-  flag(a, 'transfert', `${what} avec ${b.pseudo} (même connexion)`);
-  flag(b, 'transfert', `${what} avec ${a.pseudo} (même connexion)`);
-  return true;
+// exception de l'admin : ces deux comptes (même famille, colocataires…) peuvent s'échanger des objets
+const linkAllowed = (a, b) => !!(a && b && a.linkOk && a.linkOk[b.id]);
+function setLinkAllowed(a, b, on) {
+  for (const [x, y] of [[a, b], [b, a]]) {
+    x.linkOk ||= {};
+    if (on) x.linkOk[y.id] = Date.now(); else delete x.linkOk[y.id];
+  }
+}
+// transfert (don, échange, achat) entre deux comptes liés et non autorisés : refusé (renvoie true)
+function transferBlocked(a, b, allUsers, now = Date.now()) {
+  if (!a || !b || a.id === b.id || linkAllowed(a, b)) return false;
+  return linked(a, allUsers, now).some((o) => o.id === b.id);
 }
 
 /* ---------------- Vraisemblance des expéditions ---------------- */
@@ -147,10 +155,10 @@ function reinfEarliest(room, j, X) {
 
 function publicState(u, allUsers) {
   const C = ensure(u);
-  return { score: Math.round(score(u) * 10) / 10, log: C.log.slice(-15).reverse(), linked: linked(u, allUsers).map((o) => o.pseudo), level: C.score >= BLOCK ? 'bloque' : C.score >= SUSPECT ? 'suspect' : 'ok' };
+  return { score: Math.round(score(u) * 10) / 10, log: C.log.slice(-15).reverse(), linked: linked(u, allUsers).map((o) => ({ id: o.id, pseudo: o.pseudo, ok: linkAllowed(u, o) })), level: C.score >= BLOCK ? 'bloque' : C.score >= SUSPECT ? 'suspect' : 'ok' };
 }
 
 module.exports = {
-  KINDS, SUSPECT, BLOCK, ensure, score, flag, blocked, clear, allow, setSalt, hashIp, seen, linked, transfer, miniLimits, reinfEarliest, publicState,
+  KINDS, SUSPECT, BLOCK, LINK_DAYS, ensure, score, flag, blocked, clear, allow, setSalt, hashIp, seen, linked, linkAllowed, setLinkAllowed, transferBlocked, miniLimits, reinfEarliest, publicState,
   set onFlag(f) { onFlag = f; }
 };

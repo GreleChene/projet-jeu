@@ -120,9 +120,25 @@ test('anti-triche : limitation du débit et comptes liés (adresses hachées)', 
   AC.seen(a, '203.0.113.7'); AC.seen(b, '203.0.113.7'); AC.seen(c, '198.51.100.2');
   assert.ok(!JSON.stringify(a.iph).includes('203.0.113'), 'adresse hachée');
   assert.deepStrictEqual(AC.linked(a, [a, b, c]).map((o) => o.pseudo), ['Bob']);
-  assert.ok(AC.transfer(a, b, [a, b, c], 'don'));
-  assert.ok(kinds(a).includes('transfert') && kinds(b).includes('transfert'));
-  assert.ok(!AC.transfer(a, c, [a, b, c], 'don'), 'pas de lien : pas d’alerte');
+  // transferts entre comptes liés : refusés (sans alerte) ; libres sans lien
+  assert.ok(AC.transferBlocked(a, b, [a, b, c]) && AC.transferBlocked(b, a, [a, b, c]));
+  assert.ok(!kinds(a).includes('transfert'), 'refusé, pas puni');
+  assert.ok(!AC.transferBlocked(a, c, [a, b, c]), 'pas de lien : rien à bloquer');
+  // exception de l'admin (dans les deux sens), puis retirée
+  AC.setLinkAllowed(a, b, true);
+  assert.ok(!AC.transferBlocked(a, b, [a, b, c]) && !AC.transferBlocked(b, a, [a, b, c]));
+  assert.strictEqual(AC.publicState(a, [a, b, c]).linked[0].ok, true);
+  AC.setLinkAllowed(b, a, false);
+  assert.ok(AC.transferBlocked(a, b, [a, b, c]));
+  // un lien expire : connexion partagée il y a plus de 30 jours
+  const later = Date.now() + (AC.LINK_DAYS + 1) * 864e5;
+  assert.deepStrictEqual(AC.linked(a, [a, b, c], later), []);
+  assert.ok(!AC.transferBlocked(a, b, [a, b, c], later));
+  // …mais une connexion récente d'un seul des deux ne suffit pas : il faut les deux dans les 30 jours
+  AC.seen(a, '203.0.113.7', later);
+  assert.deepStrictEqual(AC.linked(a, [a, b, c], later), []);
+  AC.seen(b, '203.0.113.7', later);
+  assert.deepStrictEqual(AC.linked(a, [a, b, c], later).map((o) => o.pseudo), ['Bob']);
   // adresse partagée par beaucoup de comptes (réseau public, proxy) : pas un lien
   const many = Array.from({ length: 8 }, (_, i) => user('m' + i, 'M' + i));
   for (const m of many) AC.seen(m, '192.0.2.50');

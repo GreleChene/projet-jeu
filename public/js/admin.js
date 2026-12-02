@@ -196,7 +196,11 @@
         el('td', {}, x.pseudo, x.online ? ' 🟢' : '', x.banned ? ' 🚫' : ''),
         el('td', {}, el('span', { class: 'cheat-score ' + x.level }, x.score), x.level === 'bloque' ? el('div', { class: 'small' }, '⛔ mini-jeux suspendus') : x.level === 'suspect' ? el('div', { class: 'small' }, '⚠️ suspect') : ''),
         el('td', { class: 'small' }, x.log.length ? el('ul', { class: 'cheat-log' }, ...x.log.slice(0, 6).map((l) => el('li', {}, el('b', {}, r.kinds[l.kind] || l.kind), l.n > 1 ? ` ×${l.n}` : '', ' — ', l.detail, el('span', { class: 'muted' }, ` (${when(l.t)})`)))) : el('span', { class: 'muted' }, 'aucune')),
-        el('td', { class: 'small' }, x.linked.length ? x.linked.join(', ') : el('span', { class: 'muted' }, '—')),
+        el('td', { class: 'small' }, x.linked.length ? el('div', { class: 'col', style: 'gap:4px' }, ...x.linked.map((o) => el('div', { class: 'row', style: 'gap:6px;align-items:center' },
+          el('span', {}, o.pseudo, o.ok ? ' ✅' : ' 🔒'),
+          el('button', { class: 'small', title: o.ok ? 'Interdire de nouveau les échanges entre ces deux comptes' : 'Autoriser dons, échanges et achats entre ces deux comptes (même famille, colocataires…)',
+            onclick: async () => { try { await api(`/api/admin/anticheat/${x.id}/allow`, { body: { other: o.id, on: !o.ok } }); toast(o.ok ? `Échanges de nouveau bloqués entre ${x.pseudo} et ${o.pseudo}` : `Échanges autorisés entre ${x.pseudo} et ${o.pseudo}`); loadCheat(); } catch (e) { toast(e.message); } } },
+            o.ok ? 'Bloquer' : 'Autoriser les échanges')))) : el('span', { class: 'muted' }, '—')),
         el('td', { class: 'row', style: 'gap:4px' },
           el('button', { class: 'small', onclick: async () => { if (await ask(`Effacer les alertes de ${x.pseudo} ? (ses mini-jeux sont débloqués)`, { title: '🛡️ Anti-triche', ok: 'Effacer' })) { try { await api(`/api/admin/anticheat/${x.id}/clear`, { body: {} }); toast('Alertes effacées'); loadCheat(); loadUsers(); } catch (e) { toast(e.message); } } } }, 'Effacer'),
           el('button', { class: 'small danger', onclick: async () => { await editUser(x, { banned: !x.banned }); loadCheat(); } }, x.banned ? 'Débannir' : 'Bannir'))))

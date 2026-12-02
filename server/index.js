@@ -616,6 +616,10 @@ app.post('/api/market/cancel', auth, (req, res) => {
   res.json({ user: publicUser(u) });
 });
 
+// Comptes liés (même connexion ces 30 derniers jours) : pas de don, d'échange ni d'achat entre eux, sauf autorisation de l'admin
+const LINK_MSG = 'Impossible : ce joueur utilise la même connexion que toi (comptes liés). Si vous êtes de la même famille, demande à l’admin d’autoriser les échanges entre vos comptes.';
+const linkBlocked = (a, b) => !isAdmin(a) && !isAdmin(b) && AC.transferBlocked(a, b, players());
+
 app.post('/api/market/buy', auth, (req, res) => {
   const u = req.user;
   const l = db.data.market.find((x) => x.id === (req.body || {}).id);
@@ -625,6 +629,7 @@ app.post('/api/market/buy', auth, (req, res) => {
   if (u.gold < l.price) return res.status(400).json({ error: 'Pas assez de Grêlons' });
   if (u.inventory.length >= 300) return res.status(400).json({ error: 'Inventaire plein.' });
   const seller = db.userById(l.sellerId);
+  if (seller && linkBlocked(u, seller)) return res.status(403).json({ error: LINK_MSG });
   const it = seller && takeItem(seller, l.uid);
   if (!it) { purgeItem(l.uid); db.markDirty(); return res.status(410).json({ error: 'Objet plus disponible.' }); }
   purgeItem(l.uid);
@@ -632,7 +637,6 @@ app.post('/api/market/buy', auth, (req, res) => {
   seller.gold += l.price;
   giveItem(u, it);
   ach.add(u, 'bought'); ach.add(seller, 'sold'); ach.check(seller);
-  if (!isAdmin(u) && !isAdmin(seller)) AC.transfer(u, seller, players(), `achat de ${GD.itemName(it, u.cls)} pour ${l.price} Grêlons`);
   refreshUser(seller);
   afterProfileChange(u);
   notify(seller.id, `💰 ${u.pseudo} a acheté ${GD.itemName(it, seller.cls)} pour ${l.price} Grêlons.`);
@@ -644,6 +648,7 @@ app.post('/api/market/gift', auth, (req, res) => {
   const { uid, to } = req.body || {};
   const o = db.userByPseudo(to || '');
   if (!o || o.banned || o.id === u.id) return res.status(400).json({ error: 'Joueur introuvable.' });
+  if (linkBlocked(u, o)) return res.status(403).json({ error: LINK_MSG });
   if (!findItem(u, uid)) return res.status(400).json({ error: 'Objet introuvable' });
   if (lockOf(u, uid)) return res.status(400).json({ error: 'Objet en vente ou en échange.' });
   if (o.inventory.length >= 300) return res.status(400).json({ error: 'L’inventaire de ce joueur est plein.' });
@@ -651,7 +656,6 @@ app.post('/api/market/gift', auth, (req, res) => {
   purgeItem(uid);
   giveItem(o, it);
   ach.add(u, 'gifts');
-  if (!isAdmin(u) && !isAdmin(o)) AC.transfer(u, o, players(), `don de ${GD.itemName(it, o.cls)}`);
   afterProfileChange(u);
   refreshUser(o);
   notify(o.id, `🎁 ${u.pseudo} t’a offert ${GD.itemName(it, o.cls)} !`);
@@ -665,6 +669,7 @@ app.post('/api/market/trade', auth, (req, res) => {
   const gold = Math.max(0, Math.floor(Number((req.body || {}).gold) || 0));
   const o = db.userByPseudo(to || '');
   if (!o || o.banned || o.id === u.id) return res.status(400).json({ error: 'Joueur introuvable.' });
+  if (linkBlocked(u, o)) return res.status(403).json({ error: LINK_MSG });
   if (!findItem(u, give) || lockOf(u, give)) return res.status(400).json({ error: 'Ton objet est introuvable, en vente ou déjà proposé.' });
   if (!findItem(o, want) || lockOf(o, want) || isWorn(o, want)) return res.status(400).json({ error: 'L’objet demandé n’est pas disponible.' });
   if (gold > u.gold) return res.status(400).json({ error: 'Pas assez de Grêlons.' });
@@ -691,12 +696,12 @@ app.post('/api/market/trade/:id/:action', auth, (req, res) => {
   const from = db.userById(t.fromId);
   if (!from || !findItem(from, t.give) || !findItem(u, t.want)) { db.data.trades = db.data.trades.filter((x) => x !== t); db.markDirty(); return res.status(410).json({ error: 'Un des objets n’est plus disponible.' }); }
   if (from.gold < t.gold) return res.status(400).json({ error: `${from.pseudo} n’a plus assez de Grêlons.` });
+  if (linkBlocked(u, from)) return res.status(403).json({ error: LINK_MSG });
   const a = takeItem(from, t.give), b = takeItem(u, t.want);
   purgeItem(t.give); purgeItem(t.want);
   giveItem(u, a); giveItem(from, b);
   from.gold -= t.gold; u.gold += t.gold;
   ach.add(u, 'trades'); ach.add(from, 'trades'); ach.check(from);
-  if (!isAdmin(u) && !isAdmin(from)) AC.transfer(u, from, players(), `échange${t.gold ? ` (+${t.gold} Grêlons)` : ''}`);
   afterProfileChange(u);
   refreshUser(from);
   notify(from.id, `✅ ${u.pseudo} a accepté ton échange !`);
@@ -836,6 +841,14 @@ app.get('/api/admin/anticheat', admin, (req, res) => {
     .filter((x) => x.score > 0 || x.log.length || x.linked.length)
     .sort((a, b) => b.score - a.score || b.log.length - a.log.length);
   res.json({ list, suspect: AC.SUSPECT, block: AC.BLOCK, kinds: Object.fromEntries(Object.entries(AC.KINDS).map(([k, v]) => [k, v.name])) });
+});
+// exception : autoriser (ou non) les échanges entre deux comptes liés (même famille, colocataires…)
+app.post('/api/admin/anticheat/:id/allow', admin, (req, res) => {
+  const u = db.userById(req.params.id), o = db.userById(String((req.body || {}).other || ''));
+  if (!u || !o || u.id === o.id) return res.status(404).json({ error: 'Utilisateur introuvable' });
+  AC.setLinkAllowed(u, o, !!(req.body || {}).on);
+  db.markDirty();
+  res.json({ ok: true });
 });
 app.post('/api/admin/anticheat/:id/clear', admin, (req, res) => {
   const u = db.userById(req.params.id);
