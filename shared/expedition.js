@@ -761,7 +761,7 @@
   function harvestScore(hv) {
     if (hv.mode === 'mine') return avg(hv.scores);
     if (hv.mode === 'foret') return clamp(avg(hv.beats.filter((b) => b.score !== null).map((b) => b.score)) - 0.08 * hv.fumbles, 0, 1);
-    return clamp((hv.picked - 0.5 * hv.green) / Math.max(1, hv.ripe) + (hv.best >= HV.champ.combo ? 0.1 : 0), 0, 1);
+    return clamp((hv.picked - HV.champ.greenPenalty * hv.green) / Math.max(1, hv.ripe) + (hv.best >= HV.champ.combo ? 0.1 : 0), 0, 1);
   }
   // fin de la récolte : rendement selon le score (interrompue : seulement la part faite)
   function finishHarvest(s, interrupted, hurt) {

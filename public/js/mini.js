@@ -1666,7 +1666,7 @@
   const bushRect = (r) => ({ x: r.x + 34, y: r.y + 46, w: r.w - 68, h: r.h - 96 });
   function champSlotAt(mx, my) {
     const B = bushRect(hvRect('champ'));
-    let best = -1, bd = 30;
+    let best = -1, bd = 40;
     X.BERRY_SLOTS.forEach(([u, v], i) => { const d = Math.hypot(mx - (B.x + u * B.w), my - (B.y + v * B.h)); if (d < bd) { bd = d; best = i; } });
     return best;
   }
@@ -1717,11 +1717,16 @@
         const [u, v] = X.BERRY_SLOTS[b.slot], age = hv.t - b.at, life = hv.life * (b.kind === 'gold' ? 0.7 : 1), k = Math.min(1, age / 0.12), fade = Math.min(1, (life - age) / 0.25);
         const x = B.x + u * B.w, y = B.y + v * B.h;
         ctx.save(); ctx.globalAlpha = Math.max(0.15, fade);
-        if (b.kind === 'gold') glowAt(ctx, x, y, '#ffd23a', 24);
-        A.circle(ctx, x, y, 13 * k, { ripe: '#5a4fd6', green: '#8fd06a', poison: '#2a1030', gold: '#ffd23a' }[b.kind], 2.5);
-        A.circle(ctx, x - 4 * k, y - 4 * k, 3.5 * k, b.kind === 'poison' ? '#6a3a7a' : 'rgba(255,255,255,.7)', 0.01);
-        if (b.kind === 'poison') txt(ctx, '☠', x, y + 1, 12, '#e8d8f0', 'center', 0);
-        if (!G.touchMode) txt(ctx, String(b.slot + 1), x + 13, y - 13, 10, '#ffffff', 'center', 2);
+        if (b.kind === 'gold') glowAt(ctx, x, y, '#ffd23a', 28);
+        A.circle(ctx, x, y, 17 * k, { ripe: '#5a4fd6', green: '#8fd06a', poison: '#2a1030', gold: '#ffd23a' }[b.kind], 2.5);
+        A.circle(ctx, x - 5 * k, y - 5 * k, 4.5 * k, b.kind === 'poison' ? '#6a3a7a' : 'rgba(255,255,255,.7)', 0.01);
+        if (b.kind === 'poison') txt(ctx, '☠', x, y + 1, 15, '#e8d8f0', 'center', 0);
+        // baies à cueillir : un anneau montre le temps qu'il leur reste
+        if (b.kind === 'ripe' || b.kind === 'gold') {
+          ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,.85)';
+          ctx.beginPath(); ctx.arc(x, y, 22 * k, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, (life - age) / life)); ctx.stroke();
+        }
+        if (!G.touchMode) txt(ctx, String(b.slot + 1), x + 17, y - 17, 11, '#ffffff', 'center', 2);
         ctx.restore();
       }
       bar(ctx, r.x + 20, r.y + r.h - 42, r.w - 40, 10, 1 - hv.t / hv.dur, '#7fd0ff');

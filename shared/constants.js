@@ -1131,7 +1131,8 @@
       foret: { beats: 6, every: 0.46, lead: 0.75, good: 0.15, perfect: 0.06, toolWin: 0.012, sap: 0.7,
         fall: { len: 190, w: 30, dmg: 2.5, stun: 1.5, tool: 0.25 } },
       // clairière : cueillir les baies mûres qui apparaissent sur le buisson (pas les vertes ni les empoisonnées)
-      champ: { time: 3.2, toolTime: 0.2, slots: 8, life: 0.95, toolLife: 0.1, every: [0.16, 0.28], ripe: 0.55, green: 0.28, poisonDmg: 0.05, goldHeal: 0.12, combo: 5 },
+      // (assoupli : baies visibles 1,5 s, moins rapprochées, plus de mûres, vertes moins pénalisantes, poison plus doux)
+      champ: { time: 3.6, toolTime: 0.2, slots: 8, life: 1.5, toolLife: 0.1, every: [0.3, 0.45], ripe: 0.68, green: 0.2, greenPenalty: 0.25, poisonDmg: 0.03, goldHeal: 0.12, combo: 4 },
       // durée minimale d'une récolte (secondes réelles) : borne du serveur
       MIN_TIME: { mine: 1.4, foret: 3.0, champ: 2.2 }
     },
