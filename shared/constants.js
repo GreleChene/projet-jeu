@@ -881,6 +881,121 @@
   };
 
   /* ------------------------------------------------------------------ */
+  /* Revenir chaque jour : quêtes du jour / de la semaine, défis du jour  */
+  /* ------------------------------------------------------------------ */
+  // Jour et semaine de jeu (heure de Paris, quel que soit le fuseau du serveur ou du navigateur) : « AAAA-MM-JJ »
+  const PARIS_FMT = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+  function parisParts(ms) {
+    const p = {};
+    for (const x of PARIS_FMT.formatToParts(new Date(ms === undefined ? Date.now() : ms))) p[x.type] = x.value;
+    return { day: `${p.year}-${p.month}-${p.day}`, sec: (Number(p.hour) % 24) * 3600 + Number(p.minute) * 60 + Number(p.second) };
+  }
+  const parisDay = (ms) => parisParts(ms).day;
+  // numéro du jour (jours depuis le 01/01/1970) d'une date « AAAA-MM-JJ », et l'inverse
+  const dayNum = (day) => { const [y, m, d] = String(day).split('-').map(Number); return Math.round(Date.UTC(y, m - 1, d) / 864e5); };
+  const dayOfNum = (n) => new Date(n * 864e5).toISOString().slice(0, 10);
+  // semaine de jeu : le lundi de la semaine (heure de Paris)
+  const parisWeek = (ms) => { const n = dayNum(parisDay(ms)); return dayOfNum(n - ((new Date(n * 864e5).getUTCDay() + 6) % 7)); };
+  // millisecondes avant minuit (heure de Paris), et avant lundi minuit
+  const msToParisMidnight = (ms) => (86400 - parisParts(ms).sec) * 1000;
+  const msToParisMonday = (ms) => { const n = dayNum(parisDay(ms)); return msToParisMidnight(ms) + ((7 - ((new Date(n * 864e5).getUTCDay() + 6) % 7) - 1) * 864e5); };
+  // petit hasard déterministe (mulberry32) à partir d'un texte : mêmes tirages sur le serveur et dans la page
+  function seededRand(str) {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619);
+    let a = h >>> 0;
+    return () => {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = Math.imul(a ^ (a >>> 15), a | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  /* Quêtes (server/quests.js) : chaque jour, 3 quêtes (une par catégorie) tirées pour chaque joueur, et une quête de la semaine.
+   * Progression : ce qu'un compteur de succès (stat, voir server/achievements.js value) a gagné depuis l'attribution de la quête.
+   * Une quête peut être changée REROLL fois par jour (si elle n'est pas finie). Les quêtes finies mais pas récupérées le sont
+   * automatiquement au changement de jour / de semaine (rien n'est perdu). */
+  const QUESTS = {
+    CATS: { tour: { name: 'Défense de tour', icon: '⚔️' }, mini: { name: 'Expéditions', icon: '🧭' }, autre: { name: 'Autour du jeu', icon: '🎒' } },
+    DAY: [
+      { id: 'kills', cat: 'tour', stat: 'kills', n: 100, icon: '💀', label: (n) => `Élimine ${n} monstres en défense de tour` },
+      { id: 'games', cat: 'tour', stat: 'games', n: 1, icon: '⚔️', label: () => 'Termine une partie de défense de tour' },
+      { id: 'harvest', cat: 'tour', stat: 'harvest', n: 30, icon: '🧺', label: (n) => `Récolte ${n} ressources en défense de tour` },
+      { id: 'bets', cat: 'tour', stat: 'bets', n: 1, icon: '🎲', label: () => 'Parie des Grêlons avant un boss (page ou « !parie »)' },
+      { id: 'expe', cat: 'mini', stat: 'expeditions', n: 1, icon: '🧭', label: () => 'Termine une expédition' },
+      { id: 'miniKills', cat: 'mini', stat: 'miniKills', n: 40, icon: '🗡️', label: (n) => `Vaincs ${n} monstres en expédition` },
+      { id: 'banked', cat: 'mini', stat: 'banked', n: 150, icon: '🏠', label: (n) => `Mets ${n} ressources à l’abri en expédition` },
+      { id: 'elites', cat: 'mini', stat: 'elites', n: 1, icon: '⚔️', label: () => 'Vaincs une élite en expédition' },
+      { id: 'parries', cat: 'mini', stat: 'parries', n: 8, icon: '🔰', label: (n) => `Réussis ${n} parades parfaites en expédition` },
+      { id: 'trophies', cat: 'mini', stat: 'trophies', n: 8, icon: '🦴', label: (n) => `Rapporte ${n} butins de monstres` },
+      { id: 'glacons', cat: 'autre', stat: 'glacons', n: 2, icon: '🧊', label: (n) => `Fais fondre ${n} glaçons` },
+      { id: 'bastion', cat: 'autre', stat: 'bastionGames', n: 1, icon: '🏰', label: () => 'Termine une partie de Bastion' },
+      { id: 'bastionKills', cat: 'autre', stat: 'bastionKills', n: 150, icon: '🏹', label: (n) => `Vaincs ${n} monstres au Bastion` },
+      { id: 'defi', cat: 'autre', stat: 'dailyPlayed', n: 1, icon: '📅', label: () => 'Joue un défi du jour (expédition ou Bastion)' },
+      { id: 'recycled', cat: 'autre', stat: 'recycled', n: 5, icon: '♻️', label: (n) => `Recycle ${n} objets` }
+    ],
+    WEEK: [
+      { id: 'w_quests', stat: 'quests', n: 12, icon: '📅', label: (n) => `Termine ${n} quêtes du jour` },
+      { id: 'w_games', stat: 'games', n: 5, icon: '⚔️', label: (n) => `Termine ${n} parties de défense de tour` },
+      { id: 'w_kills', stat: 'kills', n: 600, icon: '💀', label: (n) => `Élimine ${n} monstres en défense de tour` },
+      { id: 'w_expe', stat: 'expeditions', n: 8, icon: '🧭', label: (n) => `Termine ${n} expéditions` },
+      { id: 'w_miniKills', stat: 'miniKills', n: 300, icon: '🗡️', label: (n) => `Vaincs ${n} monstres en expédition` },
+      { id: 'w_defis', stat: 'dailyPlayed', n: 5, icon: '🏆', label: (n) => `Joue ${n} défis du jour` },
+      { id: 'w_bastion', stat: 'bastionGames', n: 3, icon: '🏰', label: (n) => `Termine ${n} parties de Bastion` }
+    ],
+    REWARD: { day: { gold: 60 }, all: { glacons: 1 }, week: { gold: 400, glacons: 2 } }, // all : bonus des 3 quêtes du jour
+    REROLL: 1
+  };
+  const questDef = (id) => QUESTS.DAY.find((q) => q.id === id) || QUESTS.WEEK.find((q) => q.id === id) || null;
+
+  /* Défis du jour (server/daily.js) : chaque jour, une expédition et une partie de Bastion identiques pour tout le monde
+   * (graine du jour), avec une contrainte ; un seul essai par défi et par jour, gratuit (ni énergie, ni Grêlons).
+   * Classement du jour : salle atteinte / manche survécue, puis monstres vaincus, puis le plus tôt.
+   * Au changement de jour, le podium est récompensé (PODIUM) — seulement s'il a fallu battre d'autres joueurs. */
+  const DAILY = {
+    // expédition : même zone, mêmes salles, même arme et même héros pour tout le monde (améliorations imposées, sans familier)
+    MINI_UP: { vie: 6, force: 6, armure: 4, precision: 3, bouclier: 3, vitesse: 1, endurance: 1, cadence: 1, sac: 1, chariot: 1, potion: 1 },
+    MINI_TOOL: 1,
+    MINI_MODS: [
+      { id: 'classique', icon: '⚖️', name: 'Classique', desc: 'Aucune contrainte : le héros du défi tel quel.' },
+      { id: 'sanspotion', icon: '🚫', name: 'Sans potion', desc: 'Aucune potion de soin.', potions: 0 },
+      { id: 'verre', icon: '🔪', name: 'Canon de verre', desc: 'PV ×0,6, mais dégâts ×1,4.', hp: 0.6, dmg: 1.4 },
+      { id: 'colosse', icon: '🗿', name: 'Colosse', desc: 'PV ×1,5, mais dégâts ×0,75.', hp: 1.5, dmg: 0.75 },
+      { id: 'vif', icon: '💨', name: 'Vif-argent', desc: 'Vitesse +30 % et vitesse d’attaque +15 %, mais PV ×0,8.', hp: 0.8, speed: 1.3, haste: 0.15 },
+      { id: 'lynx', icon: '🎯', name: 'Œil de lynx', desc: '+20 % de chances de critique, mais aucune potion.', crit: 0.2, potions: 0 }
+    ],
+    // Bastion : même zone, même carte et tous les plans pour tout le monde, avec une contrainte
+    BASTION_RULES: [
+      { id: 'sansarchers', icon: '🏹', name: 'Sans tour d’archers', desc: 'La tour d’archers est interdite.', ban: ['archers'] },
+      { id: 'sanscatapulte', icon: '☄️', name: 'Sans catapulte', desc: 'La catapulte est interdite.', ban: ['catapulte'] },
+      { id: 'sansmage', icon: '🔮', name: 'Sans magie', desc: 'La tour de mage est interdite.', ban: ['mage'] },
+      { id: 'sanscaserne', icon: '🛡️', name: 'Sans caserne', desc: 'La caserne est interdite : rien ne bloque les monstres sur le chemin, sauf les barricades.', ban: ['caserne'] },
+      { id: 'sanscommerce', icon: '🏪', name: 'Sans commerce', desc: 'Marché, banque, taverne et mine d’or interdits.', ban: ['marche', 'banque', 'taverne', 'mine_or'] },
+      { id: 'maigre', icon: '🪙', name: 'Trésor maigre', desc: 'Moitié moins d’or au départ (100).', start: { or: 100 } },
+      { id: 'fragile', icon: '💔', name: 'Tour fragile', desc: 'La tour principale a 40 % de PV en moins.', castleHp: 0.6 },
+      { id: 'sacre', icon: '🌳', name: 'Terre sacrée', desc: 'Défrichage interdit : arbres et rochers restent en place.', noClear: true },
+      { id: 'sanssoin', icon: '💗', name: 'Sans soin d’urgence', desc: 'Le soin d’urgence de la tour principale est interdit.', noAbil: ['soin'] }
+    ],
+    PODIUM: [{ gold: 250, glacons: 1 }, { gold: 150 }, { gold: 100 }],
+    BOARD: 10,   // joueurs affichés dans le classement du jour
+    HIST: 7      // jours de podiums gardés
+  };
+  // Défis d'un jour « AAAA-MM-JJ » : zone (à tour de rôle), arme, contrainte et graines tirées du jour
+  function dailyDef(day) {
+    const n = dayNum(day), rnd = seededRand('defi:' + day), modes = Object.keys(MINI.MODES), zones = Object.keys(BASTION.ZONES);
+    const pick = (a) => a[Math.floor(rnd() * a.length)];
+    const weapon = pick(Object.keys(MINI.WEAPONS)), mod = pick(DAILY.MINI_MODS), rule = pick(DAILY.BASTION_RULES);
+    return {
+      day,
+      mini: { mode: modes[((n % modes.length) + modes.length) % modes.length], weapon, mod: mod.id, seed: Math.floor(rnd() * 1e9) },
+      bastion: { zone: zones[(((n + 1) % zones.length) + zones.length) % zones.length], rule: rule.id, seed: Math.floor(rnd() * 2147483647) >>> 0 }
+    };
+  }
+  const dailyMod = (id) => DAILY.MINI_MODS.find((m) => m.id === id) || DAILY.MINI_MODS[0];
+  const dailyRule = (id) => DAILY.BASTION_RULES.find((r) => r.id === id) || DAILY.BASTION_RULES[0];
+
+  /* ------------------------------------------------------------------ */
   /* Personnalisation du visage (5 choix par trait)                      */
   /* ------------------------------------------------------------------ */
   const LOOK_OPTIONS = {
@@ -2160,6 +2275,17 @@
     [[1, 'Joueur de la manche', 'MVP'], [25, 'Habitué du podium', 'Habitué du podium'], [100, 'Superstar', 'Superstar de la tour']]);
   achSeries('divers', 'betsWon', '🎲', (n) => (n === 1 ? 'Gagne un pari en Grêlons' : `Gagne ${n} paris en Grêlons`),
     [[1, 'Premier pari gagné', 'Parieur'], [10, 'Bon pronostic', 'Pronostiqueur'], [50, 'Oracle', 'Oracle des paris']]);
+  // quêtes du jour / de la semaine et défis du jour
+  achSeries('divers', 'quests', '📅', (n) => (n === 1 ? 'Termine une quête du jour' : `Termine ${nfmt(n)} quêtes du jour`),
+    [[1, 'Première quête', 'Apprenti quêteur'], [50, 'Quêteur assidu', 'Quêteur assidu'], [300, 'Légende des quêtes', 'Légende des quêtes']]);
+  achSeries('divers', 'questsWeek', '🗓️', (n) => (n === 1 ? 'Termine une quête de la semaine' : `Termine ${n} quêtes de la semaine`),
+    [[1, 'Semaine bien remplie', 'Infatigable'], [10, 'Fidèle au poste', 'Fidèle au poste']]);
+  achSeries('divers', 'dailyPlayed', '🏁', (n) => (n === 1 ? 'Joue un défi du jour' : `Joue ${n} défis du jour`),
+    [[1, 'Défi relevé', 'Challenger'], [30, 'Habitué des défis', 'Habitué des défis'], [100, 'Maître des défis', 'Maître des défis']]);
+  achSeries('divers', 'dailyTop', '🥉', (n) => (n === 1 ? 'Monte sur le podium d’un défi du jour' : `Monte ${n} fois sur le podium d’un défi du jour`),
+    [[1, 'Sur le podium', 'Médaillé'], [10, 'Habitué des médailles', 'Collectionneur de médailles']]);
+  achSeries('divers', 'dailyWins', '🥇', (n) => (n === 1 ? 'Finis premier d’un défi du jour' : `Finis premier de ${n} défis du jour`),
+    [[1, 'Meilleur du jour', 'Numéro un'], [10, 'Intouchable', 'Intouchable']]);
 
   // Récompenses des succès (à récupérer dans l'onglet 🏅) : selon le palier de la série…
   // (egg : œuf mystère — un familier de n'importe quelle zone, Légendaire ou Mystique, voir PETS.MYSTERY_EGG)
@@ -2181,5 +2307,5 @@
   const achRewardText = (r) => [r.gold ? `${r.gold} Grêlons` : '', r.glacons ? `${r.glacons} glaçon${r.glacons > 1 ? 's' : ''}` : '',
     r.egg ? `${r.egg} œuf${r.egg > 1 ? 's' : ''} mystère` : ''].filter(Boolean).join(' + ');
 
-  return { MVP, BETS, BASTION, bastionCost, bastionCostText, bastionXp, bastionPlanZone, bastionPlanName, bastionPlanKeys, ACH_CATS, ACHIEVEMENTS, COLLECTION_SIZE, achRewardText, bastionBossCap, miniCostText, isTrophyCost, miniGrelons, WARDROBE, wardrobeItem, wardrobeSeason, wardrobeCount, wardrobeCos, miniRoomInfo, miniToolLvl, miniHarvestCap, miniWeapon, miniWeaponUnlocked, miniArmory, miniUnlockText, miniStockOf, miniCanPay, PETS, petPower, petMaxHp, petStage, petName, petSprite, petFxText, MINI, miniStats, miniUpgradeCost, miniUpgradeIds, miniJackpotMul, miniDecor, RESOURCES, RES_IDS, TOWER_RES, HARVEST, upgradeResCost, canPay, costText, TOWER_SPECS, WALLS, passiveLines, summonEffects, SUMMON_EVERY, SUMMON_RESPAWN, SUMMON_SECOND_RANK, POST_ULT, SUMMONS, SUMMON_CAP, SUMMON_CAP_MAX, SUMMON_RANK_POWER, requiredRank, summonRanks, summonText, ultUnlocked, SKILL_MODS, bonusText, isConsumable, setSize, BUILDING_VARIANTS, MODES, DIFFICULTIES, equivalentWave, eraFor, HOUSE_RESPEC_REFUND, houseSpent, HOUSE_UPGRADES, HOUSE_SPECIALS, houseCost, houseOf, houseHp, houseHeal, houseSpecial, placeBuilding, SKILLS, SKILL_TREE, INITIATION, startedBranch, SKILL_MAX_RANK, skillsOfFamily, skillPoints, skillBonus, BUILDINGS, buildingPos, BALANCE, NET, WORLD, PALETTE, CLASSES, BASE_CLASSES, CLASS_IDS, specsOf, PROGRESSION, ATTRIBUTES, ATTR_IDS, emptyAttrs, computeStats, familyOf, SLOTS, SLOT_NAMES, RARITIES, rollRarity, GLACONS, recycleValue, SETS, TEMPLATES, STAT_NAMES, canUse, itemStats, itemName, gearFor, setBonuses, itemLook, WEAPON_METAL, SET_SLOTS, SET_JEWELS, SHARDS, TRASH, GUIDE, FORGE, forgeCost, forgeShardsSpent, recycleShards, FUSION, BOSS_LOOT, STAT_WEIGHT, SLOT_BUDGET, AFFIXES, AFFIX_COUNT, JEWEL_AFFIX_COUNT, JEWEL_AFFIX_MUL, rollAffixes, itemAffixes, lineMul, forgeLines, itemPower, setTemplates, rollBossItem, AI_OPTIONS, DEFAULT_AI, CONTROL, harvestPrio, sectorOf, AUTO_EVERY, autoSlots, nextAutoSlot, hhmm, CHAT, LOOK_OPTIONS, DEFAULT_LOOK, randomLook, sanitizeLook, MOBS, MOB_IDS, BOSS_WAVES, UPGRADES, ERAS, eraOfWave };
+  return { MVP, BETS, QUESTS, questDef, DAILY, dailyDef, dailyMod, dailyRule, parisDay, parisWeek, dayNum, dayOfNum, msToParisMidnight, msToParisMonday, seededRand, BASTION, bastionCost, bastionCostText, bastionXp, bastionPlanZone, bastionPlanName, bastionPlanKeys, ACH_CATS, ACHIEVEMENTS, COLLECTION_SIZE, achRewardText, bastionBossCap, miniCostText, isTrophyCost, miniGrelons, WARDROBE, wardrobeItem, wardrobeSeason, wardrobeCount, wardrobeCos, miniRoomInfo, miniToolLvl, miniHarvestCap, miniWeapon, miniWeaponUnlocked, miniArmory, miniUnlockText, miniStockOf, miniCanPay, PETS, petPower, petMaxHp, petStage, petName, petSprite, petFxText, MINI, miniStats, miniUpgradeCost, miniUpgradeIds, miniJackpotMul, miniDecor, RESOURCES, RES_IDS, TOWER_RES, HARVEST, upgradeResCost, canPay, costText, TOWER_SPECS, WALLS, passiveLines, summonEffects, SUMMON_EVERY, SUMMON_RESPAWN, SUMMON_SECOND_RANK, POST_ULT, SUMMONS, SUMMON_CAP, SUMMON_CAP_MAX, SUMMON_RANK_POWER, requiredRank, summonRanks, summonText, ultUnlocked, SKILL_MODS, bonusText, isConsumable, setSize, BUILDING_VARIANTS, MODES, DIFFICULTIES, equivalentWave, eraFor, HOUSE_RESPEC_REFUND, houseSpent, HOUSE_UPGRADES, HOUSE_SPECIALS, houseCost, houseOf, houseHp, houseHeal, houseSpecial, placeBuilding, SKILLS, SKILL_TREE, INITIATION, startedBranch, SKILL_MAX_RANK, skillsOfFamily, skillPoints, skillBonus, BUILDINGS, buildingPos, BALANCE, NET, WORLD, PALETTE, CLASSES, BASE_CLASSES, CLASS_IDS, specsOf, PROGRESSION, ATTRIBUTES, ATTR_IDS, emptyAttrs, computeStats, familyOf, SLOTS, SLOT_NAMES, RARITIES, rollRarity, GLACONS, recycleValue, SETS, TEMPLATES, STAT_NAMES, canUse, itemStats, itemName, gearFor, setBonuses, itemLook, WEAPON_METAL, SET_SLOTS, SET_JEWELS, SHARDS, TRASH, GUIDE, FORGE, forgeCost, forgeShardsSpent, recycleShards, FUSION, BOSS_LOOT, STAT_WEIGHT, SLOT_BUDGET, AFFIXES, AFFIX_COUNT, JEWEL_AFFIX_COUNT, JEWEL_AFFIX_MUL, rollAffixes, itemAffixes, lineMul, forgeLines, itemPower, setTemplates, rollBossItem, AI_OPTIONS, DEFAULT_AI, CONTROL, harvestPrio, sectorOf, AUTO_EVERY, autoSlots, nextAutoSlot, hhmm, CHAT, LOOK_OPTIONS, DEFAULT_LOOK, randomLook, sanitizeLook, MOBS, MOB_IDS, BOSS_WAVES, UPGRADES, ERAS, eraOfWave };
 });

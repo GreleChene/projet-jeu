@@ -197,23 +197,30 @@
   const pathD = (g, i) => g.L[i + 1];
 
   /* ------------------------------ partie ------------------------------ */
-  function newGame(zone, seed, unlocked) {
+  /* rules (défi du jour, facultatif) : ban (bâtiments interdits), start (ressources de départ), castleHp (multiplicateur des PV
+   * de la tour principale), noClear (défrichage interdit), noAbil (capacités interdites) */
+  function newGame(zone, seed, unlocked, rules) {
     if (!B.ZONES[zone]) zone = 'mine';
     const map = genMap(zone, seed);
-    return {
+    const R = rules ? { id: rules.id || null, ban: (rules.ban || []).slice(), castleHp: rules.castleHp || 1, noClear: !!rules.noClear, noAbil: (rules.noAbil || []).slice() } : null;
+    const G = {
       v: 1, zone, seed: seed >>> 0, wave: 0, phase: 'build', infinite: false,
-      res: { ...B.START }, cells: map.cells, path: map.path,
+      res: { ...B.START, ...((rules && rules.start) || {}) }, cells: map.cells, path: map.path,
       castle: { c: map.castle.c, r: map.castle.r, lvl: 1, hp: B.CASTLE.hp[0] },
       b: [], nid: 1, rng: (hash('vagues') ^ (seed >>> 0)) >>> 0,
       unlocked: (unlocked || []).filter((k) => typeof k === 'string'),
       st: { kills: 0, built: 0, cleared: 0, leaked: 0, gold: 0, syn: 0 }, last: null
     };
+    if (R) { G.rules = R; G.castle.hp = castleMax(G); }
+    return G;
   }
 
   const cellAt = (G, c, r) => (inside(c, r) ? G.cells[idx(c, r)] : -1);
   const bAt = (G, c, r) => G.b.find((b) => b.c === c && b.r === r) || null;
   const byId = (G, id) => G.b.find((b) => b.id === id) || null;
-  const castleMax = (G) => B.CASTLE.hp[G.castle.lvl - 1];
+  const castleMax = (G) => Math.round(B.CASTLE.hp[G.castle.lvl - 1] * ((G.rules && G.rules.castleHp) || 1));
+  // bâtiment interdit par la contrainte du défi du jour
+  const banned = (G, t) => !!(G.rules && G.rules.ban && G.rules.ban.includes(t));
   const territory = (G) => B.CASTLE.territory[G.castle.lvl - 1];
   const inTerritory = (G, c, r) => castleDist(G.castle, c, r) <= territory(G);
   const bldgMax = (G) => B.CASTLE.bldgMax[G.castle.lvl - 1];
@@ -222,7 +229,7 @@
   function isUnlocked(G, key) {
     const [t, s] = String(key).split('/');
     const T = B.BUILDINGS[t];
-    if (!T) return false;
+    if (!T || banned(G, t)) return false;
     if (s) return !!T.specs[s] && G.unlocked.includes(key);
     return !T.plan || G.unlocked.includes(t);
   }
@@ -349,6 +356,7 @@
   function canBuild(G, t, c, r) {
     const T = B.BUILDINGS[t];
     if (!T) return 'Bâtiment inconnu';
+    if (banned(G, t)) return 'Bâtiment interdit par le défi du jour';
     if (!isUnlocked(G, t)) return `Plan à trouver sur les gardiens de la zone « ${(B.ZONES[T.zone] || {}).name} »`;
     if (!Number.isInteger(c) || !Number.isInteger(r) || !inside(c, r)) return 'Case hors de la carte';
     if (bAt(G, c, r)) return 'Case déjà occupée';
@@ -443,6 +451,7 @@
       if (!Number.isInteger(p1) || !Number.isInteger(p2) || !inside(p1, p2)) return 'Case hors de la carte';
       const cell = cellAt(G, p1, p2), C = cell === ARBRE ? B.CLEAR.arbre : cell === ROCHER ? B.CLEAR.rocher : null;
       if (!C) return 'Rien à défricher ici';
+      if (G.rules && G.rules.noClear) return 'Défrichage interdit par le défi du jour';
       if (!inTerritory(G, p1, p2)) return 'Hors du territoire : améliore la tour principale pour l’agrandir';
       if ((G.res.or || 0) < C.cost) return 'Pas assez d’or';
       G.res.or -= C.cost;
@@ -578,6 +587,7 @@
     const W = G.W, A = B.ABILITIES[id];
     if (!W || G.phase !== 'wave') return 'Aucune vague en cours';
     if (!A) return 'Capacité inconnue';
+    if (G.rules && G.rules.noAbil && G.rules.noAbil.includes(id)) return 'Capacité interdite par le défi du jour';
     if (G.castle.lvl < A.level) return `Il faut la tour principale niveau ${A.level}`;
     if ((W.abil[id] || 0) > W.tick) return 'Capacité en recharge';
     if (A.target && !(Number.isInteger(c) && Number.isInteger(r) && inside(c, r))) return 'Cible hors de la carte';
@@ -924,7 +934,7 @@
 
   return {
     HERBE, CHEMIN, ARBRE, ROCHER, FILON, TOUR, COLS, ROWS, DT, soinCost,
-    rand, hash, clone, genMap, geo, place, newGame, cellAt, bAt, byId, inside, inTerritory, castleDist, castleMax, territory, bldgMax,
+    rand, hash, clone, genMap, geo, place, newGame, cellAt, bAt, byId, inside, inTerritory, castleDist, castleMax, banned, territory, bldgMax,
     isUnlocked, canPay, canBuild, upgradeError, specError, sellValue, castleUpError, act, continueInfinite,
     stats, castleStats, synergiesOf, synergiesGiven, synLinks, preview, rallyCell, neighbors,
     waveSpec, wavePreview, hpMul, launch, step, useAbility, runWave, income, info

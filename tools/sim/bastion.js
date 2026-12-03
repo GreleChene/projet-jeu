@@ -4,6 +4,7 @@
  * la durée des vagues et les ressources restantes. Chaque vague est aussi rejouée comme le fait le serveur
  * (même état de départ) pour vérifier que le résultat est identique.
  *   node tools/sim/bastion.js [--zone=champ|foret|mine|tous] [--n=20] [--plans=aucun|zone|tous|catapulte,archers/elite…] [--infini=40] [--detail]
+ *   node tools/sim/bastion.js --defi[=AAAA-MM-JJ] [--n=20] [--infini=80] → défis du jour (N jours : zone, carte, tous les plans, contrainte)
  * Le bot (joueur moyen) : scieries et carrières près des arbres et des rochers, marchés collés à la production,
  * tours sur les cases qui couvrent le plus de chemin, améliorations régulières, tour principale aux manches 4, 9, 15 et 22,
  * phare dès que les camouflés arrivent, quelques barricades, spécialisations dès que possible.
@@ -43,7 +44,9 @@ function decide(G) {
   // type de la prochaine tour : catapultes limitées (elles ne touchent pas les volants), mages dès qu'ils sont là
   const fliers = !!B.ZONES[G.zone].roster.volant;
   const nCat = towers.filter((b) => b.t === 'catapulte').length, nMage = towers.filter((b) => b.t === 'mage').length;
-  const nextKind = () => (BS.isUnlocked(G, 'mage') && nMage < towers.length / 3 ? 'mage' : BS.isUnlocked(G, 'catapulte') && nCat < towers.length / (fliers ? 5 : 3) ? 'catapulte' : 'archers');
+  const pick = () => (BS.isUnlocked(G, 'mage') && nMage < towers.length / 3 ? 'mage' : BS.isUnlocked(G, 'catapulte') && nCat < towers.length / (fliers ? 5 : 3) ? 'catapulte' : 'archers');
+  // tour interdite par le défi du jour : une autre tour d'attaque disponible
+  const nextKind = () => { const k = pick(); return BS.isUnlocked(G, k) ? k : ['mage', 'catapulte', 'archers'].find((t) => BS.isUnlocked(G, t)) || k; };
   const kinds = [nextKind()];
   const leaking = G.last ? G.last.leaked : 0;
   const tower = (extraScore) => {
@@ -105,8 +108,8 @@ function abilities(G, used) {
   for (const id of ['colere', 'pluie', 'gel']) if (ready(id)) { use(id, c, r); break; }
 }
 
-function play(zone, seed) {
-  const G = BS.newGame(zone, seed, unlockedFor(zone));
+function play(zone, seed, rule) {
+  const G = rule ? BS.newGame(zone, seed, GD.bastionPlanKeys(), rule) : BS.newGame(zone, seed, unlockedFor(zone));
   let simTime = 0, diverged = 0;
   const per = [];
   for (;;) {
@@ -127,6 +130,19 @@ function play(zone, seed) {
 
 if (require.main !== module) { module.exports = { play, decide }; return; }
 const med = (a) => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
+if (A.defi) {
+  // défis du jour : la zone, la carte et la contrainte de chaque jour, tous les plans ; score = manche survécue (mode infini compris)
+  const d0 = GD.dayNum(A.defi === true ? GD.parisDay() : A.defi), rows = [];
+  for (let i = 0; i < N; i++) {
+    const D = GD.dailyDef(GD.dayOfNum(d0 + i)), R = GD.dailyRule(D.bastion.rule), r = play(D.bastion.zone, D.bastion.seed, R);
+    const score = r.G.wave;
+    rows.push({ R, score, diverged: r.diverged });
+    console.log(`  ${D.day} ${B.ZONES[D.bastion.zone].icon} ${R.icon} ${R.name.padEnd(20)} → manche ${String(score).padStart(2)} · ${(r.simTime / 60).toFixed(0)} min (×1) · rejeu différent : ${r.diverged}`);
+  }
+  console.log(`\nDéfis du Bastion : manche médiane ${med(rows.map((r) => r.score))} (min ${Math.min(...rows.map((r) => r.score))}, max ${Math.max(...rows.map((r) => r.score))}) · rejeu serveur différent : ${rows.reduce((a, r) => a + r.diverged, 0)}`);
+  for (const R of GD.DAILY.BASTION_RULES) { const l = rows.filter((r) => r.R.id === R.id).map((r) => r.score); if (l.length) console.log(`  ${R.name.padEnd(20)} : manche médiane ${med(l)} (${l.length})`); }
+  return;
+}
 for (const zone of ZONES) {
   const res = [];
   const t0 = Date.now();

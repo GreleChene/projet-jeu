@@ -254,6 +254,8 @@
           el('span', { class: 'chip gold' }, `${hail} ${gold} Grêlons`),
           el('span', { class: 'chip' }, `📜 ${S.unlocked.length} / ${GD.bastionPlanKeys().length} plans`),
           el('span', { class: 'chip' }, `🎮 ${S.games} partie${S.games > 1 ? 's' : ''}`))),
+      el('div', { class: 'panel row bs-daily' }, el('span', {}, '📅 Chaque jour, un défi du Bastion : même carte et tous les plans pour tout le monde, avec une contrainte. Gratuit, un essai par jour.'),
+        el('span', { class: 'spacer' }), el('button', { class: 'small', onclick: () => $('#tabs [data-tab="daily"]').click() }, 'Voir le défi du jour')),
       el('div', { class: 'grid three' }, ...cards),
       plansPanel(),
       el('p', { class: 'small muted' }, '🏆 Le classement des meilleurs bastions est dans l’onglet Classement (rubrique 👥 Communauté).'),
@@ -364,8 +366,10 @@
     const canvas = el('canvas', { class: 'bs-canvas', width: MW, height: MH });
     V.canvas = canvas; V.ctx = canvas.getContext('2d');
     bindInput(canvas);
+    const rule = run.daily && run.G.rules ? GD.dailyRule(run.G.rules.id) : null;
     const top = el('div', { class: 'bs-top' },
       el('b', { class: 'bs-zone' }, `${Z.icon} ${Z.name}`),
+      rule ? el('span', { class: 'chip gold', title: `Défi du jour (un seul essai, score = manche survécue) : ${rule.desc}` }, `📅 Défi · ${rule.icon} ${rule.name}`) : '',
       el('span', { class: 'chip', id: 'bsWave' }), el('span', { class: 'chip gold', id: 'bsOr' }), el('span', { class: 'chip', id: 'bsBois' }), el('span', { class: 'chip', id: 'bsPierre' }),
       el('div', { class: 'bs-hp' }, el('span', { class: 'small' }, '🏰'), el('div', { class: 'bar' }, el('span', { id: 'bsHpBar' }), el('div', { class: 'label', id: 'bsHpLabel' }))),
       el('span', { class: 'spacer' }),
@@ -1123,7 +1127,7 @@
     const rows = [], locked = [];
     for (const [cat, Cat] of Object.entries(B.CATS)) {
       const list = types.filter(([t, T]) => T.cat === cat && BS.isUnlocked(G, t));
-      locked.push(...types.filter(([t, T]) => T.cat === cat && !BS.isUnlocked(G, t)).map(([t, T]) => (S.unlocked.includes(t) ? `${T.name} (📜 trouvé : à la prochaine partie)` : `${T.name} (${B.ZONES[T.zone].icon} ${B.ZONES[T.zone].name})`)));
+      locked.push(...types.filter(([t, T]) => T.cat === cat && !BS.isUnlocked(G, t)).map(([t, T]) => (BS.banned(G, t) ? `${T.name} (🚫 interdit par le défi du jour)` : S.unlocked.includes(t) ? `${T.name} (📜 trouvé : à la prochaine partie)` : `${T.name} (${B.ZONES[T.zone].icon} ${B.ZONES[T.zone].name})`)));
       if (!list.length) continue;
       rows.push(el('div', { class: 'bs-cat small' }, `${Cat.icon} ${Cat.name}`));
       for (const [t, T] of list) {
@@ -1133,7 +1137,7 @@
       }
     }
     if (rows.length) out.push(el('div', { class: 'bs-opts' }, ...rows));
-    if (locked.length) out.push(el('p', { class: 'small muted' }, `🔒 Plans à trouver : ${locked.join(', ')}.`));
+    if (locked.length) out.push(el('p', { class: 'small muted' }, `${G.rules ? '🔒 Indisponible' : '🔒 Plans à trouver'} : ${locked.join(', ')}.`));
     return out;
   }
 
@@ -1148,8 +1152,9 @@
     const run = S.run;
     Sound.stopMusic(); Sound.play('victory');
     overlay([
-      el('h3', {}, '🏆 Victoire !'),
+      el('h3', {}, run.daily ? '🏆 Défi réussi !' : '🏆 Victoire !'),
       el('p', {}, `Ton bastion a tenu ${B.WIN_WAVE} manches dans la zone « ${B.ZONES[run.zone].name} ».`),
+      run.daily ? el('p', { class: 'small' }, '📅 Défi du jour : chaque manche de plus en mode infini te fait monter au classement du jour.') : '',
       el('p', { class: 'small muted' }, 'Tu peux continuer en mode infini (les vagues deviennent de plus en plus dures, ton record compte pour le classement) ou terminer la partie et recevoir tes récompenses.'),
       el('div', { class: 'mini-panel-btns' },
         el('button', { class: 'primary', onclick: () => { $('#bsOverlay').classList.add('hidden'); send('/api/bastion/act', { action: 'continue' }); } }, '♾️ Continuer (mode infini)'),
@@ -1165,10 +1170,12 @@
       el('p', {}, `Ton bastion a tenu ${o.wave} manche${o.wave > 1 ? 's' : ''}${o.reason === 'lost' ? ` (tombé à la manche ${o.lostAt}${o.won ? ', en mode infini' : ''})` : ''}.`),
       el('div', { class: 'reward-list' },
         line('✨', 'Expérience', `+${o.xp} XP`), o.levels ? line('⬆️', 'Niveaux gagnés', `+${o.levels}`) : '',
-        line('📜', 'Plans trouvés', o.found && o.found.length ? o.found.map((k) => GD.bastionPlanName(k)).join(', ') : 'aucun'), o.eggs ? line('🥚', 'Œufs de familier', `+${o.eggs}`) : '',
-        line('🌨️', 'Grêlons', o.refunded ? `${B.REFUND} remboursés` : 'non remboursés'), o.glacons ? line('🧊', 'Glaçons (mode infini)', `+${o.glacons}`) : '',
+        o.daily ? line('📅', 'Défi du jour', `manche ${o.wave} au classement`) : line('📜', 'Plans trouvés', o.found && o.found.length ? o.found.map((k) => GD.bastionPlanName(k)).join(', ') : 'aucun'), o.eggs ? line('🥚', 'Œufs de familier', `+${o.eggs}`) : '',
+        o.daily ? '' : line('🌨️', 'Grêlons', o.refunded ? `${B.REFUND} remboursés` : 'non remboursés'), o.glacons ? line('🧊', 'Glaçons (mode infini)', `+${o.glacons}`) : '',
         line('💀', 'Monstres vaincus', String(o.kills)), line('🔨', 'Bâtiments construits', String(o.built)), line('🔗', 'Synergies (au plus)', String(o.syn))),
-      el('div', { class: 'mini-panel-btns' }, el('span', { class: 'spacer' }), el('button', { class: 'primary', onclick: () => { V = null; send('/api/bastion/act', { action: 'close' }); } }, 'Retour au Bastion'))
+      el('div', { class: 'mini-panel-btns' }, el('span', { class: 'spacer' }),
+        o.daily ? el('button', { onclick: async () => { V = null; await send('/api/bastion/act', { action: 'close' }); $('#tabs [data-tab="daily"]').click(); } }, '📅 Classement du jour') : '',
+        el('button', { class: 'primary', onclick: () => { V = null; send('/api/bastion/act', { action: 'close' }); } }, 'Retour au Bastion'))
     ]);
   }
 

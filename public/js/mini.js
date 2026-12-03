@@ -378,6 +378,8 @@
     const T = state.trophies || {};
     const skip = el('input', { type: 'checkbox', checked: hvSkip(), onchange: (e) => setHvSkip(e.target.checked) });
     return el('div', {},
+      el('div', { class: 'panel row bs-daily' }, el('span', {}, '📅 Chaque jour, un défi d’expédition : mêmes salles, même arme et même héros pour tout le monde, avec une contrainte. Gratuit (sans énergie), un essai par jour.'),
+        el('span', { class: 'spacer' }), el('button', { class: 'small', onclick: () => $('#tabs [data-tab="daily"]').click() }, 'Voir le défi du jour')),
       el('div', { class: 'grid three' }, ...cards),
       el('div', { class: 'panel small' }, el('label', { class: 'fz-skip' }, skip, ' ⚡ Récolte rapide (sans mini-jeu) : un clic maintenu récolte coup après coup, rendement normal (×1), sans bonus — pratique sur téléphone')),
       armoryPanel(),
@@ -585,7 +587,8 @@
     return el('div', { class: 'panel mini-run' },
       el('div', { class: 'mini-runbar' },
         el('b', {}, `${mode.icon} ${mode.name}`), G.decorEl,
-        el('span', { class: 'small muted' }, `🏆 record : salle ${G.prevBest}`),
+        r.daily ? el('span', { class: 'chip gold', title: `Défi du jour (un seul essai, score = salle atteinte) : ${GD.dailyMod(r.mod).desc}` }, `📅 Défi · ${GD.dailyMod(r.mod).icon} ${GD.dailyMod(r.mod).name}`)
+          : el('span', { class: 'small muted' }, `🏆 record : salle ${G.prevBest}`),
         el('span', { class: 'spacer' }),
         el('button', { onclick: () => { if (G.panel === 'help') closePanel(); else if (!G.panel) openHelp(false); } }, '⏸️ Pause · commandes'),
         el('button', { title: 'Plein écran', onclick: fullscreen }, '⛶')),
@@ -776,11 +779,14 @@
     showOverlay(el('div', { class: 'mini-panel' },
       el('h3', {}, o.dead ? '💀 Ton héros est tombé' : '🏁 De retour à la base !'),
       el('div', { class: 'small' }, `Salle ${o.room} · ${o.kills} monstre${o.kills > 1 ? 's' : ''} vaincu${o.kills > 1 ? 's' : ''} · +${o.xp} XP${o.grelons ? ` · +${o.grelons} 🌨️` : ''}${o.levels ? ` · +${o.levels} niveau${o.levels > 1 ? 'x' : ''} !` : ''}`),
-      o.room > G.prevBest ? el('div', { class: 'small', style: 'color:var(--gold)' }, `🏆 Nouveau record de profondeur : salle ${o.room} !`) : '',
+      r.daily ? el('div', { class: 'small', style: 'color:var(--gold)' }, `📅 Défi du jour : salle ${o.room} enregistrée au classement du jour.`)
+        : o.room > G.prevBest ? el('div', { class: 'small', style: 'color:var(--gold)' }, `🏆 Nouveau record de profondeur : salle ${o.room} !`) : '',
       part('Mis à l’abri :', o.banked) || el('div', { class: 'small muted' }, 'Rien n’a été mis à l’abri.'),
       part('Perdu :', o.lost),
       ...(o.petUps || []).map((u) => el('div', { class: 'small', style: 'color:var(--gold)' }, `🐾 ${u.name} passe niveau ${u.level}${u.evolved ? ' et évolue !' : ' !'}`)),
-      el('div', { class: 'mini-panel-btns' }, el('span', { class: 'spacer' }), el('button', { class: 'primary', onclick: closeRun }, 'Retour au camp'))));
+      el('div', { class: 'mini-panel-btns' }, el('span', { class: 'spacer' }),
+        r.daily ? el('button', { onclick: async () => { await closeRun(); $('#tabs [data-tab="daily"]').click(); } }, '📅 Classement du jour') : '',
+        el('button', { class: 'primary', onclick: closeRun }, 'Retour au camp'))));
   }
   async function closeRun() {
     try {

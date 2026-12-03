@@ -82,6 +82,7 @@ module.exports = {
     }
     u.gold = (u.gold || 0) + back - amt;
     M[u.id] = [pick, amt];
+    if (!back) achLib.add(u, 'bets'); // paris faits (quêtes du jour)
     this.db.markDirty();
     return { ok: true, text: `🎲 Pari enregistré : ${amt} Grêlons sur « ${this.pickLabel(b, market, pick)} »${back ? ` (ta mise précédente de ${back} t’est rendue)` : ''}.` };
   },

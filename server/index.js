@@ -16,9 +16,13 @@ const ach = require('./achievements');
 const PF = require('./profile'); // notifications gardées, historique des parties, guide des débuts
 const AC = require('./anticheat');
 const wardrobe = require('./wardrobe'); // garde-robe : cosmétiques
+const daily = require('./daily'); // défis du jour (graine partagée, classement du jour)
+const quests = require('./quests'); // quêtes du jour et de la semaine
 const GD = require('../shared/constants');
 
 db.load();
+daily.init(db, (id, text) => notify(id, text));
+quests.onAuto = (u, text) => notify(u.id, text);
 // anti-triche : sel secret pour hacher les adresses IP (jamais enregistrées en clair)
 if (!db.data.settings.ipSalt) { db.data.settings.ipSalt = require('crypto').randomBytes(16).toString('hex'); db.markDirty(); }
 AC.setSalt(db.data.settings.ipSalt);
@@ -116,7 +120,19 @@ function todoOf(u) {
   const now = Date.now(), M = GD.MINI, m = u.mini || {};
   const energy = m.energy === undefined ? M.ENERGY_MAX : Math.min(M.ENERGY_MAX, m.energy + Math.floor((now - (m.energyAt || now)) / (M.ENERGY_HOURS * 3600e3)));
   const eggsReady = ((u.pets && u.pets.eggs) || []).filter((e) => e.hatchAt <= now).length;
-  return { energyFull: energy >= M.ENERGY_MAX, energy, eggsReady };
+  return { energyFull: energy >= M.ENERGY_MAX, energy, eggsReady, quests: quests.ready(u, now), daily: dailyTodo(u, now) };
+}
+// quêtes du joueur (nouveau tirage au changement de jour : enregistré tout de suite, sinon la progression repartirait de zéro)
+function questsOf(u) {
+  const key = (q) => (q ? `${q.day}|${q.week}` : '');
+  const before = key(u.quests), out = quests.publicState(u);
+  if (key(u.quests) !== before) db.markDirty();
+  return out;
+}
+// défis du jour pas encore joués aujourd'hui (pastille de l'onglet 📅 Du jour)
+function dailyTodo(u, now) {
+  const D = daily.data(now);
+  return D ? daily.KINDS.filter((k) => !D[k][u.id]).length : 0;
 }
 // Garde-robe : cosmétiques mérités (succès, boss, abonnement) débloqués, une notification groupée
 function wardrobeSync(u) {
@@ -136,7 +152,7 @@ function publicUser(u) {
     incomingTrades: db.data.trades.filter((t) => t.toId === u.id).length,
     todo: todoOf(u), notifs: (u.notifs || []).slice(-30), notifSeen: u.notifSeen || 0, runLog: (u.runLog || []).slice(-20), guide: PF.guideState(u),
     trash: (EQ.purgeTrash(u), u.trash).map((x) => ({ ...x.it, gold: x.gold, shards: x.shards, trashAt: x.at })),
-    ach: ach.publicState(u), title: ach.titleOf(u), wardrobe: wardrobe.publicState(u)
+    ach: ach.publicState(u), title: ach.titleOf(u), wardrobe: wardrobe.publicState(u), quests: questsOf(u)
   };
 }
 
@@ -327,6 +343,41 @@ app.post('/api/bastion/act', auth, (req, res) => {
   if (a === 'end') return bastionReply(res, u, () => bastion.endWave(u, opts));
   bastionReply(res, u, () => { bastion.act(u, a, opts); });
 });
+
+/* ============================== Du jour : défis à graine partagée, quêtes ============================== */
+app.get('/api/daily', auth, (req, res) => res.json({ daily: daily.publicState(req.user) }));
+// lancer un défi du jour (kind : mini | bastion) : un seul essai par jour ; la partie se joue ensuite dans son onglet
+app.post('/api/daily/start', auth, (req, res) => {
+  const u = req.user, kind = String((req.body || {}).kind || '');
+  try {
+    const def = daily.begin(u, kind);
+    if (kind === 'mini') mini.start(u, null, db.gearOf(u), { daily: { ...def.mini, day: def.day } });
+    else bastion.start(u, null, { daily: { ...def.bastion, day: def.day } });
+    db.markDirty();
+    res.json({ ok: true, kind, daily: daily.publicState(u), user: publicUser(u) });
+  } catch (e) {
+    if (e instanceof daily.DailyError || e instanceof mini.MiniError || e instanceof bastion.BastionError) return res.status(400).json({ error: e.message });
+    throw e;
+  }
+});
+function questReply(res, u, fn) {
+  try {
+    const out = fn();
+    db.markDirty();
+    res.json({ ...(out || {}), user: publicUser(u) });
+  } catch (e) {
+    if (e instanceof quests.QuestError) return res.status(400).json({ error: e.message });
+    throw e;
+  }
+}
+// récupérer une quête : which = 0-2 (quêtes du jour), 'week' ou 'tous'
+app.post('/api/quests/claim', auth, (req, res) => questReply(res, req.user, () => {
+  const w = (req.body || {}).which;
+  return { gain: quests.claim(req.user, w === 'week' || w === 'tous' ? w : Number(w)) };
+}));
+app.post('/api/quests/reroll', auth, (req, res) => questReply(res, req.user, () => ({ quest: quests.reroll(req.user, Number((req.body || {}).i)) })));
+// changement de jour : le classement du jour se ferme à minuit (heure de Paris), même sans visite
+setInterval(() => { try { daily.data(); } catch (e) { console.warn('Défis du jour :', e.message); } }, 30e3).unref();
 
 /* ============================== Améliorations d'habitation ============================== */
 app.post('/api/me/house', auth, (req, res) => {

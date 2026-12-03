@@ -141,6 +141,7 @@
     if (b.dataset.tab === 'ach') { markAchSeen(); renderAch(); }
     if (b.dataset.tab === 'market') loadMarket();
     if (b.dataset.tab === 'mini' && window.MiniGames) window.MiniGames.open();
+    if (b.dataset.tab === 'daily' && window.DailyTab) window.DailyTab.open();
     if (b.dataset.tab === 'bastion' && window.BastionGame) window.BastionGame.open();
     if ((b.dataset.tab === 'conseil' || b.dataset.tab === 'battle') && window.Conseil) window.Conseil.opened(b.dataset.tab);
   }));
@@ -301,6 +302,7 @@
     renderStats();
     renderAch();
     if (window.WardrobeTab) window.WardrobeTab.render(); // onglet Garde-robe (et sa pastille)
+    if (window.DailyTab) window.DailyTab.render(); // onglet Du jour (quêtes, défis) et sa pastille
   }
 
   /* ============================== Bataille ============================== */
@@ -1885,6 +1887,11 @@
         'Entre deux manches, l’entracte dure 15 s (30 s avant une manche de boss). Le stream y montre le MVP de la manche : le joueur qui a fait le plus de dégâts (invocations comprises), le meilleur soigneur et le meilleur récolteur (à partir de 2 joueurs ; les bots ne comptent pas). L’écran de fin montre les moments forts de la partie.',
         `Avant une manche de boss, tout le monde peut parier des Grêlons (panneau en haut de la page, ou !parie tient 50 / !parie tombe 50 / !parie <pseudo> 50 dans le chat Twitch avec un compte lié) : la tour tient-elle, et qui fera le plus de dégâts pendant la manche du boss ? Mise de ${GD.BETS.MIN} à ${GD.BETS.MAX} Grêlons par question.`,
         'Pari mutuel : les gagnants d’une question se partagent toutes ses mises au prorata de leur mise ; si personne n’a vu juste, tout est rendu. Un héros en jeu ne peut pas parier que sa tour tombe. Résultat en notification 🔔.'
+      ])),
+      sec('📅 Du jour : quêtes et défis', ul([
+        `Chaque jour à minuit (heure de Paris), 3 nouvelles quêtes (une par catégorie : défense de tour, expéditions, autour du jeu), ${GD.QUESTS.REWARD.day.gold} Grêlons chacune, +${GD.QUESTS.REWARD.all.glacons} glaçon pour les 3. Chaque lundi, une quête de la semaine plus longue (${GD.QUESTS.REWARD.week.gold} Grêlons + ${GD.QUESTS.REWARD.week.glacons} glaçons). Une quête pas finie peut être changée une fois par jour ; une quête finie mais oubliée est récupérée toute seule le lendemain.`,
+        'Défis du jour : une expédition et une partie de Bastion identiques pour tout le monde (même graine). Expédition : même zone, mêmes salles, même arme et même héros (améliorations imposées, sans familier), avec une contrainte. Bastion : même zone, même carte, tous les plans, avec une contrainte (un bâtiment interdit, moins d’or, tour fragile…).',
+        `Un seul essai par défi et par jour, gratuit (ni énergie, ni Grêlons). Score : la salle atteinte ou la manche survécue (mode infini compris), puis les monstres vaincus. Le classement ferme à minuit : 🥇 ${GD.DAILY.PODIUM[0].gold} Grêlons + ${GD.DAILY.PODIUM[0].glacons} glaçon, 🥈 ${GD.DAILY.PODIUM[1].gold}, 🥉 ${GD.DAILY.PODIUM[2].gold} (une place ne rapporte que si elle bat au moins un autre joueur). Le défi ne compte pas pour les records des mini-jeux et du Bastion, ni pour les plans.`
       ])),
       // pas de détails sur l'évolution du terrain ni sur les boss : c'est une surprise pour les joueurs
       sec('🌍 Le monde', el('p', {}, 'Le monde autour de la tour ne restera pas longtemps paisible… À vous de découvrir ce qui vous attend.'))

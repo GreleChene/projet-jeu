@@ -3,7 +3,9 @@
  * Mini-jeux en temps réel : un bot joue des expéditions complètes (moteur shared/expedition.js + serveur server/mini.js)
  * et mesure la salle atteinte, les morts, ce qui est rapporté (ressources, butins) et la durée.
  *   node tools/sim/minijeux.js [--mode=mine|foret|champ|tous] [--n=30] [--arme=epee] [--parade=0.4] [--adresse=0.6]
- *                              [--rapide] [--familiers=k_loup,araignee:3] [--rentrer=15]
+ *                              [--rapide] [--familiers=k_loup,araignee:3] [--rentrer=15] [--defi[=AAAA-MM-JJ]]
+ * --defi : défis du jour (server/daily.js) — N jours à partir de la date donnée (aujourd'hui par défaut), chacun avec son
+ *   zone, son arme, son héros imposé et sa contrainte ; repère : un joueur moyen atteint ≈ salles 8-15, la mort reste probable.
  * Le bot : se bat contre le monstre le plus proche (compétence dès qu'elle est prête), lève le bouclier au bon moment,
  * roule (Espace) pour esquiver les attaques annoncées des gardiens ou quand ses PV sont bas,
  * avec une probabilité --parade (habileté du joueur) ; récolte en jouant aux mini-jeux de récolte avec l'habileté --adresse
@@ -43,10 +45,10 @@ function makeUser(tier) {
 }
 
 // Une expédition complète
-function expedition(mode, tier) {
+function expedition(mode, tier, D) {
   const u = makeUser(tier);
   let now = 1e12;
-  const run = mini.start(u, mode, {}, { now });
+  const run = D ? mini.start(u, null, {}, { now, daily: { ...D.mini, day: D.day } }) : mini.start(u, mode, {}, { now });
   const st = { deposits: 0, sends: 0, parries: 0, hurt: 0, roomTime: 0, games: 0, quality: 0, felled: 0, wrath: 0, events: 0, trades: 0, rabbits: 0, rocks: 0 };
   let s = null, roomNo = 0;
   const report = () => ({ k: [...s.killed], ops: s.ops.splice(0), hp: Math.round(s.hero.hp), pets: s.pets.map((p) => Math.max(0, Math.round(p.hp))), zc: { ...s.zc } });
@@ -55,8 +57,8 @@ function expedition(mode, tier) {
   function build() {
     const room = X.genRoom(run.mode, run.seed, run.room, run.gen);
     s = X.createSim({ room, weapon: run.weapon, tool: run.tool, hvSkip: FAST, hp: run.hp, max: run.max, dmg: run.dmg, crit: run.crit, armor: run.armor, shield: run.shield, speed: run.speed, haste: run.haste, stamina: run.stamina,
-      buff: { dmg: run.buff.dmg, crit: run.buff.crit }, pets: clone(run.pets), potions: run.potions, bag: clone(run.bag), bagCap: X.bagCap(u.mini.up, run.pets),
-      cart: { items: clone(run.cart.items), cap: X.cartCap(u.mini.up), here: !run.cart.back, skin: run.cart.skin },
+      buff: { dmg: run.buff.dmg, crit: run.buff.crit }, pets: clone(run.pets), potions: run.potions, bag: clone(run.bag), bagCap: X.bagCap(run.up || u.mini.up, run.pets),
+      cart: { items: clone(run.cart.items), cap: X.cartCap(run.up || u.mini.up), here: !run.cart.back, skin: run.cart.skin },
       killed: run.cur.killed, harv: run.cur.harv, picked: run.cur.picked, extra: run.cur.extra, rewardDone: run.cur.reward === 'done' });
     roomNo = run.room;
     if (room.event) st.events++;
@@ -268,6 +270,20 @@ function goSafe(s, inp, go, x, y, stop) {
 }
 
 console.log(`Bot : ${M.WEAPONS[WEAPON].icon} ${M.WEAPONS[WEAPON].name}, parade réussie ${Math.round(PARRY * 100)} %, ${FAST ? 'récolte rapide (sans mini-jeu)' : `adresse aux mini-jeux de récolte ${Math.round(SKILL * 100)} %`}${PETS.length ? `, familiers ${PETS.join(' + ')}` : ''}${isFinite(HOME_AT) ? `, rentre à la salle ${HOME_AT}` : ''} · ${N} expéditions par ligne`);
+if (A.defi) {
+  // défis du jour : une expédition par jour (le héros, l'arme et la contrainte du jour ; tier sans effet)
+  const d0 = GD.dayNum(A.defi === true ? GD.parisDay() : A.defi), rs = [];
+  for (let i = 0; i < N; i++) {
+    const D = GD.dailyDef(GD.dayOfNum(d0 + i)), r = expedition(D.mini.mode, 0, D);
+    rs.push({ ...r, D });
+    console.log(`  ${D.day} ${M.MODES[D.mini.mode].icon} ${M.WEAPONS[D.mini.weapon].icon} ${M.WEAPONS[D.mini.weapon].name.padEnd(20)} ${GD.dailyMod(D.mini.mod).name.padEnd(14)} → salle ${String(r.room).padStart(2)} ${r.dead ? '💀' : '🏠'} · ${r.kills} monstres · ${r.minutes.toFixed(1)} min${r.alerts.length ? ` · ⚠️ ${r.alerts.slice(0, 2).join(' | ')}` : ''}`);
+  }
+  const rooms = rs.map((r) => r.room).sort((a, b) => a - b);
+  console.log(`
+Défis du jour : salle moy. ${(rooms.reduce((a, b) => a + b, 0) / N).toFixed(1)} (méd. ${rooms[N >> 1]}, min ${rooms[0]}, max ${rooms[N - 1]}) · morts ${Math.round((100 * rs.filter((r) => r.dead).length) / N)} % · alertes anti-triche : ${rs.filter((r) => r.alerts.length).length}`);
+  for (const id of GD.DAILY.MINI_MODS.map((m) => m.id)) { const l = rs.filter((r) => r.D.mini.mod === id).map((r) => r.room); if (l.length) console.log(`  ${GD.dailyMod(id).name.padEnd(14)} : salle moy. ${(l.reduce((a, b) => a + b, 0) / l.length).toFixed(1)} (${l.length})`); }
+  return;
+}
 for (const mode of MODES) {
   const R = GD.MINI.MODES[mode], icon = GD.RESOURCES[R.res].icon, loot = M.TROPHIES[R.loot];
   console.log(`\n${R.icon} ${R.name}`);

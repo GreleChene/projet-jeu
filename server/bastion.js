@@ -10,6 +10,9 @@
  *   - récompenses : XP (manches gagnées, versée en fin de partie), plans (chaque gardien lâche des plans de SA zone, tirés au
  *     hasard parmi ceux qui ne sont pas encore trouvés : jamais de doublon ; +1 à la première victoire dans une zone),
  *     œufs de familier (15 % à chaque manche de gardien). Aucune ressource des mini-jeux.
+ *   - défi du jour (server/daily.js) : gratuit, une fois par jour ; même zone, même carte et tous les plans pour tout le monde,
+ *     avec une contrainte (GD.DAILY.BASTION_RULES → G.rules) ; score = manche survécue (classement du jour) ; seulement de
+ *     l'XP (ni plans, ni œufs, ni glaçons, ni remboursement) et ne compte ni pour les records ni pour les zones débloquées.
  * État : u.bastion = { run, best (meilleure manche survécue par zone), wins, unlocked (plans trouvés), games }.
  */
 const GD = require('../shared/constants');
@@ -17,6 +20,7 @@ const BS = require('../shared/bastion');
 const pets = require('./pets');
 const ach = require('./achievements');
 const AC = require('./anticheat');
+const daily = require('./daily');
 const B = GD.BASTION;
 const MAX_SPEED = Math.max(...B.SPEEDS);
 
@@ -68,18 +72,28 @@ function grantPlans(u, S, run, keys) {
   if (keys.length) ach.add(u, 'bastionPlans', keys.length);
 }
 
+// opts.daily : défi du jour (définition GD.dailyDef(jour).bastion + jour) — zone, carte, plans et contrainte imposés, gratuit
 function start(u, zone, opts = {}) {
-  const now = opts.now || Date.now(), rnd = opts.rnd || Math.random;
+  const now = opts.now || Date.now(), rnd = opts.rnd || Math.random, D = opts.daily || null;
   const S = ensure(u);
+  if (D) zone = D.zone;
   if (!B.ZONES[zone]) fail('Zone inconnue');
-  if (!zoneOpen(S, zone)) fail(`Gagne d’abord une partie dans la zone « ${B.ZONES[B.ZONES[zone].unlock].name} »`);
-  if (live(S)) fail('Une partie est déjà en cours : reprends-la ou abandonne-la');
-  if ((u.gold || 0) < B.PRICE) fail(`Il faut ${B.PRICE} Grêlons pour lancer une partie`);
-  u.gold -= B.PRICE;
-  const seed = Math.floor(rnd() * 2147483647) >>> 0;
-  S.run = { v: 2, zone, G: BS.newGame(zone, seed, S.unlocked), nops: 0, abil: [], launchAt: 0, startedAt: now, xp: 0, found: [], eggs: 0, refunded: false, log: [], over: null, next: null };
+  if (!D && !zoneOpen(S, zone)) fail(`Gagne d’abord une partie dans la zone « ${B.ZONES[B.ZONES[zone].unlock].name} »`);
+  if (live(S)) fail(D ? 'Termine ou abandonne d’abord ta partie de Bastion en cours' : 'Une partie est déjà en cours : reprends-la ou abandonne-la');
+  if (!D && (u.gold || 0) < B.PRICE) fail(`Il faut ${B.PRICE} Grêlons pour lancer une partie`);
+  if (!D) u.gold -= B.PRICE;
+  const seed = D ? D.seed : Math.floor(rnd() * 2147483647) >>> 0, rule = D ? GD.dailyRule(D.rule) : null;
+  const G = D ? BS.newGame(zone, seed, GD.bastionPlanKeys(), rule) : BS.newGame(zone, seed, S.unlocked);
+  S.run = { v: 2, zone, G, nops: 0, abil: [], launchAt: 0, startedAt: now, xp: 0, found: [], eggs: 0, refunded: false, log: [], over: null, next: null };
+  if (D) {
+    S.run.daily = D.day; S.run.refunded = true; // rien à rembourser
+    daily.started(u, 'bastion', D.day, now);
+    log(S.run, `📅 Défi du jour · ${rule.icon} ${rule.name} : ${rule.desc}`);
+  }
   return S.run;
 }
+// défi du jour : score (manche survécue) enregistré au fil de la partie
+const dailyRecord = (u, run, done) => { if (run.daily) daily.record(u, 'bastion', run.daily, run.G.wave, run.G.st.kills, done); };
 
 // Actions de construction (dans l'ordre) ; from = nombre d'actions déjà appliquées selon la page (renvoi sans doublon)
 function applyOps(u, from, list, now = Date.now()) {
@@ -146,6 +160,11 @@ function afterWave(u, S, run, opts = {}) {
   if (G.phase === 'over') { finish(u, S, run, 'lost', opts); return; }
   const w = G.wave, Z = B.ZONES[run.zone];
   run.xp += GD.bastionXp(run.zone, w);
+  if (run.daily) { // défi du jour : seulement l'XP et le score
+    dailyRecord(u, run, false);
+    if (G.phase === 'won') log(run, `Manche ${B.WIN_WAVE} survécue : défi réussi ! Continue en mode infini pour monter au classement.`);
+    return;
+  }
   S.best[run.zone] = Math.max(S.best[run.zone] || 0, w);
   if (w % 10 === 0) { // gardien vaincu : un œuf de familier (15 %) OU des plans de la zone (jamais en double, plafond par gardien)
     const idx = (w / 10 - 1) % Z.bosses.length, gk = `${run.zone}:${idx}`, gname = (GD.MOBS[Z.bosses[idx]] || {}).name || 'Le gardien';
@@ -187,8 +206,9 @@ function finish(u, S, run, reason, opts = {}) {
   const levels = opts.grantXp ? opts.grantXp(u, run.xp) || 0 : 0;
   S.games++;
   ach.add(u, 'bastionGames'); ach.add(u, 'bastionBuilt', G.st.built); ach.add(u, 'bastionKills', G.st.kills); ach.setMax(u, 'bastionSynergy', G.st.syn || 0);
+  dailyRecord(u, run, true);
   run.over = {
-    reason, zone: run.zone, wave: G.wave, lostAt: G.lostAt || null, won: G.wave >= B.WIN_WAVE, xp: run.xp, levels,
+    daily: run.daily || null, reason, zone: run.zone, wave: G.wave, lostAt: G.lostAt || null, won: G.wave >= B.WIN_WAVE, xp: run.xp, levels,
     found: run.found || [], eggs: run.eggs, refunded: run.refunded, kills: G.st.kills, built: G.st.built, syn: G.st.syn || 0, glacons: run.glacons || 0
   };
   run.next = null;
@@ -201,7 +221,7 @@ function legacyCheck(u, grantXp) {
   if (!run || !run.G || !Array.isArray(run.G.cells) || run.G.cells.length === B.COLS * B.ROWS) return null;
   S.run = null;
   if (run.over) return null; // partie déjà finie : seul le récapitulatif disparaît
-  const xp = run.xp || 0, back = run.refunded ? 0 : B.PRICE;
+  const xp = run.xp || 0, back = run.refunded || run.daily ? 0 : B.PRICE;
   if (xp && grantXp) grantXp(u, xp);
   u.gold = (u.gold || 0) + back;
   S.games = (S.games || 0) + 1;
@@ -241,7 +261,7 @@ function publicState(u, now = Date.now()) {
   return {
     price: B.PRICE, gold: u.gold || 0, unlocked: S.unlocked, best: S.best, wins: S.wins, games: S.games, bossPlans: S.bossPlans,
     open: Object.fromEntries(Object.keys(B.ZONES).map((z) => [z, zoneOpen(S, z)])),
-    run: run ? { zone: run.zone, G: run.G, nops: run.nops, abil: run.abil, elapsed: run.launchAt ? now - run.launchAt : 0, xp: run.xp, found: run.found || [], eggs: run.eggs, refunded: run.refunded, log: run.log, over: run.over } : null
+    run: run ? { daily: run.daily || null, zone: run.zone, G: run.G, nops: run.nops, abil: run.abil, elapsed: run.launchAt ? now - run.launchAt : 0, xp: run.xp, found: run.found || [], eggs: run.eggs, refunded: run.refunded, log: run.log, over: run.over } : null
   };
 }
 

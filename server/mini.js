@@ -9,6 +9,9 @@
  *     renvoyé(e) à la base, son contenu est à l'abri et il/elle revient 2 salles plus tard ; « Rentrer » termine l'expédition
  *   - mort : tout ce qui n'a pas été renvoyé est perdu, sauf 25 % des ressources du sac (et la poche sécurisée)
  *   - armes d'expédition : indépendantes de la classe ; l'épée pour tous, les autres fabriquées au camp ou débloquées
+ *   - défi du jour (server/daily.js) : sans énergie, une fois par jour ; zone, graine, arme et héros imposés (GD.DAILY.MINI_UP,
+ *     run.up : ses améliorations, sans familier) et une contrainte (GD.DAILY.MINI_MODS) ; score = salle atteinte (classement
+ *     du jour) ; ne compte pas pour les records des zones (m.best)
  * La page simule la salle (shared/expedition.js) et envoie des rapports : le serveur les valide (monstres de la salle,
  * ressources disponibles, butins tombés, place dans le sac, compteurs des succès) et garde l'inventaire.
  */
@@ -17,6 +20,7 @@ const X = require('../shared/expedition');
 const pets = require('./pets');
 const ach = require('./achievements');
 const AC = require('./anticheat');
+const daily = require('./daily');
 const { MINI } = GD;
 const ENERGY_MS = MINI.ENERGY_HOURS * 3600e3;
 const RUN_V = 3; // version des expéditions (3 : récolte en mini-jeu, zones, événements, armes)
@@ -68,7 +72,11 @@ function log(run, text) {
   if (run.log.length > 8) run.log.shift();
 }
 const roomOf = (run) => X.genRoom(run.mode, run.seed, run.room, run.gen);
-const bagCapOf = (u, run) => X.bagCap(u.mini.up, run.pets);
+// améliorations de l'expédition : celles du joueur, ou celles imposées par le défi du jour
+const upOf = (u, run) => run.up || u.mini.up;
+const bagCapOf = (u, run) => X.bagCap(upOf(u, run), run.pets);
+// défi du jour : score (salle atteinte) enregistré au fil de l'expédition
+const dailyRecord = (u, run, done) => { if (run.daily) daily.record(u, 'mini', run.daily, run.room, run.kills, done); };
 const cartHere = (run) => !run.cart.back;
 const cartName = (run, cap) => (run.cart.skin === 'seau' ? (cap ? 'Le seau' : 'le seau') : cap ? 'La charrette' : 'la charrette');
 const petLoot = (run) => (run.pets || []).reduce((a, p) => a + (GD.petPower(p.kind, p.rarity).loot || 0), 0);
@@ -89,29 +97,47 @@ function newRoom(run, now) {
   log(run, `Salle ${run.room} · ${RI.icon} ${RI.name}`);
   return R;
 }
+// newRoom + score du défi du jour (u : joueur)
+function enterRoom(u, run, now) { const R = newRoom(run, now); dailyRecord(u, run, false); return R; }
 
+/* opts.daily : défi du jour (définition GD.dailyDef(jour).mini + jour) — zone, graine, arme et héros imposés, sans énergie */
 function start(u, mode, gear, opts = {}) {
-  const now = opts.now || Date.now(), rnd = opts.rnd || Math.random;
+  const now = opts.now || Date.now(), rnd = opts.rnd || Math.random, D = opts.daily || null;
   const m = ensure(u, now);
+  if (D) mode = D.mode;
   if (!MINI.MODES[mode]) fail('Mini-jeu inconnu');
-  if (m.run && m.run.state !== 'over') fail('Une expédition est déjà en cours');
+  if (m.run && m.run.state !== 'over') fail(D ? 'Termine d’abord ton expédition en cours' : 'Une expédition est déjà en cours');
   if (AC.blocked(u)) fail('Mini-jeux suspendus : activité anormale détectée. Contacte l’administrateur.');
-  if (m.energy < 1) fail('Plus d’énergie : reviens plus tard');
-  if (m.energy >= MINI.ENERGY_MAX) m.energyAt = now;
-  m.energy--;
-  const st = GD.miniStats(m.up), M = MINI.MODES[mode];
-  const weapon = GD.miniArmory(m).includes(m.weapons.cur) ? m.weapons.cur : 'epee';
+  if (!D) {
+    if (m.energy < 1) fail('Plus d’énergie : reviens plus tard');
+    if (m.energy >= MINI.ENERGY_MAX) m.energyAt = now;
+    m.energy--;
+  }
+  const up = D ? { ...GD.DAILY.MINI_UP } : m.up, M = MINI.MODES[mode], st = GD.miniStats(up);
+  const weapon = D ? D.weapon : GD.miniArmory(m).includes(m.weapons.cur) ? m.weapons.cur : 'epee';
   m.run = {
-    v: RUN_V, mode, seed: Math.floor(rnd() * 1e9), room: 0, state: 'room', weapon, tool: GD.miniToolLvl(mode, m.up),
-    gen: { luck: m.up['luck_' + mode] || 0, bounty: m.up['bounty_' + mode] || 0, jackpot: m.up['jackpot_' + mode] || 0, fortune: m.up['fortune_' + mode] || 0 },
+    v: RUN_V, mode, seed: D ? D.seed : Math.floor(rnd() * 1e9), room: 0, state: 'room', weapon, tool: D ? GD.DAILY.MINI_TOOL : GD.miniToolLvl(mode, m.up),
+    gen: D ? { luck: 0, bounty: 0, jackpot: 0, fortune: 0 } : { luck: m.up['luck_' + mode] || 0, bounty: m.up['bounty_' + mode] || 0, jackpot: m.up['jackpot_' + mode] || 0, fortune: m.up['fortune_' + mode] || 0 },
     hp: st.hp, max: st.hp, baseMax: st.hp, dmg: st.dmg, crit: st.crit, armor: st.armor, shield: st.shield, speed: st.speed, haste: st.haste, stamina: st.stamina,
-    buff: { dmg: 0, hp: 0, crit: 0 }, potions: MINI.POTIONS + (m.up.potion || 0),
+    buff: { dmg: 0, hp: 0, crit: 0 }, potions: MINI.POTIONS + (up.potion || 0),
     xp: 0, kills: 0, grelons: 0, log: [],
     bag: [], cart: { items: [], back: 0, skin: M.cart }, sent: { res: {}, tro: {} },
-    pets: pets.forRun(u)
+    pets: D ? [] : pets.forRun(u)
   };
+  if (D) { // défi du jour : améliorations imposées et contrainte du jour
+    const run = m.run, Mod = GD.dailyMod(D.mod);
+    run.daily = D.day; run.mod = Mod.id; run.up = up;
+    if (Mod.hp) { run.hp = run.max = run.baseMax = Math.round(run.max * Mod.hp); }
+    if (Mod.dmg) run.dmg = Math.round(run.dmg * Mod.dmg * 10) / 10;
+    if (Mod.speed) run.speed = Math.round(run.speed * Mod.speed);
+    if (Mod.haste) run.haste += Mod.haste;
+    if (Mod.crit) run.crit += Mod.crit;
+    if (Mod.potions !== undefined) run.potions = Mod.potions;
+    daily.started(u, 'mini', D.day, now);
+    log(run, `📅 Défi du jour · ${Mod.icon} ${Mod.name}`);
+  }
   log(m.run, `${M.icon} ${M.verb}… (${MINI.WEAPONS[weapon].icon} ${MINI.WEAPONS[weapon].name})`);
-  newRoom(m.run, now);
+  enterRoom(u, m.run, now);
   return m.run;
 }
 
@@ -261,7 +287,7 @@ function applyReport(u, run, rep, rnd = Math.random, now = Date.now()) {
 function finish(u, m, run, dead, grantXp) {
   const banked = addTot({ res: {}, tro: {} }, run.sent), lost = { res: {}, tro: {} }; // déjà renvoyé : à l'abri
   if (dead) {
-    const sp = X.deathSplit(run.bag, X.hasPocket(m.up));
+    const sp = X.deathSplit(run.bag, X.hasPocket(upOf(u, run)));
     bank(m, sp.kept, banked);
     addTot(lost, sp.lost);
     if (cartHere(run)) addTot(lost, X.totals(run.cart.items));
@@ -275,8 +301,9 @@ function finish(u, m, run, dead, grantXp) {
   ach.add(u, 'expeditions'); if (dead) ach.add(u, 'miniDeaths');
   ach.add(u, 'banked', Object.values(banked.res).reduce((a, n) => a + n, 0)); ach.add(u, 'trophies', Object.values(banked.tro).reduce((a, n) => a + n, 0));
   const levels = grantXp ? grantXp(u, run.xp) || 0 : 0;
-  m.best[run.mode] = Math.max(m.best[run.mode] || 0, run.room);
+  if (!run.daily) m.best[run.mode] = Math.max(m.best[run.mode] || 0, run.room); // le défi du jour ne compte pas pour les records
   const petUps = pets.afterRun(u, run);
+  dailyRecord(u, run, true);
   run.state = 'over';
   run.over = { dead, room: run.room, kills: run.kills, xp: run.xp, grelons: run.grelons, levels, banked, lost, petUps };
   log(run, dead ? 'Ton héros est tombé…' : 'De retour à la base !');
@@ -338,7 +365,7 @@ function act(u, body, opts = {}) {
   }
   if (run.state === 'reward') fail('Choisis d’abord ta récompense');
   if (a === 'trade') { trade(u, run, body.id); return run; }
-  const ccap = X.cartCap(m.up);
+  const ccap = X.cartCap(upOf(u, run));
   if (a === 'deposit') { // sac → seau / charrette (une case, ou tout)
     if (!cartHere(run)) fail(`${cartName(run, true)} n’est pas là`);
     if (body.slot === 'all') X.moveAll(run.bag, run.cart.items, ccap);
@@ -366,7 +393,7 @@ function act(u, body, opts = {}) {
     else if (now - run.roomAt < (R.exitDelay - 1) * 1000) fail('La sortie n’est pas encore ouverte');
     if (R.event === 'rails') ach.add(u, 'rails');
     if (R.event === 'festival') ach.add(u, 'festivals');
-    newRoom(run, now);
+    enterRoom(u, run, now);
     return run;
   }
   fail('Action inconnue');
@@ -416,7 +443,7 @@ function publicState(u, now = Date.now()) {
     nextIn: m.energy >= MINI.ENERGY_MAX ? null : Math.max(0, m.energyAt + ENERGY_MS - now),
     res: m.res, trophies: m.trophies, up: m.up, best: m.best,
     weapons: { cur: m.weapons.cur, armory: GD.miniArmory(m) },
-    run: run ? { ...run, bagCap: X.bagCap(m.up, run.pets), cartCap: X.cartCap(m.up), pocket: X.hasPocket(m.up), roomAge: now - run.roomAt } : null,
+    run: run ? { ...run, bagCap: bagCapOf(u, run), cartCap: X.cartCap(upOf(u, run)), pocket: X.hasPocket(upOf(u, run)), roomAge: now - run.roomAt } : null,
     pets: pets.publicState(u, now)
   };
 }

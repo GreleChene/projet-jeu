@@ -886,3 +886,27 @@ button.big { font-size: 1.15rem; padding: 14px 24px; width: 100%; max-width: 360
   .wr-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
 }
 .ice-cos { margin: 0 auto 12px; max-width: 360px; padding: 8px 10px; border-radius: 10px; border: 2px solid var(--outline); background: linear-gradient(90deg, rgba(180,140,255,.22), rgba(255,122,217,.18)); box-shadow: inset 0 0 0 1.5px #b48cff; font-size: .9rem; }
+
+/* Onglet 📅 Du jour : quêtes du jour / de la semaine, défis du jour et leur classement */
+.dj-panel .row { gap: 8px; }
+.dj-quests { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px; margin-top: 8px; }
+.dj-quest { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: rgba(0,0,0,.14); border: 2px solid transparent; }
+.dj-quest.ready { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(242,193,78,.25); }
+.dj-quest.done { opacity: .65; }
+.dj-qi { font-size: 1.6rem; line-height: 1; }
+.dj-qm { flex: 1; min-width: 0; }
+.dj-qbar { margin: 6px 0 2px; height: 16px; }
+.dj-bonus { margin-top: 8px; padding: 6px 10px; border-radius: 8px; background: rgba(242,193,78,.12); font-weight: 700; font-size: .9rem; }
+.dj-bonus.done { opacity: .65; }
+.dj-card { display: flex; flex-direction: column; gap: 6px; }
+.dj-card > button { align-self: flex-start; }
+.dj-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.dj-mine { font-weight: 800; color: var(--gold); }
+.dj-sub { margin: 8px 0 0; }
+.dj-board { list-style: none; padding: 0; margin: 4px 0 0; display: flex; flex-direction: column; gap: 3px; }
+.dj-row { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 8px; background: rgba(0,0,0,.12); font-size: .9rem; }
+.dj-row.me { outline: 2px solid var(--gold); }
+.dj-rk { width: 2em; text-align: center; }
+.dj-who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dj-n { text-align: right; padding: 2px 8px; }
+.bs-daily { gap: 10px; align-items: center; border-color: var(--gold); font-size: .9rem; }
