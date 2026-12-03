@@ -3,7 +3,7 @@
  * Durée des parties.
  *   node tools/sim/duree.js            → parties gagnées (tour invulnérable) : classique et rapide, 5 et 12 héros
  *   node tools/sim/duree.js --normal   → parties réelles (bots niveau 10 / 30) : manche atteinte et durée
- * Objectifs : classique gagnée ≤ 60 min (≈ 45-52 min), rapide ≈ 12-15 min, rapide niveau 10 ≥ manche 10.
+ * Objectifs : classique gagnée ≈ 70-75 min (entracte 15 s, 30 s avant un boss), rapide ≈ 20-23 min, rapide niveau 10 ≥ manche 10.
  */
 const { GD, makeGame, addBots, botVotes, godMode, run, args } = require('./lib');
 const A = args();

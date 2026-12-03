@@ -620,6 +620,14 @@ app.post('/api/market/cancel', auth, (req, res) => {
 const LINK_MSG = 'Impossible : ce joueur utilise la même connexion que toi (comptes liés). Si vous êtes de la même famille, demande à l’admin d’autoriser les échanges entre vos comptes.';
 const linkBlocked = (a, b) => !isAdmin(a) && !isAdmin(b) && AC.transferBlocked(a, b, players());
 
+// Paris en Grêlons (avant une manche de boss) : { market: 'tower' | 'dmg', pick: 'tient' | 'tombe' | id du héros, amount }
+app.post('/api/me/bet', auth, (req, res) => {
+  const b = req.body || {};
+  const r = game.placeBet(req.user, String(b.market || ''), String(b.pick || ''), b.amount === 'max' ? 'max' : Number(b.amount));
+  if (r.error) return res.status(400).json({ error: r.error });
+  res.json({ ok: true, text: r.text, user: publicUser(req.user), bets: game.betsState(req.user.id) });
+});
+
 app.post('/api/market/buy', auth, (req, res) => {
   const u = req.user;
   const l = db.data.market.find((x) => x.id === (req.body || {}).id);
@@ -784,7 +792,7 @@ app.post('/api/admin/game/:action', admin, (req, res) => {
     case 'settings': {
       const s = game.settings;
       const num = (k, a, z) => { if (b[k] !== undefined && !isNaN(b[k])) s[k] = Math.min(z, Math.max(a, Number(b[k]))); };
-      num('difficulty', 0.2, 5); num('intermission', 2, 120);
+      num('difficulty', 0.2, 5); num('intermission', 2, 120); num('bossIntermission', 2, 180);
       num('maxHeroes', 1, 500); num('maxAliveMobs', 20, 600); num('voteEvery', 1, 20); num('joinWindow', 0, 7200); num('prepTime', 5, 600);
       if (b.autoNext !== undefined) s.autoNext = !!b.autoNext;
       if (b.autoRestart !== undefined) s.autoRestart = !!b.autoRestart;
@@ -1038,6 +1046,9 @@ game.onBossDefeated = (u, types) => {
   wardrobeSync(u);
   db.markDirty();
 };
+// paris : notifications (cloche + direct) et comptes liés (pas de choix opposés entre comptes de la même connexion)
+game.notifyUser = notify;
+game.betLinked = linkBlocked;
 game.onRunEnd = (userId, r) => {
   PF.logRun(db.userById(userId), game.run || {}, r); // « Mes dernières parties »
   for (const s of io.sockets.sockets.values()) if (s.data.userId === userId) s.emit('runEnd', r);

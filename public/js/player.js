@@ -113,6 +113,9 @@
         el('p', {}, r.won ? 'Victoire ! Les trois fléaux sont vaincus.' : `La tour est tombée à la manche ${r.wave}.`),
         el('div', { class: 'reward-list' },
           line('⚔️', 'Monstres éliminés', String(r.kills)),
+          r.dmg ? line('💥', 'Dégâts infligés', r.dmg.toLocaleString('fr-FR')) : '',
+          r.heal ? line('💚', 'PV soignés', r.heal.toLocaleString('fr-FR')) : '',
+          r.mvp ? line('🌟', 'Manches en MVP', String(r.mvp)) : '',
           r.harvest ? line('🧺', 'Récolte', GD.RES_IDS.map((k) => `${GD.RESOURCES[k].icon} ${r.harvest[k] || 0}`).join('  ')) : '',
           line('✨', 'Expérience', '+' + r.xp + ' XP'),
           line(hail(), ' Grêlons', '+' + r.gold),
@@ -393,6 +396,7 @@
       renderLiveAI();
       $('#sKills').textContent = h.kills; $('#sXp').textContent = h.xp; $('#sGold').textContent = h.gold + (h.glacons ? ` · ${h.glacons} 🧊` : '');
     }
+    renderBets();
     // vote d'équipe
     const v = live.vote;
     $('#voteBox').classList.toggle('hidden', !v || !h);
@@ -415,6 +419,49 @@
     }
   }
   setInterval(() => { if (live) renderLive(); }, 1000);
+
+  // Paris en Grêlons (entracte avant une manche de boss) : la tour tient / tombe, qui fera le plus de dégâts
+  let lastBetSig = '', betAmt = 50, betBusy = false;
+  async function placeBet(market, pick) {
+    if (betBusy) return;
+    betBusy = true;
+    try {
+      const d = await api('/api/me/bet', { body: { market, pick, amount: betAmt } });
+      toast(d.text); setUser(d.user);
+      if (live) { live.bets = d.bets; lastBetSig = ''; renderBets(); }
+    } catch (e) { toast(e.message); }
+    betBusy = false;
+  }
+  function renderBets() {
+    const b = live && live.bets, box = $('#betBox');
+    box.classList.toggle('hidden', !b);
+    if (!b) return;
+    const open = b.state === 'open';
+    const sig = JSON.stringify([b, me.gold, betAmt]);
+    if (sig === lastBetSig) return;
+    lastBetSig = sig;
+    const pick = (label, pool, mine, onclick, extra = {}) => el('button', { class: 'option bet-opt' + (mine ? ' voted' : ''), disabled: !open || extra.disabled, title: extra.title || '', onclick },
+      el('span', { class: 'name', style: extra.color ? `color:${extra.color}` : '' }, label),
+      el('span', { class: 'desc' }, `${pool[0]} Grêlons · ${pool[1]} parieur${pool[1] > 1 ? 's' : ''}`),
+      mine ? el('span', { class: 'desc bet-mine' }, `Ta mise : ${mine[1]}`) : '');
+    const mt = b.mine.tower, md = b.mine.dmg;
+    const amtInput = el('input', { type: 'number', min: b.min, max: b.max, step: 10, value: betAmt, class: 'bet-amt', 'aria-label': 'Mise en Grêlons' });
+    amtInput.addEventListener('change', () => { betAmt = Math.max(b.min, Math.min(b.max, Math.floor(Number(amtInput.value) || b.min))); renderBets(); });
+    const quick = [b.min, 50, 100, 250, b.max].filter((v, i, a) => a.indexOf(v) === i).map((v) => el('button', { class: 'small' + (betAmt === v ? ' primary' : ''), onclick: () => { betAmt = v; renderBets(); } }, String(v)));
+    box.replaceChildren(
+      el('div', { class: 'row' }, el('h2', { style: 'margin:0' }, `🎲 Paris · manche ${b.wave}`), b.boss.length ? el('span', { class: 'small muted' }, ` boss : ${b.boss.join(', ')}`) : '',
+        el('span', { class: 'spacer' }), el('span', { class: 'chip' }, open ? `⏳ ${b.timer != null ? b.timer + ' s' : 'ouverts'}` : '🔒 fermés : résultat à la fin de la manche')),
+      open ? el('div', { class: 'row bet-stake' }, el('span', { class: 'small' }, 'Mise :'), amtInput, ...quick, el('span', { class: 'small muted' }, `tu as ${me.gold} Grêlons`)) : '',
+      el('label', {}, '🏰 La tour tient-elle face au boss ?'),
+      el('div', { class: 'options bet-opts' },
+        pick('✅ La tour tient', b.tower.tient, mt && mt[0] === 'tient' ? mt : null, () => placeBet('tower', 'tient'), { color: 'var(--ok)' }),
+        pick('💥 La tour tombe', b.tower.tombe, mt && mt[0] === 'tombe' ? mt : null, () => placeBet('tower', 'tombe'),
+          { color: 'var(--danger)', disabled: b.inRun, title: b.inRun ? 'Ton héros défend la tour : tu ne peux pas parier qu’elle tombe' : '' })),
+      b.dmg.length ? el('label', {}, '⚔️ Qui fera le plus de dégâts pendant la manche du boss ?') : '',
+      b.dmg.length ? el('div', { class: 'options bet-opts' }, ...b.dmg.map((h) => pick(h.name, h.pool, md && md[0] === h.id ? md : null, () => placeBet('dmg', h.id), { color: (GD.CLASSES[h.cls] || {}).color }))) : '',
+      el('p', { class: 'small muted' }, `Pari mutuel : les gagnants de chaque question se partagent toutes ses mises, au prorata de leur mise (personne n’a vu juste : tout est rendu). Une mise par question, de ${b.min} à ${b.max} Grêlons ; miser de nouveau remplace ta mise. Aussi dans le chat Twitch : !parie tient 50, !parie tombe 50, !parie <pseudo> 50.`)
+    );
+  }
 
   // Barre d'XP de l'onglet Bataille (mise à jour en direct)
   function renderXp(p) {
@@ -1834,6 +1881,11 @@
         ...Object.entries(GD.TOWER_SPECS).map(([k, T]) => el('div', {}, el('b', { style: `color:${T.color}` }, `${T.icon} ${T.name}`), ` — ${T.desc}`,
           ul(Object.values(GD.UPGRADES).filter((u) => u.tower === k).map((u) => `${u.icon} ${u.name} : ${u.desc} (${u.max} niv.)`)))),
         ul([`${GD.UPGRADES.pact.icon} ${GD.UPGRADES.pact.name} : ${GD.UPGRADES.pact.desc}`, `${GD.UPGRADES.nature.icon} ${GD.UPGRADES.nature.name} (proposée au hasard quand la carte a été récoltée) : ${GD.UPGRADES.nature.desc}`, `${GD.UPGRADES.revive.icon} ${GD.UPGRADES.revive.name} : ${GD.UPGRADES.revive.desc} (coûte des baies)`, `${GD.UPGRADES.save.icon} ${GD.UPGRADES.save.name} (quand l’équipe ne peut rien payer) : ${GD.UPGRADES.save.desc}`])),
+      sec('🌟 MVP et 🎲 paris', ul([
+        'Entre deux manches, l’entracte dure 15 s (30 s avant une manche de boss). Le stream y montre le MVP de la manche : le joueur qui a fait le plus de dégâts (invocations comprises), le meilleur soigneur et le meilleur récolteur (à partir de 2 joueurs ; les bots ne comptent pas). L’écran de fin montre les moments forts de la partie.',
+        `Avant une manche de boss, tout le monde peut parier des Grêlons (panneau en haut de la page, ou !parie tient 50 / !parie tombe 50 / !parie <pseudo> 50 dans le chat Twitch avec un compte lié) : la tour tient-elle, et qui fera le plus de dégâts pendant la manche du boss ? Mise de ${GD.BETS.MIN} à ${GD.BETS.MAX} Grêlons par question.`,
+        'Pari mutuel : les gagnants d’une question se partagent toutes ses mises au prorata de leur mise ; si personne n’a vu juste, tout est rendu. Un héros en jeu ne peut pas parier que sa tour tombe. Résultat en notification 🔔.'
+      ])),
       // pas de détails sur l'évolution du terrain ni sur les boss : c'est une surprise pour les joueurs
       sec('🌍 Le monde', el('p', {}, 'Le monde autour de la tour ne restera pas longtemps paisible… À vous de découvrir ce qui vous attend.'))
     );

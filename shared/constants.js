@@ -848,6 +848,39 @@
   const CHAT = { MAX_LEN: 200, KEEP: 150, RATE: 0.5, BURST: 3, MUTE_HOURS: 24, STREAM: 6, STREAM_SHOW: 75 };
 
   /* ------------------------------------------------------------------ */
+  /* Défense de tour : MVP de la manche et paris en Grêlons du chat       */
+  /* ------------------------------------------------------------------ */
+  // MVP : à chaque entracte, le stream montre le héros (joueur) qui a fait le plus de dégâts, de soins et de récolte
+  // pendant la manche (entracte précédent compris) ; l'écran de fin montre les « moments forts » de la partie.
+  const MVP = {
+    CATS: [
+      { id: 'dmg', icon: '⚔️', name: 'Plus de dégâts' },
+      { id: 'heal', icon: '💚', name: 'Meilleur soigneur' },
+      { id: 'hv', icon: '🧺', name: 'Meilleur récolteur' }
+    ],
+    // moments forts de la partie (écran de fin) : [statistique du héros, icône, titre, unité]
+    HIGHLIGHTS: [
+      ['runDmg', '⚔️', 'Destructeur', 'dégâts'],
+      ['runBossDmg', '👹', 'Tueur de boss', 'dégâts aux boss'],
+      ['runBigHit', '💥', 'Plus gros coup', 'en un coup'],
+      ['runHeal', '💚', 'Ange gardien', 'PV soignés'],
+      ['runHv', '🧺', 'Grand récolteur', 'ressources'],
+      ['runMvp', '🌟', 'MVP le plus souvent', 'fois MVP']
+    ]
+  };
+  // Paris : pendant l'entracte qui précède une manche de boss, les viewers misent des Grêlons (site ou « !parie » dans le chat Twitch).
+  // Pari mutuel : les gagnants se partagent toutes les mises de leur question, au prorata ; sans gagnant, tout est remboursé.
+  const BETS = {
+    MIN: 10, MAX: 500, // mise en Grêlons (une mise par question ; miser de nouveau remplace la mise précédente)
+    RESULT_SHOW: 15, // secondes d'affichage du résultat sur le stream
+    DMG_SHOW: 4, // héros affichés sur le stream pour la question des dégâts
+    MARKETS: {
+      tower: { icon: '🏰', name: 'La tour tient-elle face au boss ?', picks: { tient: 'La tour tient', tombe: 'La tour tombe' } },
+      dmg: { icon: '⚔️', name: 'Qui fera le plus de dégâts pendant la manche du boss ?' }
+    }
+  };
+
+  /* ------------------------------------------------------------------ */
   /* Personnalisation du visage (5 choix par trait)                      */
   /* ------------------------------------------------------------------ */
   const LOOK_OPTIONS = {
@@ -2122,6 +2155,11 @@
     [[1, 'Première parole', 'Conseiller'], [100, 'Orateur', 'Orateur du Conseil'], [1000, 'Voix du Conseil', 'Grand orateur']]);
   achSeries('divers', 'twitch', '📺', () => 'Lie ton compte Twitch', [[1, 'Connecté', 'Viewer fidèle']]);
   achSeries('divers', 'achCount', '🏅', (n) => `Débloque ${n} succès`, [[10, 'Chasseur de succès', 'Chasseur de succès'], [50, 'Complétionniste', 'Complétionniste']]);
+  // MVP de la manche et paris du chat (défense de tour)
+  achSeries('tour', 'mvp', '🌟', (n) => (n === 1 ? 'Sois MVP d’une manche (dégâts, soins ou récolte)' : `Sois MVP de ${n} manches (dégâts, soins ou récolte)`),
+    [[1, 'Joueur de la manche', 'MVP'], [25, 'Habitué du podium', 'Habitué du podium'], [100, 'Superstar', 'Superstar de la tour']]);
+  achSeries('divers', 'betsWon', '🎲', (n) => (n === 1 ? 'Gagne un pari en Grêlons' : `Gagne ${n} paris en Grêlons`),
+    [[1, 'Premier pari gagné', 'Parieur'], [10, 'Bon pronostic', 'Pronostiqueur'], [50, 'Oracle', 'Oracle des paris']]);
 
   // Récompenses des succès (à récupérer dans l'onglet 🏅) : selon le palier de la série…
   // (egg : œuf mystère — un familier de n'importe quelle zone, Légendaire ou Mystique, voir PETS.MYSTERY_EGG)
@@ -2143,5 +2181,5 @@
   const achRewardText = (r) => [r.gold ? `${r.gold} Grêlons` : '', r.glacons ? `${r.glacons} glaçon${r.glacons > 1 ? 's' : ''}` : '',
     r.egg ? `${r.egg} œuf${r.egg > 1 ? 's' : ''} mystère` : ''].filter(Boolean).join(' + ');
 
-  return { BASTION, bastionCost, bastionCostText, bastionXp, bastionPlanZone, bastionPlanName, bastionPlanKeys, ACH_CATS, ACHIEVEMENTS, COLLECTION_SIZE, achRewardText, bastionBossCap, miniCostText, isTrophyCost, miniGrelons, WARDROBE, wardrobeItem, wardrobeSeason, wardrobeCount, wardrobeCos, miniRoomInfo, miniToolLvl, miniHarvestCap, miniWeapon, miniWeaponUnlocked, miniArmory, miniUnlockText, miniStockOf, miniCanPay, PETS, petPower, petMaxHp, petStage, petName, petSprite, petFxText, MINI, miniStats, miniUpgradeCost, miniUpgradeIds, miniJackpotMul, miniDecor, RESOURCES, RES_IDS, TOWER_RES, HARVEST, upgradeResCost, canPay, costText, TOWER_SPECS, WALLS, passiveLines, summonEffects, SUMMON_EVERY, SUMMON_RESPAWN, SUMMON_SECOND_RANK, POST_ULT, SUMMONS, SUMMON_CAP, SUMMON_CAP_MAX, SUMMON_RANK_POWER, requiredRank, summonRanks, summonText, ultUnlocked, SKILL_MODS, bonusText, isConsumable, setSize, BUILDING_VARIANTS, MODES, DIFFICULTIES, equivalentWave, eraFor, HOUSE_RESPEC_REFUND, houseSpent, HOUSE_UPGRADES, HOUSE_SPECIALS, houseCost, houseOf, houseHp, houseHeal, houseSpecial, placeBuilding, SKILLS, SKILL_TREE, INITIATION, startedBranch, SKILL_MAX_RANK, skillsOfFamily, skillPoints, skillBonus, BUILDINGS, buildingPos, BALANCE, NET, WORLD, PALETTE, CLASSES, BASE_CLASSES, CLASS_IDS, specsOf, PROGRESSION, ATTRIBUTES, ATTR_IDS, emptyAttrs, computeStats, familyOf, SLOTS, SLOT_NAMES, RARITIES, rollRarity, GLACONS, recycleValue, SETS, TEMPLATES, STAT_NAMES, canUse, itemStats, itemName, gearFor, setBonuses, itemLook, WEAPON_METAL, SET_SLOTS, SET_JEWELS, SHARDS, TRASH, GUIDE, FORGE, forgeCost, forgeShardsSpent, recycleShards, FUSION, BOSS_LOOT, STAT_WEIGHT, SLOT_BUDGET, AFFIXES, AFFIX_COUNT, JEWEL_AFFIX_COUNT, JEWEL_AFFIX_MUL, rollAffixes, itemAffixes, lineMul, forgeLines, itemPower, setTemplates, rollBossItem, AI_OPTIONS, DEFAULT_AI, CONTROL, harvestPrio, sectorOf, AUTO_EVERY, autoSlots, nextAutoSlot, hhmm, CHAT, LOOK_OPTIONS, DEFAULT_LOOK, randomLook, sanitizeLook, MOBS, MOB_IDS, BOSS_WAVES, UPGRADES, ERAS, eraOfWave };
+  return { MVP, BETS, BASTION, bastionCost, bastionCostText, bastionXp, bastionPlanZone, bastionPlanName, bastionPlanKeys, ACH_CATS, ACHIEVEMENTS, COLLECTION_SIZE, achRewardText, bastionBossCap, miniCostText, isTrophyCost, miniGrelons, WARDROBE, wardrobeItem, wardrobeSeason, wardrobeCount, wardrobeCos, miniRoomInfo, miniToolLvl, miniHarvestCap, miniWeapon, miniWeaponUnlocked, miniArmory, miniUnlockText, miniStockOf, miniCanPay, PETS, petPower, petMaxHp, petStage, petName, petSprite, petFxText, MINI, miniStats, miniUpgradeCost, miniUpgradeIds, miniJackpotMul, miniDecor, RESOURCES, RES_IDS, TOWER_RES, HARVEST, upgradeResCost, canPay, costText, TOWER_SPECS, WALLS, passiveLines, summonEffects, SUMMON_EVERY, SUMMON_RESPAWN, SUMMON_SECOND_RANK, POST_ULT, SUMMONS, SUMMON_CAP, SUMMON_CAP_MAX, SUMMON_RANK_POWER, requiredRank, summonRanks, summonText, ultUnlocked, SKILL_MODS, bonusText, isConsumable, setSize, BUILDING_VARIANTS, MODES, DIFFICULTIES, equivalentWave, eraFor, HOUSE_RESPEC_REFUND, houseSpent, HOUSE_UPGRADES, HOUSE_SPECIALS, houseCost, houseOf, houseHp, houseHeal, houseSpecial, placeBuilding, SKILLS, SKILL_TREE, INITIATION, startedBranch, SKILL_MAX_RANK, skillsOfFamily, skillPoints, skillBonus, BUILDINGS, buildingPos, BALANCE, NET, WORLD, PALETTE, CLASSES, BASE_CLASSES, CLASS_IDS, specsOf, PROGRESSION, ATTRIBUTES, ATTR_IDS, emptyAttrs, computeStats, familyOf, SLOTS, SLOT_NAMES, RARITIES, rollRarity, GLACONS, recycleValue, SETS, TEMPLATES, STAT_NAMES, canUse, itemStats, itemName, gearFor, setBonuses, itemLook, WEAPON_METAL, SET_SLOTS, SET_JEWELS, SHARDS, TRASH, GUIDE, FORGE, forgeCost, forgeShardsSpent, recycleShards, FUSION, BOSS_LOOT, STAT_WEIGHT, SLOT_BUDGET, AFFIXES, AFFIX_COUNT, JEWEL_AFFIX_COUNT, JEWEL_AFFIX_MUL, rollAffixes, itemAffixes, lineMul, forgeLines, itemPower, setTemplates, rollBossItem, AI_OPTIONS, DEFAULT_AI, CONTROL, harvestPrio, sectorOf, AUTO_EVERY, autoSlots, nextAutoSlot, hhmm, CHAT, LOOK_OPTIONS, DEFAULT_LOOK, randomLook, sanitizeLook, MOBS, MOB_IDS, BOSS_WAVES, UPGRADES, ERAS, eraOfWave };
 });

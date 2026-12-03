@@ -5,6 +5,7 @@
  *   !join            → fait rejoindre la bataille au héros du compte lié
  *   !lier CODE       → lie le compte Twitch au compte du site (code affiché dans l'onglet Compte)
  *   !1 … !9 / !vote N → vote d'équipe (pendant la manche et l'entracte)
+ *   !parie tient 50 / !parie tombe 50 / !parie Pseudo 50 → pari en Grêlons avant une manche de boss (compte lié ; réponse en notification sur le site)
  * Abonnements (USERNOTICE, reçus aussi en lecture anonyme) : un abonnement (Prime compris) ou un abonnement offert
  * rapporte des Grêlons au compte lié. Si le compte Twitch n'est pas encore lié, les Grêlons attendent la liaison.
  */
@@ -137,6 +138,13 @@ class Twitch {
       this.db.markDirty();
       this.notify(target.id, `✅ Compte Twitch « ${display} » lié !${pending ? ` +${pending} Grêlons de soutien récupérés.` : ''}`, true);
       this.game.pushFeed(`🔗 ${display} a lié son compte Twitch à ${target.pseudo}`);
+      return;
+    }
+    // pari en Grêlons (compte lié) : la réponse arrive en notification sur le site (le chat est lu en anonyme)
+    if (c === 'parie' || c === 'pari' || c === 'bet') {
+      if (!u) return this.remind(login, display);
+      const r = this.game.chatBet(u, text.slice(1).split(/\s+/).slice(1));
+      this.notify(u.id, r.error ? `🎲 ${r.error}` : r.text);
       return;
     }
     // vote : !1 … !9 ou !vote 2

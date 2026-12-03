@@ -52,7 +52,8 @@ function randomTree(level, rnd = Math.random) {
 const DEFAULT_SETTINGS = {
   voteEvery: 2, // vote des viewers toutes les N manches
   difficulty: 1, // multiplicateur global
-  intermission: 4, // secondes d'entracte entre deux manches (les votes ont lieu pendant les manches)
+  intermission: 15, // secondes d'entracte entre deux manches (MVP de la manche sur le stream ; les votes ont lieu pendant les manches)
+  bossIntermission: 30, // secondes d'entracte avant une manche de boss (paris du chat)
   autoNext: true, // enchaîne les manches automatiquement
   autoRestart: false, // relance une partie après une défaite
   dailyStart: true, // lance automatiquement une partie de défense de tour (heure de Paris)…
@@ -77,6 +78,7 @@ class Game {
     const saved = { ...(db.data.settings.game || {}) };
     if (!saved.timingV2) { if (saved.prepTime === 30) delete saved.prepTime; saved.timingV2 = true; }
     if (!saved.timingV3) { delete saved.intermission; delete saved.pause; saved.timingV3 = true; } // entracte unique (votes pendant les manches)
+    if (!saved.timingV4) { delete saved.intermission; saved.timingV4 = true; } // entracte 15 s (MVP), 30 s avant un boss (paris)
     this.settings = { ...DEFAULT_SETTINGS, ...saved };
     this.nid = 1;
     this.heroes = new Map(); // id -> héros
@@ -93,6 +95,8 @@ class Game {
     this.speed = 1; // accélération du temps (tests admin : x1, x2, x3)
     this.resetRun();
     this.phase = 'lobby';
+    this.mvp = null; // MVP de la dernière manche (bandeau de l'entracte sur le stream)
+    this.initBets(); // paris restés ouverts avant un redémarrage : remboursés
   }
 
   /* ============================== Partie ============================== */
@@ -198,8 +202,10 @@ class Game {
   startRun(fromWave = 1, opts = {}) {
     if (opts.mode && GD.MODES[opts.mode]) this.nextMode = opts.mode;
     if (opts.difficulty && GD.DIFFICULTIES[opts.difficulty]) this.nextDifficulty = opts.difficulty;
+    if (this.db.data.bets) this.refundBets('nouvelle partie');
     this.removePlayerHeroes();
     this.resetRun();
+    this.mvp = null;
     this.run.cleared = Math.max(0, Math.min(this.maxWave() - 1, (fromWave | 0) - 1));
     this.run.wave = this.run.cleared;
     // si on démarre plus loin (test), on donne quelques ressources
@@ -233,6 +239,7 @@ class Game {
   }
 
   stopRun() {
+    if (this.db.data.bets) this.refundBets('partie arrêtée');
     this.finishRun(false, true);
     this.removePlayerHeroes();
     this.phase = 'lobby';
@@ -246,6 +253,7 @@ class Game {
   }
 
   gameOver() {
+    this.settleBets('tombe'); // paris de la manche du boss : la tour est tombée
     this.phase = 'gameover';
     this.run.timer = 25;
     this.scheduleEnd();
@@ -269,10 +277,11 @@ class Game {
       const pay = this.payout(h) || { xp: h.runXp, gold: h.runGold, glacons: h.runGlacons || 0, levels: 0 };
       const harvest = Object.fromEntries(GD.RES_IDS.map((k) => [k, Math.floor((h.runHarvestBy || {})[k] || 0)]));
       results.push({ id: h.id, name: h.name, cls: h.cls, bot: !!h.isBot, kills: h.runKills || 0, harvest, ...pay });
-      if (!h.isBot && this.onRunEnd) this.onRunEnd(h.userId, { won, wave: this.run.wave, kills: h.runKills || 0, harvest, ...pay });
+      if (!h.isBot && this.onRunEnd) this.onRunEnd(h.userId, { won, wave: this.run.wave, kills: h.runKills || 0, harvest, dmg: Math.round(h.runDmg || 0), heal: Math.round(h.runHeal || 0), mvp: h.runMvp || 0, ...pay });
     }
     results.sort((a, b) => b.kills - a.kills);
     this.run.results = results;
+    this.run.highlights = this.highlights();
     for (const h of this.heroes.values()) {
       const u = h.userId && this.db.userById(h.userId);
       if (!u) continue;
@@ -418,6 +427,7 @@ class Game {
 
   resetHeroForRun(h) {
     h.alive = true; h.zombie = false; h.buffs = {}; h.status = {}; h.ult = 0; h.dashing = null; h.chain = null;
+    h.ws = null; h.runDmg = 0; h.runBossDmg = 0; h.runBigHit = 0; h.runHeal = 0; h.runHv = 0; h.runMvp = 0;
     h.runKills = 0; h.runGold = 0; h.runXp = 0; h.runGlacons = 0; h.runItems = []; h.paid = false; h.runHarvest = 0; h.runHarvestBy = {}; h.lastHitBy = null;
     const a = Math.random() * Math.PI * 2;
     h.x = WORLD.CX + Math.cos(a) * 110; h.y = WORLD.CY + Math.sin(a) * 80;
@@ -577,6 +587,50 @@ class Game {
     return gained;
   }
 
+  /* ======================= MVP et moments forts ======================= */
+  // héros (joueur ou bot) à qui revient une action : le héros lui-même, ou le maître d'une invocation
+  creditOf(src) {
+    if (!src) return null;
+    if (src.cls && this.heroes.get(src.id) === src) return src;
+    return src.ownerId !== undefined ? this.heroes.get(src.ownerId) || null : null;
+  }
+  // statistiques de la manche en cours (h.ws : dégâts, soins, récolte) et de la partie
+  credit(src, kind, n, opts) {
+    const h = this.creditOf(src);
+    if (!h || !(n > 0)) return;
+    const ws = (h.ws ||= { dmg: 0, heal: 0, hv: 0 });
+    ws[kind] += n;
+    if (kind === 'dmg') {
+      h.runDmg = (h.runDmg || 0) + n;
+      if (opts && opts.boss) h.runBossDmg = (h.runBossDmg || 0) + n;
+      if (opts && opts.hit) h.runBigHit = Math.max(h.runBigHit || 0, n);
+    } else if (kind === 'heal') h.runHeal = (h.runHeal || 0) + n;
+    else h.runHv = (h.runHv || 0) + n;
+  }
+  // MVP de la manche (joueurs seulement, à partir de 2 joueurs) : le plus de dégâts, de soins, de récolte
+  waveMvp() {
+    const players = [...this.heroes.values()].filter((h) => !h.isBot);
+    if (players.length < 2) return null;
+    const list = GD.MVP.CATS.map((c) => {
+      let best = null, bv = 0;
+      for (const h of players) { const v = (h.ws && h.ws[c.id]) || 0; if (v > bv) { bv = v; best = h; } }
+      return best ? { h: best, v: Math.round(bv) } : null;
+    });
+    if (!list.some(Boolean)) return null;
+    return list;
+  }
+  // moments forts de la partie (écran de fin) : [icône, titre, pseudo, classe, valeur, unité]
+  highlights() {
+    const players = [...this.heroes.values()].filter((h) => !h.isBot);
+    const out = [];
+    for (const [k, icon, title, unit] of GD.MVP.HIGHLIGHTS) {
+      let best = null;
+      for (const h of players) if ((h[k] || 0) > 0 && (!best || h[k] > best[k])) best = h;
+      if (best) out.push([icon, title, best.name, best.cls, Math.round(best[k]), unit]);
+    }
+    return out;
+  }
+
   /* ============================== Manches ============================== */
   aliveHeroes() {
     const out = [];
@@ -588,6 +642,7 @@ class Game {
     const r = this.run;
     // le vote de la manche précédente (resté ouvert pendant l'entracte) s'applique au début de cette manche
     const voted = this.closeVote();
+    this.lockBets(n); // paris du chat : fermés au début de la manche du boss
     r.wave = n;
     r.pactActive = r.pactNext;
     r.pactNext = false;
@@ -618,6 +673,21 @@ class Game {
     const bossCount = (BOSS_WAVES[this.eqWave(r.wave)] || []).length;
     const wasBoss = bossCount > 0;
     if (wasBoss || r.mode === 'quick') this.terrainChanged(); // partie rapide : corruption à chaque manche
+    this.settleBets('tient'); // paris de la manche du boss : la tour a tenu
+    // MVP de la manche (bandeau de l'entracte sur le stream), puis nouvelles statistiques pour la manche suivante
+    const mvp = this.waveMvp();
+    this.mvp = mvp ? { w: r.wave, list: mvp.map((x) => (x ? [x.h.name, x.h.cls, x.v] : 0)) } : null;
+    if (mvp) {
+      const won = new Set(mvp.filter(Boolean).map((x) => x.h));
+      for (const h of won) {
+        h.runMvp = (h.runMvp || 0) + 1;
+        this.fx(['text', Math.round(h.x), Math.round(h.y) - 96, '🌟 MVP', GD.PALETTE.ui.gold]);
+        const u = h.userId && this.db.userById(h.userId);
+        if (u) { achLib.add(u, 'mvp'); achLib.check(u); }
+      }
+      this.pushFeed(`🌟 MVP manche ${r.wave} : ` + mvp.map((x, i) => (x ? `${GD.MVP.CATS[i].icon} ${x.h.name}` : '')).filter(Boolean).join(' · '));
+    }
+    for (const h of this.heroes.values()) h.ws = null;
     // récompenses de fin de manche
     for (const h of this.heroes.values()) {
       const B = GD.BALANCE;
@@ -658,9 +728,14 @@ class Game {
     if (r.wave >= this.maxWave()) { this.closeVote(true); return this.victory(); }
     // le vote reste ouvert pendant l'entracte : il est appliqué au début de la manche suivante
     this.phase = 'intermission';
-    r.timer = this.settings.intermission;
-    this.announce(`Manche ${r.wave} terminée !`, wasBoss ? 'Le terrain se transforme…' : 'Récoltez avant la prochaine manche !');
+    // entracte plus long avant un boss : le chat a le temps de parier
+    const bossNext = this.isBossWave(r.wave + 1);
+    r.timer = bossNext ? this.settings.bossIntermission : this.settings.intermission;
+    if (bossNext) this.openBets(r.wave + 1);
+    this.announce(`Manche ${r.wave} terminée !`, bossNext ? '🎲 Un boss approche : pariez avec !parie' : wasBoss ? 'Le terrain se transforme…' : 'Récoltez avant la prochaine manche !');
   }
+
+  isBossWave(n) { return n >= 1 && n <= this.maxWave() && !!BOSS_WAVES[this.eqWave(n)]; }
 
   // partie rapide : vote à chaque manche ; classique : réglage de l'admin
   voteEvery() { return Math.max(1, Math.round((GD.MODES[this.run.mode] || {}).voteEvery || this.settings.voteEvery || 2)); }
@@ -722,6 +797,7 @@ class Game {
       best.amt -= take;
       this.addRes(best.res, take);
       h.runHarvest = (h.runHarvest || 0) + take;
+      this.credit(h, 'hv', take);
       (h.runHarvestBy ||= {})[best.res] = (h.runHarvestBy[best.res] || 0) + take;
       h.hvFrac = (h.hvFrac || 0) + take;
       if (h.hvFrac >= 3) { h.hvFrac -= 3; this.fx(['hv', Math.round(h.x), Math.round(h.y) - 50, GD.RES_IDS.indexOf(best.res)]); }
@@ -1497,7 +1573,11 @@ class Game {
       fe: (this.phase === 'gameover' || this.phase === 'victory') && r.endAt ? Math.max(0, Math.ceil((r.endAt - Date.now()) / 1000)) : 0,
       jn: this.canJoin() ? (Number.isFinite(r.joinUntil) ? Math.ceil((r.joinUntil - Date.now()) / 1000) : -1) : 0,
       bosses, h: heroes,
-      res: (this.phase === 'gameover' || this.phase === 'victory') && r.results ? r.results.slice(0, 12).map((x) => [x.name, x.cls, x.kills, x.xp, x.gold, x.glacons, x.levels, GD.RES_IDS.map((k) => (x.harvest || {})[k] || 0)]) : undefined, m: mobs, a: allies, p: proj, z: zones, e: ev
+      res: (this.phase === 'gameover' || this.phase === 'victory') && r.results ? r.results.slice(0, 12).map((x) => [x.name, x.cls, x.kills, x.xp, x.gold, x.glacons, x.levels, GD.RES_IDS.map((k) => (x.harvest || {})[k] || 0)]) : undefined,
+      // moments forts de la partie (écran de fin) et MVP de la manche (entracte) : [manche, [pseudo, classe, valeur] ou 0 par catégorie]
+      hl: (this.phase === 'gameover' || this.phase === 'victory') && r.highlights && r.highlights.length ? r.highlights : undefined,
+      mv: this.phase === 'intermission' && this.mvp && this.mvp.w === r.wave ? [this.mvp.w, this.mvp.list] : undefined,
+      bt: this.betsSnap(), m: mobs, a: allies, p: proj, z: zones, e: ev
     };
   }
 
@@ -1552,7 +1632,7 @@ class Game {
   playerState(userId) {
     const h = this.heroes.get(userId);
     const r = this.run;
-    const out = { run: this.publicRunInfo(), hero: null, vote: null };
+    const out = { run: this.publicRunInfo(), hero: null, vote: null, bets: this.betsState(userId) };
     const u = this.db.userById(userId);
     if (u) out.profile = { level: u.level, xp: u.xp, xpNext: PROGRESSION.xpForLevel(u.level), attrPoints: u.attrPoints || 0, glacons: u.glacons || 0 };
     if (r.vote) {
@@ -1583,6 +1663,6 @@ class Game {
   }
 }
 
-Object.assign(Game.prototype, require('./heroes'), require('./mobs'));
+Object.assign(Game.prototype, require('./heroes'), require('./mobs'), require('./bets'));
 module.exports = Game;
 Game.randomTree = randomTree; // pour les tests

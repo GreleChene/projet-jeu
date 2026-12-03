@@ -974,6 +974,8 @@
       });
     }
     if (s.vote) drawVote(s);
+    drawMvp(s);
+    if (s.bt) drawBets(s);
     if (s.ph === 'gameover' || s.ph === 'victory') {
       ctx.fillStyle = 'rgba(21,17,28,0.55)'; ctx.fillRect(0, 0, WORLD.W, WORLD.H);
       const res = s.res || [];
@@ -1000,6 +1002,7 @@
           text('+' + r[5], cols[5][0], y, 18, '#bfe6ff', 'right', 'b');
           text(r[6] ? '+' + r[6] : '—', cols[6][0], y, 18, r[6] ? P.ui.ok : P.ui.muted, 'right', 'b');
         });
+        if (s.hl && s.hl.length) drawHighlights(s.hl, x0, y0 + 50 + res.length * RH + 10 + 14, W);
       }
     }
     if (s.ph === 'lobby') {
@@ -1019,6 +1022,102 @@
       if (announce.sub) text(announce.sub, 0, 40, 24, '#ffffff', 'center', 'b');
       ctx.restore();
     }
+  }
+
+  // MVP de la manche : bandeau sous le bandeau central pendant l'entracte (plus de dégâts, de soins, de récolte)
+  let mvpSeen = null, mvpT = 0;
+  function drawMvp(s) {
+    if (!s.mv || s.ph !== 'intermission') { mvpSeen = null; return; }
+    if (mvpSeen !== s.mv[0]) { mvpSeen = s.mv[0]; mvpT = time; }
+    const k = Math.min(1, (time - mvpT) / 0.45), W = 900, H = 104, x0 = WORLD.CX - W / 2, y0 = 126 - (1 - k) * 30;
+    ctx.save(); ctx.globalAlpha = k;
+    panel(x0, y0, W, H, 0.9);
+    text(`🌟 MVP DE LA MANCHE ${s.mv[0]}`, WORLD.CX, y0 + 28, 19, P.ui.gold, 'center');
+    const units = ['dégâts', 'PV soignés', 'ressources'], cw = (W - 40) / 3;
+    GD.MVP.CATS.forEach((c, i) => {
+      const cx = x0 + 20 + cw * i + cw / 2, x = s.mv[1][i];
+      text(`${c.icon} ${c.name}`, cx, y0 + 52, 13, P.ui.muted, 'center', 'b');
+      if (!x) { text('—', cx, y0 + 80, 20, P.ui.muted, 'center', 'b'); return; }
+      const cls = GD.CLASSES[x[1]];
+      const pulse = 1 + 0.04 * Math.sin((time - mvpT) * 3 + i);
+      ctx.save(); ctx.translate(cx, y0 + 78); ctx.scale(pulse, pulse);
+      text(x[0], 0, 0, 22, (cls && cls.color) || '#ffffff', 'center', 'b');
+      ctx.restore();
+      text(`${fmtHp(x[2])} ${units[i]}`, cx, y0 + 96, 13, P.ui.text, 'center', 'b');
+    });
+    ctx.restore();
+  }
+
+  // Paris du chat (avant une manche de boss) : à droite sous le fil ; ouverts, fermés pendant la manche, puis résultat
+  function drawBets(s) {
+    const b = s.bt, W = 470, x0 = WORLD.W - 14 - W, y0 = 178, PAD = 20;
+    if (b.s === 3) {
+      const r = b.r, lines = [];
+      if (r.t) lines.push([r.t[0] ? '🏰 La tour tient !' : '💥 La tour est tombée…', r.t[0] ? P.ui.ok : P.ui.danger,
+        r.t[1] ? `${r.t[1]} gagnant${r.t[1] > 1 ? 's' : ''} se partage${r.t[1] > 1 ? 'nt' : ''} ${fmtHp(r.t[2])} ❄️` : `Personne n’avait vu juste : ${fmtHp(r.t[2])} ❄️ rendus`]);
+      if (r.d) lines.push([`⚔️ Plus de dégâts : ${r.d[0]}`, (GD.CLASSES[r.d[1]] || {}).color || '#ffffff',
+        r.d[2] ? `${r.d[2]} gagnant${r.d[2] > 1 ? 's' : ''} · ${fmtHp(r.d[3])} ❄️ en jeu` : `Personne ne l’avait choisi : ${fmtHp(r.d[3])} ❄️ rendus`]);
+      const h = 52 + lines.length * 50;
+      panel(x0, y0, W, h, 0.9);
+      text(`🎲 RÉSULTAT DES PARIS · MANCHE ${b.w}`, x0 + PAD, y0 + 30, 16, P.ui.gold, 'left', 'b');
+      lines.forEach(([t, col, sub], i) => {
+        text(t, x0 + PAD, y0 + 62 + i * 50, 19, col, 'left', 'b');
+        text(sub, x0 + PAD, y0 + 84 + i * 50, 14, P.ui.text, 'left', 'b');
+      });
+      return;
+    }
+    const open = b.s === 1, dmg = b.n >= 2 ? b.d : [];
+    const pot = b.t[0] + b.f[0] + dmg.reduce((a, x) => a + x[2], 0);
+    const h = 166 + (dmg.length ? 40 + dmg.length * 24 : 0) + (open ? 26 : 0);
+    const pulse = open ? 0.5 + 0.5 * Math.sin(time * 4) : 0;
+    panel(x0, y0, W, h, 0.9);
+    if (open) { ctx.save(); ctx.globalAlpha = 0.18 + 0.2 * pulse; A.rrect(ctx, x0, y0, W, h, 12, P.ui.gold, 0.01); ctx.restore(); }
+    text(open ? `🎲 PARIS OUVERTS · MANCHE ${b.w}` : `🔒 PARIS FERMÉS · MANCHE ${b.w}`, x0 + PAD, y0 + 30, 18, open ? P.ui.gold : P.ui.muted, 'left', 'b');
+    text(open ? `⏳ ${Math.max(0, s.timer)} s` : `${fmtHp(pot)} ❄️ en jeu`, x0 + W - PAD, y0 + 30, 16, open ? '#ffffff' : P.ui.gold, 'right', 'b');
+    const boss = (b.bo || []).map((t) => (MOBS[t] || {}).name).filter(Boolean).join(', ');
+    if (boss) text(`Boss : ${boss}`, x0 + PAD, y0 + 52, 13, '#ff8fa0', 'left', 'b');
+    // la tour tient / tombe : deux colonnes et la part de chaque côté
+    let y = y0 + 80;
+    text('🏰 La tour tient-elle ?', x0 + PAD, y, 16, '#ffffff', 'left', 'b');
+    const half = (W - PAD * 2 - 10) / 2;
+    [['✅ tient', b.t, P.ui.ok, '!parie tient'], ['💥 tombe', b.f, P.ui.danger, '!parie tombe']].forEach(([label, p, col, cmd], i) => {
+      const x = x0 + PAD + i * (half + 10);
+      A.rrect(ctx, x, y + 10, half, 50, 8, P.ui.panel2, 2);
+      text(label, x + 12, y + 32, 16, col, 'left', 'b');
+      text(`${fmtHp(p[0])} ❄️`, x + half - 12, y + 32, 15, P.ui.gold, 'right', 'b');
+      text(open ? cmd : `${p[1]} parieur${p[1] > 1 ? 's' : ''}`, x + 12, y + 52, 12, open ? '#bf94ff' : P.ui.muted, 'left', 'b');
+      if (open) text(`${p[1]} 👤`, x + half - 12, y + 52, 12, P.ui.muted, 'right', 'b');
+    });
+    const tt = b.t[0] + b.f[0];
+    bar(x0 + PAD, y + 68, W - PAD * 2, 6, tt ? b.t[0] / tt : 0.5, P.ui.ok);
+    y += 86;
+    // qui fera le plus de dégâts : les héros les plus misés
+    if (dmg.length) {
+      text('⚔️ Qui fera le plus de dégâts ?', x0 + PAD, y + 6, 16, '#ffffff', 'left', 'b');
+      if (open) text('!parie <pseudo> 50', x0 + W - PAD, y + 6, 12, '#bf94ff', 'right', 'b');
+      y += 30;
+      for (const [name, cls, amt, n] of dmg) {
+        text(name, x0 + PAD + 8, y, 15, (GD.CLASSES[cls] || {}).color || '#ffffff', 'left', 'b');
+        text(`${fmtHp(amt)} ❄️ · ${n} 👤`, x0 + W - PAD, y, 14, amt ? P.ui.gold : P.ui.muted, 'right', 'b');
+        y += 24;
+      }
+      if (b.n > dmg.length) text(`… et ${b.n - dmg.length} autre${b.n - dmg.length > 1 ? 's' : ''}`, x0 + PAD + 8, y - 4, 12, P.ui.muted, 'left', 'b');
+      y += 10;
+    }
+    if (open) text(`Mise : ${GD.BETS.MIN} à ${GD.BETS.MAX} Grêlons · dans le chat ou sur ${joinUrl}`, x0 + PAD, y0 + h - 16, 12, P.ui.muted, 'left', 'b');
+  }
+
+  // Écran de fin : les moments forts de la partie (cartes sous le récapitulatif)
+  function drawHighlights(hl, x0, y0, W) {
+    const n = hl.length, gap = 12, cw = (W - gap * (n - 1)) / n, H = 96;
+    hl.forEach(([icon, title, name, cls, v, unit], i) => {
+      const x = x0 + i * (cw + gap);
+      panel(x, y0, cw, H, 0.92);
+      ctx.font = `22px ${FONT_B}`; ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.fillText(icon, x + cw / 2, y0 + 30);
+      text(title, x + cw / 2, y0 + 48, 13, P.ui.gold, 'center', 'b');
+      text(name, x + cw / 2, y0 + 70, 17, (GD.CLASSES[cls] || {}).color || '#ffffff', 'center', 'b');
+      text(`${fmtHp(v)} ${unit}`, x + cw / 2, y0 + 87, 12, P.ui.text, 'center', 'b');
+    });
   }
 
   // découpe un texte en lignes (la première ligne est plus courte : elle suit le pseudo) ; « … » si c'est trop long

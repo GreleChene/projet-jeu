@@ -391,6 +391,8 @@ module.exports = {
     if (m.status.acid) amount *= 1 + m.status.acid.v;
     // effet secondaire « dégâts aux boss »
     if (m.boss && owner && owner.mods && owner.mods.bossDmg) amount *= 1 + owner.mods.bossDmg;
+    // MVP et moments forts : dégâts réellement infligés (sans le surplus du coup fatal)
+    if (owner) this.credit(owner, 'dmg', Math.min(amount, m.hp), { boss: m.boss, hit: !opts.dot });
     m.hp -= amount;
     // vol de vie : barbare (rage) et effet secondaire des objets
     if (owner && owner.cls && !opts.dot && !opts.byAlly && owner.alive) {

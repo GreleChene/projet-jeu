@@ -86,6 +86,14 @@ nav.tabs button.active { background: var(--accent); color: #fff; }
 .option .desc { font-size: .85rem; color: var(--muted); font-weight: 600; }
 .option.challenge .name { color: var(--danger); }
 .option.voted { outline: 3px solid var(--gold); }
+/* Paris en Grêlons (avant une manche de boss) */
+.bet-box { border-color: var(--gold); }
+.bet-box label { margin-top: 10px; }
+.bet-stake { gap: 6px; flex-wrap: wrap; margin: 8px 0 2px; }
+.bet-amt { width: 90px; }
+.bet-opt { padding: 10px 12px; }
+.bet-opt .desc { display: block; }
+.bet-opt .bet-mine { color: var(--gold); }
 
 /* arbre de classes */
 .tree { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }

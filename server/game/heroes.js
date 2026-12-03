@@ -164,7 +164,12 @@ module.exports = {
       T.auraHeal = (T.auraHeal || 0) - dt;
       if (T.auraHeal <= 0) {
         T.auraHeal = 1;
-        for (const o of this.heroes.values()) if (o.alive && o.hp < o.maxHp && (o.x - h.x) ** 2 + (o.y - h.y) ** 2 < 170 * 170) o.hp = Math.min(o.maxHp, o.hp + o.maxHp * md(h, 'auraHeal'));
+        for (const o of this.heroes.values()) {
+          if (!o.alive || o.hp >= o.maxHp || (o.x - h.x) ** 2 + (o.y - h.y) ** 2 >= 170 * 170) continue;
+          const before = o.hp;
+          o.hp = Math.min(o.maxHp, o.hp + o.maxHp * md(h, 'auraHeal'));
+          this.credit(h, 'heal', o.hp - before);
+        }
       }
     }
     // Tambour de guerre : onde de choc qui repousse et étourdit
@@ -225,7 +230,7 @@ module.exports = {
           if (r < br) { br = r; best = o; }
         }
         if (best) {
-          this.healHero(best, (best.maxHp * 0.1 + h.dmg * 1.2) * (1 + md(h, 'healMul')));
+          this.healHero(best, (best.maxHp * 0.1 + h.dmg * 1.2) * (1 + md(h, 'healMul')), h);
           this.fx(['beam', h.x, h.y, best.x, best.y]);
         }
       }
@@ -553,10 +558,12 @@ module.exports = {
     if (u) { u.stats.deaths++; this.db.markDirty(); }
   },
 
-  healHero(h, n) {
+  // by : héros soigneur (MVP « meilleur soigneur »)
+  healHero(h, n, by) {
     if (!h.alive) return;
     const before = h.hp;
     h.hp = Math.min(h.maxHp, h.hp + n);
+    if (by) this.credit(by, 'heal', h.hp - before);
     const got = Math.round(h.hp - before);
     if (got > 0) this.fx(['num', Math.round(h.x), Math.round(h.y - 30), got, 2]);
   },
@@ -767,7 +774,7 @@ module.exports = {
       case 'massheal':
         // tous les alliés : 75 % de leurs PV max (+ bouclier béni)
         this.fx(['healring', Math.round(h.x), Math.round(h.y), 900]);
-        for (const o of this.heroes.values()) if (o.alive) { this.healHero(o, o.maxHp * (0.75 + UH)); if (UT > 0) o.buffs.shield = Math.max(o.buffs.shield || 0, UT); }
+        for (const o of this.heroes.values()) if (o.alive) { this.healHero(o, o.maxHp * (0.75 + UH), h); if (UT > 0) o.buffs.shield = Math.max(o.buffs.shield || 0, UT); }
         for (const a of this.allies) if (!a.charmed) a.hp = Math.min(a.maxHp, a.hp + a.maxHp * (0.75 + UH));
         break;
       case 'beastcall':

@@ -116,6 +116,7 @@
   const SETTINGS = [
     ['difficulty', 'Difficulté (×)', 'number', 0.1],
     ['intermission', 'Entracte entre deux manches (s)', 'number', 1],
+    ['bossIntermission', 'Entracte avant une manche de boss (s, paris du chat)', 'number', 1],
     ['joinWindow', 'Durée des inscriptions après le lancement (s, 0 = toute la partie)', 'number', 10],
     ['prepTime', 'Préparation avant la 1re manche (s)', 'number', 5],
     ['voteEvery', 'Vote des viewers toutes les N manches', 'number', 1],
