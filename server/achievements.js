@@ -60,6 +60,8 @@ function value(u, stat) {
     case 'colTotal': return Object.keys(u.found || {}).filter((k) => GD.TEMPLATES[k] && !GD.TEMPLATES[k].consumable).length;
     // garde-robe : cosmétiques possédés (wr_<source> : ceux d'une source, pour les collections complètes)
     case 'cosmetics': return Object.keys((u.wardrobe && u.wardrobe.own) || {}).filter((id) => GD.WARDROBE.ITEMS[id]).length;
+    // combos entre classes différents déjà déclenchés (u.comboSeen : id → 1)
+    case 'comboKinds': return Object.keys(u.comboSeen || {}).filter((k) => GD.COMBOS[k]).length;
     default:
       if (stat.startsWith('wr_')) { const src = stat.slice(3); return Object.keys((u.wardrobe && u.wardrobe.own) || {}).filter((id) => GD.WARDROBE.ITEMS[id] && GD.WARDROBE.ITEMS[id].src === src).length; }
       if (stat.startsWith('col_')) { const sid = stat.slice(4); return Object.keys(u.found || {}).filter((k) => GD.TEMPLATES[k] && GD.TEMPLATES[k].set === sid).length; }

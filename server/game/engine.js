@@ -63,6 +63,7 @@ const DEFAULT_SETTINGS = {
   streamMusic: true, // musique sur le stream (par zone : douce à l'entracte, épique en manche, angoissante avec un boss)
   autoWait: 300, // parties automatiques (rapides) : préparation et inscriptions, en secondes
   autoMinHeroes: 5, // parties automatiques : des recrues (bots) complètent l'équipe jusqu'à ce nombre de héros
+  twistEvery: 2, // parties automatiques : un modificateur de partie (GD.TWISTS) une partie sur N (0 = jamais, 1 = toujours)
   endDelay: 5, // minutes d'affichage de l'écran de fin avant le retour à l'attente (0 = jusqu'à la validation de l'admin)
   joinWindow: 180, // secondes pendant lesquelles on peut rejoindre après le lancement (0 = toute la partie)
   prepTime: 15, // secondes de préparation avant la 1re manche
@@ -195,10 +196,16 @@ class Game {
   }
   modeInfo() {
     const M = GD.MODES[this.run.mode] || GD.MODES.classic, D = GD.DIFFICULTIES[this.run.difficulty] || GD.DIFFICULTIES.normal;
-    return { mode: this.run.mode, modeName: M.name, difficulty: this.run.difficulty, difficultyName: D.name, maxWave: M.waves };
+    return { mode: this.run.mode, modeName: M.name, difficulty: this.run.difficulty, difficultyName: D.name, maxWave: M.waves, twist: this.run.twist || null };
   }
 
-  // opts : { mode: 'classic' | 'quick', difficulty: 'facile' | 'normal' | 'difficile' }
+  // Modificateur de la partie en cours (« twist », GD.TWISTS) : valeur d'un réglage, ou la valeur par défaut
+  twistVal(k, def) {
+    const T = this.run && this.run.twist && GD.TWISTS[this.run.twist];
+    return T && T[k] !== undefined ? T[k] : def;
+  }
+
+  // opts : { mode: 'classic' | 'quick', difficulty: 'facile' | 'normal' | 'difficile', twist: id d'un modificateur (GD.TWISTS) }
   startRun(fromWave = 1, opts = {}) {
     if (opts.mode && GD.MODES[opts.mode]) this.nextMode = opts.mode;
     if (opts.difficulty && GD.DIFFICULTIES[opts.difficulty]) this.nextDifficulty = opts.difficulty;
@@ -208,6 +215,7 @@ class Game {
     this.mvp = null;
     this.run.cleared = Math.max(0, Math.min(this.maxWave() - 1, (fromWave | 0) - 1));
     this.run.wave = this.run.cleared;
+    this.run.twist = GD.isTwist(opts.twist) ? opts.twist : null;
     // si on démarre plus loin (test), on donne quelques ressources
     if (this.run.cleared > 0) for (const k of GD.RES_IDS) this.run.res[k] += this.run.cleared * 20;
     this.spawnNodes();
@@ -218,7 +226,9 @@ class Game {
     this.run.timer = Math.max(5, opts.prep || this.settings.prepTime);
     this.paused = false;
     this.openJoin(opts.join !== undefined ? opts.join : this.settings.joinWindow);
-    this.announce('La bataille va commencer !', 'Rejoins la défense : tape !join dans le chat');
+    const T = this.run.twist && GD.TWISTS[this.run.twist];
+    if (T) this.pushFeed(`${T.icon} Modificateur : ${T.name} — ${T.short}`);
+    this.announce('La bataille va commencer !', T ? `${T.icon} Modificateur : ${T.name}` : 'Rejoins la défense : tape !join dans le chat');
   }
 
   // Test (admin) : donne une amélioration gratuitement (ou la spécialisation de la tour)
@@ -288,7 +298,7 @@ class Game {
       u.stats.runs++;
       u.stats.bestWave = Math.max(u.stats.bestWave, won ? 100 : this.run.cleared);
       // succès : victoires (difficile, partie rapide) et récolte de la partie
-      if (won) { achLib.add(u, 'wins'); if (this.run.difficulty === 'difficile') achLib.add(u, 'winsHard'); if (this.run.mode === 'quick') achLib.add(u, 'winsQuick'); }
+      if (won) { achLib.add(u, 'wins'); if (this.run.difficulty === 'difficile') achLib.add(u, 'winsHard'); if (this.run.mode === 'quick') achLib.add(u, 'winsQuick'); if (this.run.twist) achLib.add(u, 'winsTwist'); }
       achLib.add(u, 'harvest', GD.RES_IDS.reduce((a, k) => a + Math.floor((h.runHarvestBy || {})[k] || 0), 0));
       achLib.check(u);
     }
@@ -394,7 +404,7 @@ class Game {
         return sk;
       })(),
       attrs: (() => { const a = GD.emptyAttrs(); for (let i = 1; i < lvl; i++) a[U.pick(GD.ATTR_IDS)]++; return a; })(),
-      ai: { stance: U.pick(['offensive', 'balanced', 'defensive', 'harvest']), target: U.pick(['nearest', 'weakest', 'strongest', 'tower']), ult: U.pick(['asap', 'smart', 'boss']), zone: opts.tree ? U.pick(Object.keys(GD.AI_OPTIONS.zone)) : 'libre' }
+      ai: { stance: U.pick(['offensive', 'balanced', 'defensive', 'harvest']), target: U.pick(['nearest', 'weakest', 'strongest', 'tower']), ult: U.pick(['asap', 'smart', 'boss']), zone: opts.tree ? U.pick(Object.keys(GD.AI_OPTIONS.zone)) : 'libre', dodge: U.pick(['always', 'always', 'hurt', 'never']) }
     };
     this.refreshHero(h);
     h.hp = h.maxHp;
@@ -421,13 +431,13 @@ class Game {
       facing: a, alive: true, hp: 1, maxHp: 1, ult: 0, atkT: 0, retargetT: 0, target: null,
       buffs: {}, status: {}, timers: { stealth: 0, dash: 3, heal: 2, summon: 0, aura: 0, quake: 3, hawk: 1, trap: 2, storm: 0 },
       zombie: false, deathX: 0, deathY: 0, attackAnim: 0,
-      runKills: 0, runGold: 0, runXp: 0, idleAngle: a, dashing: null, chain: null
+      runKills: 0, runGold: 0, runXp: 0, runDodges: 0, runCombos: 0, comboAt: -99, idleAngle: a, dashing: null, chain: null
     };
   }
 
   resetHeroForRun(h) {
     h.alive = true; h.zombie = false; h.buffs = {}; h.status = {}; h.ult = 0; h.dashing = null; h.chain = null;
-    h.ws = null; h.runDmg = 0; h.runBossDmg = 0; h.runBigHit = 0; h.runHeal = 0; h.runHv = 0; h.runMvp = 0;
+    h.ws = null; h.runDmg = 0; h.runBossDmg = 0; h.runBigHit = 0; h.runHeal = 0; h.runHv = 0; h.runMvp = 0; h.runDodges = 0; h.runCombos = 0; h.comboAt = -99;
     h.runKills = 0; h.runGold = 0; h.runXp = 0; h.runGlacons = 0; h.runItems = []; h.paid = false; h.runHarvest = 0; h.runHarvestBy = {}; h.lastHitBy = null;
     const a = Math.random() * Math.PI * 2;
     h.x = WORLD.CX + Math.cos(a) * 110; h.y = WORLD.CY + Math.sin(a) * 80;
@@ -508,8 +518,8 @@ class Game {
   // Gain d'XP et de Grêlons (monnaie personnelle persistante)
   reward(h, xp, gold) {
     const M = GD.MODES[this.run.mode] || GD.MODES.classic, D = GD.DIFFICULTIES[this.run.difficulty] || GD.DIFFICULTIES.normal;
-    const mult = (this.run.pactActive ? 2 : 1) * M.rewards * D.rewards;
-    xp = Math.round(xp * mult * (h.xpMult || 1)); gold = Math.round(gold * mult);
+    const mult = (this.run.pactActive ? 2 : 1) * M.rewards * D.rewards * this.twistVal('rewards', 1);
+    xp = Math.round(xp * mult * (h.xpMult || 1)); gold = Math.round(gold * mult * this.twistVal('gold', 1));
     // tout est mis de côté et versé à la fin de la partie (payout)
     h.runXp += xp; h.runGold += gold;
     this.savePending(h);
@@ -659,6 +669,7 @@ class Game {
     if (eq === 100) this.announce(`MANCHE ${n}`, 'Les trois fléaux se lèvent ensemble…');
     else if (eq === 30) this.announce(`MANCHE ${n}`, 'Les arbres se déracinent !');
     else if (boss) this.announce(`MANCHE ${n}`, 'Un boss approche…');
+    else if (n === 1 && r.twist && GD.TWISTS[r.twist]) this.announce(`MANCHE ${n}`, `${GD.TWISTS[r.twist].icon} ${GD.TWISTS[r.twist].name}`);
     else if (n === 1 || era !== prevEra) this.announce(`MANCHE ${n}`, era.name);
     else this.announce(`MANCHE ${n}`, r.pactActive ? 'Pacte de sang : ennemis renforcés !' : voted || '');
     if (voted) this.pushFeed(voted);
@@ -670,7 +681,7 @@ class Game {
     const r = this.run;
     this.zones = this.zones.filter((z) => !HAZARD_KINDS.includes(z.kind));
     r.cleared = Math.max(r.cleared, r.wave);
-    const bossCount = (BOSS_WAVES[this.eqWave(r.wave)] || []).length;
+    const bossCount = r.bossCount > 0 ? r.bossCount : (BOSS_WAVES[this.eqWave(r.wave)] || []).length;
     const wasBoss = bossCount > 0;
     if (wasBoss || r.mode === 'quick') this.terrainChanged(); // partie rapide : corruption à chaque manche
     this.settleBets('tient'); // paris de la manche du boss : la tour a tenu
@@ -695,11 +706,11 @@ class Game {
       this.reward(h, B.WAVE_XP_BASE + pw * B.WAVE_XP_PER_WAVE, B.WAVE_GRELONS_BASE + Math.ceil(pw * B.WAVE_GRELONS_PER_WAVE));
       // un glaçon (coffre) par boss vaincu
       if (bossCount) {
-        const n = bossCount * GD.GLACONS.PER_BOSS;
+        const n = Math.round(bossCount * GD.GLACONS.PER_BOSS * this.twistVal('glacons', 1));
         h.runGlacons = (h.runGlacons || 0) + n;
         // butin de boss : parfois une pièce du set de boss de l'ère (joueurs seulement), versée en fin de partie
         if (!h.isBot) for (let i = 0; i < bossCount; i++) {
-          if (Math.random() >= GD.BOSS_LOOT.CHANCE) continue;
+          if (Math.random() >= GD.BOSS_LOOT.CHANCE * this.twistVal('bossLoot', 1)) continue;
           const era = GD.eraOfWave(this.eqWave(r.wave)).id, it = { uid: crypto.randomUUID(), ...GD.rollBossItem(era, Math.random) };
           (h.runItems ||= []).push(it);
           const name = GD.itemName(it, h.cls), rar = it.r >= 5 ? '???' : GD.RARITIES[it.r].name.toLowerCase();
@@ -998,6 +1009,7 @@ class Game {
         r.waveTime += dt;
         this.updateSpawns(dt);
         this.updateHeroes(dt);
+        this.updateCombos(dt);
         this.updateAllies(dt);
         this.updateMobs(dt);
         this.updateTower(dt);
@@ -1022,11 +1034,12 @@ class Game {
     const r = this.run, t = r.tower, up = r.upgrades;
     const wscale = 1 + 0.08 * (r.wave - 1);
     const TX = WORLD.CX, TY = WORLD.CY - 90;
+    const TR = this.twistVal('towerRange', 1); // brouillard : la tour tire moins loin
     // ---- tour d'attaque : grande arbalète (cible unique, boss et élites d'abord)
     if (up.at_bolt > 0) {
       t.boltT -= dt;
       if (t.boltT <= 0) {
-        const tgt = this.nearestMob(TX, TY, 760, (m) => m.boss) || this.nearestMob(TX, TY, 700, (m) => m.elite) || this.nearestMob(TX, TY, 650);
+        const tgt = this.nearestMob(TX, TY, 760 * TR, (m) => m.boss) || this.nearestMob(TX, TY, 700 * TR, (m) => m.elite) || this.nearestMob(TX, TY, 650 * TR);
         if (tgt) {
           t.boltT = 1.6 / (1 + 0.2 * (up.at_rate || 0));
           const big = tgt.boss || tgt.elite;
@@ -1061,7 +1074,7 @@ class Game {
     if (up.mg_lightning > 0) {
       t.zapT -= dt;
       if (t.zapT <= 0) {
-        let cur = this.nearestMob(TX, TY, 600);
+        let cur = this.nearestMob(TX, TY, 600 * TR);
         if (cur) {
           t.zapT = 3 * rate;
           const hit = new Set();
@@ -1273,8 +1286,7 @@ class Game {
       }
       if (HAZARD_KINDS.includes(z.kind)) this.hazardTick(z, dt);
       if (z.owner && z.t > 0) this.heroZoneTick(z, dt);
-      if (z.kind === 'telegraph' && z.t <= 0 && z.onEnd) z.onEnd();
-      if (z.kind === 'tline' && z.t <= 0 && z.onEnd) z.onEnd();
+      if (z.t <= 0 && z.onEnd) { const f = z.onEnd; z.onEnd = null; f(); }
     }
     this.zones = this.zones.filter((z) => z.t > 0);
   }
@@ -1545,13 +1557,26 @@ class Game {
       if (m.status.mark || m.status.acid) f |= MF.MARK;
       if (m.status.blind) f |= MF.BLIND;
       if (m.status.burn) f |= MF.BURN;
-      if (m.charging) f |= MF.CHARGE;
+      if (m.charging || m.casting) f |= MF.CHARGE;
+      if (m.phase2) f |= MF.ENRAGE;
       return [m.nid, MOB_INDEX[m.type], round(m.x), round(m.y), Math.ceil((100 * m.hp) / m.maxHp), f, Math.round(m.facing * 100)];
     });
     const allies = this.allies.map((a) => [a.nid, MOB_INDEX[a.type], round(a.x), round(a.y), Math.ceil((100 * a.hp) / a.maxHp), (a.attackAnim > 0 ? 4 : 0) | (a.zombieOwner ? 1 : 0) | (a.charmed ? 2 : 0), Math.round(a.facing * 100)]);
     const proj = this.projectiles.map((p) => [PROJ_INDEX[p.kind], round(p.x), round(p.y), Math.round(Math.atan2(p.vy, p.vx) * 100)]);
-    const zones = this.zones.map((z) => [ZONE_INDEX[z.kind], round(z.x), round(z.y), round(z.r), Math.round(z.t * 10), z.x2 !== undefined ? round(z.x2) : 0, z.y2 !== undefined ? round(z.y2) : 0]);
-    const bosses = this.mobs.filter((m) => m.boss).map((m) => [MOB_INDEX[m.type], Math.ceil((1000 * m.hp) / m.maxHp), Math.ceil(m.hp), Math.ceil(m.maxHp)]);
+    // zones : [sorte, x, y, r, reste ×10, x2, y2] ; attaques annoncées : + [durée ×10, élément]
+    // (anneau : x2 = rayon intérieur ; souffle : x2 = direction ×100, y2 = demi-angle ×100 ; fissures : x2 = angle ×100, y2 = demi-largeur)
+    const zones = this.zones.map((z) => {
+      const row = [ZONE_INDEX[z.kind], round(z.x), round(z.y), round(z.r), Math.round(z.t * 10), z.x2 !== undefined ? round(z.x2) : 0, z.y2 !== undefined ? round(z.y2) : 0];
+      if (z.d) {
+        if (z.kind === 'tring') row[5] = round(z.ri);
+        else if (z.kind === 'tcone') { row[5] = round(z.a * 100); row[6] = round(z.half * 100); }
+        else if (z.kind === 'tcross') { row[5] = round(z.a * 100); row[6] = round(z.w); }
+        row.push(Math.round(z.d * 10), z.el || 0);
+      }
+      return row;
+    });
+    // boss : [type, PV ‰, PV, PV max, phase (1 ou 2)]
+    const bosses = this.mobs.filter((m) => m.boss).map((m) => [MOB_INDEX[m.type], Math.ceil((1000 * m.hp) / m.maxHp), Math.ceil(m.hp), Math.ceil(m.maxHp), m.phase2 ? 2 : 1]);
     const ev = this.events;
     this.events = [];
     this.numBudget = 0;
@@ -1663,6 +1688,6 @@ class Game {
   }
 }
 
-Object.assign(Game.prototype, require('./heroes'), require('./mobs'), require('./bets'));
+Object.assign(Game.prototype, require('./heroes'), require('./mobs'), require('./telegraph'), require('./combos'), require('./bets'));
 module.exports = Game;
 Game.randomTree = randomTree; // pour les tests

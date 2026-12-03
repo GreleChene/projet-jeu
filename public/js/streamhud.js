@@ -51,7 +51,7 @@
   }
   const setZone = (zone) => setAI('zone', zone);
   // posture, cible, ultime : listes déroulantes compactes
-  const AI_ROWS = [['stance', '🛡️ Posture'], ['target', '🎯 Cible'], ['ult', '✨ Ultime']];
+  const AI_ROWS = [['stance', '🛡️ Posture'], ['target', '🎯 Cible'], ['ult', '✨ Ultime'], ['dodge', '🤸 Esquive']];
   function aiSelects() {
     return el('div', { class: 'shud-ai' }, ...AI_ROWS.map(([key, label]) => el('label', { class: 'shud-ai-row' }, el('span', {}, label),
       el('select', { disabled: busy, onchange: (e) => setAI(key, e.target.value) }, ...Object.entries(GD.AI_OPTIONS[key]).map(([val, txt]) =>

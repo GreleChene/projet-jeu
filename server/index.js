@@ -258,10 +258,9 @@ app.put('/api/me/ai', auth, (req, res) => {
   const b = req.body || {};
   const O = GD.AI_OPTIONS;
   const ai = { ...req.user.ai };
-  if (b.stance in O.stance) ai.stance = b.stance;
-  if (b.target in O.target) ai.target = b.target;
-  if (b.ult in O.ult) ai.ult = b.ult;
-  if (b.zone in O.zone) ai.zone = b.zone;
+  // seulement une option connue (pas une propriété héritée comme « toString »)
+  const known = (opts, v) => typeof v === 'string' && Object.prototype.hasOwnProperty.call(opts, v);
+  for (const k of ['stance', 'target', 'ult', 'zone', 'dodge']) if (known(O[k], b[k])) ai[k] = b[k];
   req.user.ai = ai;
   afterProfileChange(req.user);
   res.json({ user: publicUser(req.user) });
@@ -817,7 +816,13 @@ app.get('/api/admin/state', admin, (req, res) => {
 app.post('/api/admin/game/:action', admin, (req, res) => {
   const b = req.body || {};
   switch (req.params.action) {
-    case 'start': game.startRun(b.wave || 1, { mode: b.mode, difficulty: b.difficulty }); break;
+    case 'start': {
+      // modificateur : aucun, au hasard (« random ») ou un modificateur précis
+      const twist = b.twist === 'random' ? GD.pickTwist(game.settings.lastTwist) : GD.isTwist(b.twist) ? b.twist : null;
+      if (twist) { game.settings.lastTwist = twist; game.saveSettings(); }
+      game.startRun(b.wave || 1, { mode: b.mode, difficulty: b.difficulty, twist });
+      break;
+    }
     case 'stop': game.stopRun(); break;
     case 'pause': game.paused = true; break;
     case 'ack': if (!game.endRunAck()) return res.status(400).json({ error: 'Aucun écran de fin à valider.' }); break;
@@ -853,6 +858,7 @@ app.post('/api/admin/game/:action', admin, (req, res) => {
       if (b.dailyTime !== undefined && /^([01]\d|2[0-3]):[0-5]\d$/.test(String(b.dailyTime))) s.dailyTime = String(b.dailyTime);
       if (b.autoEvery !== undefined && GD.AUTO_EVERY.includes(Number(b.autoEvery))) s.autoEvery = Number(b.autoEvery);
       num('endDelay', 0, 120); num('autoWait', 30, 1800); num('autoMinHeroes', 0, 20);
+      if (b.twistEvery !== undefined && [0, 1, 2, 3].includes(Number(b.twistEvery))) s.twistEvery = Number(b.twistEvery);
       game.saveSettings();
       break;
     }
@@ -883,10 +889,15 @@ function dailyCheck(now = new Date()) {
   if (s.lastDaily === key) return false;
   if (!['lobby', 'gameover', 'victory'].includes(game.phase)) return false; // une partie est déjà en cours
   s.lastDaily = key;
+  // modificateur de partie (« twist ») : une partie automatique sur twistEvery, jamais le même deux fois de suite
+  s.autoCount = (s.autoCount || 0) + 1;
+  const tEvery = Number(s.twistEvery) || 0;
+  const twist = tEvery > 0 && s.autoCount % tEvery === 0 ? GD.pickTwist(s.lastTwist) : null;
+  if (twist) s.lastTwist = twist;
   game.saveSettings();
   // partie rapide ; préparation et inscriptions autoWait secondes ; recrues ou annulation au début de la 1re manche
-  game.startRun(1, { mode: 'quick', difficulty: 'normal', auto: true, prep: s.autoWait, join: s.autoWait });
-  console.log(`Lancement automatique d’une partie rapide (${GD.hhmm(slot)}, heure de Paris).`);
+  game.startRun(1, { mode: 'quick', difficulty: 'normal', auto: true, prep: s.autoWait, join: s.autoWait, twist });
+  console.log(`Lancement automatique d’une partie rapide (${GD.hhmm(slot)}, heure de Paris)${twist ? ` avec le modificateur ${GD.TWISTS[twist].name}` : ''}.`);
   return true;
 }
 setInterval(() => { try { dailyCheck(); } catch (e) { console.warn('Lancement automatique :', e.message); } }, 20e3).unref();

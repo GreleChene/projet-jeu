@@ -296,15 +296,27 @@ module.exports = {
 
   // Contrôle manuel : déplacement du joueur, attaque automatique (ciblée au clic gauche : bonus de dégâts),
   // esquive (Espace : bond rapide + invulnérabilité), ultime à la demande (E)
+  // Roulade en cours (contrôle manuel, ou IA qui esquive un boss) : bond rapide dans la direction choisie
+  stepDodge(h, dt) {
+    const C = GD.CONTROL;
+    h.dodge.t -= dt;
+    const s = C.DODGE.dist / C.DODGE.dur;
+    h.x += h.dodge.dx * s * dt; h.y += h.dodge.dy * s * dt;
+    if (h.dodge.t <= 0) h.dodge = null;
+    h.atkT -= dt; this.clampHero(h);
+  },
+  // Lance une roulade vers (dx, dy) : invulnérable un court instant, puis temps de recharge
+  startDodge(h, dx, dy) {
+    const C = GD.CONTROL, l = Math.hypot(dx, dy) || 1;
+    h.dodge = { dx: dx / l, dy: dy / l, t: C.DODGE.dur };
+    h.invUntil = this.time + C.DODGE.inv; h.dodgeCd = this.time + C.DODGE.cd;
+    h.facing = Math.atan2(dy, dx);
+    this.fx(['text', Math.round(h.x), Math.round(h.y - 50), 'Esquive !', '#9fe6ff']);
+  },
+
   heroManual(h, c, dt, speedMul) {
     const C = GD.CONTROL, k = h.ctl, speed = h.speed * speedMul * (h.buffs.swift > 0 ? 1.4 : 1);
-    if (h.dodge) { // esquive en cours : bond dans la direction choisie
-      h.dodge.t -= dt;
-      const s = C.DODGE.dist / C.DODGE.dur;
-      h.x += h.dodge.dx * s * dt; h.y += h.dodge.dy * s * dt;
-      if (h.dodge.t <= 0) h.dodge = null;
-      h.atkT -= dt; this.clampHero(h); return;
-    }
+    if (h.dodge) { this.stepDodge(h, dt); return; } // esquive en cours
     const len = Math.hypot(k.mx, k.my);
     if (k.dodge) {
       k.dodge = false;
@@ -312,10 +324,7 @@ module.exports = {
         let dx = k.mx, dy = k.my, l = len;
         if (l < 0.1 && Number.isFinite(k.ax)) { dx = k.ax - h.x; dy = k.ay - h.y; l = Math.hypot(dx, dy); }
         if (l < 0.1) { dx = Math.cos(h.facing); dy = Math.sin(h.facing); l = 1; }
-        h.dodge = { dx: dx / l, dy: dy / l, t: C.DODGE.dur };
-        h.invUntil = this.time + C.DODGE.inv; h.dodgeCd = this.time + C.DODGE.cd;
-        h.facing = Math.atan2(dy, dx);
-        this.fx(['text', Math.round(h.x), Math.round(h.y - 50), 'Esquive !', '#9fe6ff']);
+        this.startDodge(h, dx, dy);
         return;
       }
     }
@@ -372,14 +381,29 @@ module.exports = {
 
     if (h.ult >= 1 && c.ult && h.ultUnlocked && this.wantsUlt(h, c)) this.useUlt(h, c);
     if (!h.alive || h.dashing || h.chain) return;
+    if (h.dodge) { this.stepDodge(h, dt); return; }
 
-
+    // « Esquiver le boss » : dans une attaque annoncée, le héros en sort (et roule au dernier moment s'il le peut)
+    const dz = this.dodgeZone(h);
+    if (dz) {
+      const p = this.escapePoint(dz, h);
+      if (dz.t <= 0.3 && this.time >= (h.dodgeCd || 0) && Math.hypot(p.x - h.x, p.y - h.y) > 8) { this.startDodge(h, p.x - h.x, p.y - h.y); return; }
+      this.moveToward(h, p.x, p.y, speed, dt);
+      if (t && U.dist(h, t) <= h.range + t.size + 4) { this.heroAttack(h, c, t, dt); h.facing = Math.atan2(p.y - h.y, p.x - h.x); }
+      else h.atkT -= dt;
+      this.clampHero(h); return;
+    }
 
     if (t) {
       const d = U.dist(h, t);
       const reach = h.range + t.size;
       const ranged = !!c.projectile;
-      if (d > reach * 0.92) this.moveToward(h, t.x, t.y, speed, dt);
+      if (d > reach * 0.92) {
+        // n'entre pas dans une attaque annoncée pour rejoindre sa cible : attend au bord
+        const L = Math.max(d, 1), step = Math.min(d, speed * dt), nx = h.x + ((t.x - h.x) / L) * step, ny = h.y + ((t.y - h.y) / L) * step;
+        if (this.dodgeOn(h) && this.teleDanger(nx, ny)) h.facing = Math.atan2(t.y - h.y, t.x - h.x);
+        else this.moveToward(h, t.x, t.y, speed, dt);
+      }
       else if (ranged && d < reach * 0.4) {
         // recule pour garder la distance
         const a = Math.atan2(h.y - t.y, h.x - t.x);
@@ -407,7 +431,7 @@ module.exports = {
     const leash = h.leash + h.range;
     // portée de chasse : les héros vont chercher les monstres plus loin sur la carte
     const harv = !!GD.harvestPrio(st);
-    const hunt = st === 'offensive' ? 5000 : st === 'balanced' ? 800 : harv ? 150 + h.range : 0;
+    const hunt = Math.min(st === 'offensive' ? 5000 : st === 'balanced' ? 800 : harv ? 150 + h.range : 0, this.twistVal('hunt', Infinity));
     const defR = st === 'defensive' ? 460 : 520;
     // garde de son habitation : seulement les ennemis proches d'elle
     const home = st === 'home' ? this.buildingOfHero(h) || { x: WORLD.CX, y: WORLD.CY } : null;

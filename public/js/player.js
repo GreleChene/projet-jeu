@@ -230,7 +230,7 @@
     box.replaceChildren(...list.map((r) => el('div', { class: 'run-row' + (r.won ? ' won' : '') },
       el('span', { class: 'rr-res' }, r.won ? '🏆' : '💀'),
       el('div', { class: 'rr-main' },
-        el('b', {}, r.won ? 'Victoire' : `Manche ${r.wave}`), el('span', { class: 'tiny muted' }, ` · ${(GD.MODES[r.mode] || {}).name || r.mode} · ${(GD.DIFFICULTIES[r.diff] || {}).name || r.diff} · ${when(r.t)}`),
+        el('b', {}, r.won ? 'Victoire' : `Manche ${r.wave}`), el('span', { class: 'tiny muted' }, ` · ${(GD.MODES[r.mode] || {}).name || r.mode} · ${(GD.DIFFICULTIES[r.diff] || {}).name || r.diff}${r.tw && GD.TWISTS[r.tw] ? ` · ${GD.TWISTS[r.tw].icon} ${GD.TWISTS[r.tw].name}` : ''} · ${when(r.t)}`),
         el('div', { class: 'tiny' }, `⚔️ ${r.kills} éliminations · +${r.xp} XP · +${r.gold} Grêlons · +${r.glacons} 🧊${r.levels ? ` · +${r.levels} niveau(x)` : ''}`,
           (r.items || []).length ? ` · 🎁 ${r.items.map((x) => GD.itemName(x, me.cls)).join(', ')}` : '')))));
   }
@@ -350,6 +350,8 @@
       ),
       el('p', {}, `${PHASES[r.phase] || r.phase}${r.paused ? ' (pause)' : ''}${r.phase === 'intermission' ? ` · prochaine manche dans ${r.timer}s` : ''}${r.phase === 'wave' ? ` · ${r.mobs} ennemis` : ''}`),
       r.phase !== 'lobby' ? el('p', { class: 'small' }, `${r.modeName} · ${(GD.DIFFICULTIES[r.difficulty] || {}).icon || ''} ${r.difficultyName} · manche ${r.wave}/${r.maxWave}`) : '',
+      // modificateur de la partie (brouillard, nuit, boss en double…)
+      r.phase !== 'lobby' && r.twist && GD.TWISTS[r.twist] ? el('div', { class: 'twist-chip' }, el('b', {}, `${GD.TWISTS[r.twist].icon} Modificateur : ${GD.TWISTS[r.twist].name}`), el('div', { class: 'small' }, GD.TWISTS[r.twist].desc)) : '',
       el('p', { class: 'small muted' }, r.era + (r.phase !== 'lobby' && !r.voting ? ` · prochain vote après la manche ${r.nextVote}` : '')),
       el('label', {}, 'Tour'),
       el('div', { class: 'bar' + (r.tower.hp / r.tower.max < 0.3 ? ' red' : '') }, el('span', { style: `width:${(100 * r.tower.hp) / r.tower.max}%` }), el('div', { class: 'label' }, `${r.tower.hp} / ${r.tower.max}`)),
@@ -566,7 +568,12 @@
     const L = GD.passiveLines(cls);
     return L.length ? 'Passif :\n' + L.map((l) => '• ' + l).join('\n') : 'Aucun passif : uniquement ses statistiques et son arme.';
   }
-  function classInfo(cls) { return `${GD.CLASSES[cls].desc}\n\n${passiveBlock(cls)}`; }
+  // combos entre classes possibles (héros proche de la bonne classe ou famille)
+  function comboBlock(cls) {
+    const L = GD.combosFor(cls);
+    return L.length ? '\n\nCombos (avec un héros proche) :\n' + L.map(([id, with_]) => `• ${GD.COMBOS[id].icon} ${GD.COMBOS[id].name} — avec ${GD.CLASSES[with_].name}`).join('\n') : '';
+  }
+  function classInfo(cls) { return `${GD.CLASSES[cls].desc}\n\n${passiveBlock(cls)}${comboBlock(cls)}`; }
   function renderClasses() {
     const PR = GD.PROGRESSION;
     const cur = GD.CLASSES[me.cls];
@@ -1797,14 +1804,16 @@
       sec('🏰 Le but du jeu', el('p', {}, 'Une tour se dresse au centre de l’écran. Des vagues de monstres arrivent de tous les bords : si la tour (200 PV au départ) tombe, la partie est perdue. Il y a 100 manches à survivre.'),
         el('p', {}, 'Quand tu rejoins une bataille, la classe, les statistiques, les compétences, l’équipement et l’habitation de ton héros sont figés jusqu’à la fin de la partie (l’apparence et l’IA restent modifiables). Toutes les récompenses de la partie (XP, Grêlons, glaçons) sont versées à la fin de la partie, ou quand ton héros la quitte.'),
         el('p', {}, 'Ton héros se bat tout seul grâce à son IA. Toi, tu choisis sa classe, ses statistiques, son équipement et son comportement depuis ce site, et tu votes avec l’équipe.'),
-        el('p', {}, 'IA : posture, cible prioritaire, usage de l’ultime et côté à garder (toute la carte, ou « Garder le nord / le sud / l’est / l’ouest » : ton héros se poste dans ce quart de la carte et n’y chasse que les monstres de ce côté, sauf pour se défendre). Tu peux la changer à tout moment, même en pleine bataille (onglet 🧠 IA, « IA en direct » dans l’onglet Bataille, ou le panneau « 🎮 Mon héros » de la vue du stream, où tu peux aussi voter).'),
+        el('p', {}, 'IA : posture, cible prioritaire, usage de l’ultime, esquive des attaques de boss (toujours, seulement si blessé, ou jamais) et côté à garder (toute la carte, ou « Garder le nord / le sud / l’est / l’ouest » : ton héros se poste dans ce quart de la carte et n’y chasse que les monstres de ce côté, sauf pour se défendre). Tu peux la changer à tout moment, même en pleine bataille (onglet 🧠 IA, « IA en direct » dans l’onglet Bataille, ou le panneau « 🎮 Mon héros » de la vue du stream, où tu peux aussi voter).'),
         el('p', {}, 'Des batailles rapides se lancent automatiquement à heures fixes (le planning est affiché en haut de la page), avec 5 minutes pour s’inscrire : sans aucun inscrit, la bataille est annulée ; à moins de 5, des recrues (au niveau du joueur le plus faible, sans armure) complètent l’équipe. Après une défaite ou une victoire, l’écran de fin reste affiché 5 minutes, puis on attend la bataille suivante.'),
         el('p', {}, '🏛️ La salle du Conseil est le tchat du site (aussi affiché dans l’onglet Bataille pour discuter pendant la partie) : sois courtois, l’admin peut supprimer les messages et rendre muet.')),
       sec('⚡ Modes et difficultés', ul([
         `Classique : ${GD.MODES.classic.waves} manches.`,
         `Partie rapide : ${GD.MODES.quick.waves} manches, vote d’équipe à chaque manche, une seule zone dangereuse à la fois ; récompenses ×${GD.MODES.quick.rewards}.`,
         ...Object.values(GD.DIFFICULTIES).map((d) => `${d.icon} ${d.name} : monstres ×${d.mobHp} PV, ×${d.mobDmg} dégâts, ×${d.mobCount} nombre ; récompenses (XP, Grêlons) ×${d.rewards}.`),
-        'L’admin choisit le mode et la difficulté au lancement de chaque partie.'])),
+        'L’admin choisit le mode et la difficulté au lancement de chaque partie.',
+        'Modificateurs de partie : une bataille automatique sur deux en reçoit un (l’admin peut aussi en choisir un), annoncé au début et affiché en haut du stream et dans l’onglet Bataille :',
+        ...Object.values(GD.TWISTS).map((T) => `${T.icon} ${T.name} : ${T.desc}`)])),
       sec('🧬 Classes', el('p', {}, `Tout le monde commence Paysan, au centre de l’arbre de compétences. Tu gagnes 1 point de compétence tous les ${PR.SKILL_EVERY} niveaux. Dès le niveau ${PR.CLASS_LEVEL}, place un point dans la branche d’une classe pour la devenir ; quand son initiation est à ${GD.SKILL_MAX_RANK}/${GD.SKILL_MAX_RANK}, place un point dans une sous-branche pour devenir cette spécialisation (5 compétences, puis l’ultime au niveau ${PR.ULT_LEVEL} et 2 compétences qui l’améliorent). Pour débloquer une compétence, il faut au moins 2 points dans la précédente. Les classes à invocations débloquent leurs créatures dans l’arbre : ${GD.SUMMON_CAP} invocations au plus, ${GD.SUMMON_CAP_MAX} avec la compétence d’après-ultime. Dès qu’un point est placé dans une branche, les autres sont grisées : la reconversion remet l’arbre à zéro (${Math.round(PR.SKILL_RESPEC_LOSS * 100)} % des points perdus).`),
         ul(GD.BASE_CLASSES.map((b) => [el('b', { style: `color:${GD.CLASSES[b].color}` }, GD.CLASSES[b].name), ` → ${GD.specsOf(b).map((s) => `${GD.CLASSES[s].name} (${GD.CLASSES[s].ultName})`).join(' / ')}${GD.CLASSES[b].leash ? ` · reste à moins de ${GD.CLASSES[b].leash} px de la tour` : ''}`]))),
       sec('📊 Niveaux & statistiques', el('p', {}, `Les éliminations et les manches passées rapportent de l’XP. Monter de niveau n’augmente pas directement les statistiques : chaque niveau donne ${PR.POINTS_PER_LEVEL} point de stat à répartir librement (réinitialisation gratuite) et ${PR.GLACONS_PER_LEVEL} glaçon 🧊. Seuls les points de stat et l’équipement renforcent ton héros :`),
@@ -1883,6 +1892,11 @@
         ...Object.entries(GD.TOWER_SPECS).map(([k, T]) => el('div', {}, el('b', { style: `color:${T.color}` }, `${T.icon} ${T.name}`), ` — ${T.desc}`,
           ul(Object.values(GD.UPGRADES).filter((u) => u.tower === k).map((u) => `${u.icon} ${u.name} : ${u.desc} (${u.max} niv.)`)))),
         ul([`${GD.UPGRADES.pact.icon} ${GD.UPGRADES.pact.name} : ${GD.UPGRADES.pact.desc}`, `${GD.UPGRADES.nature.icon} ${GD.UPGRADES.nature.name} (proposée au hasard quand la carte a été récoltée) : ${GD.UPGRADES.nature.desc}`, `${GD.UPGRADES.revive.icon} ${GD.UPGRADES.revive.name} : ${GD.UPGRADES.revive.desc} (coûte des baies)`, `${GD.UPGRADES.save.icon} ${GD.UPGRADES.save.name} (quand l’équipe ne peut rien payer) : ${GD.UPGRADES.save.desc}`])),
+      sec('👹 Boss et 🤝 combos', ul([
+        'Les boss annoncent leurs grosses attaques au sol : une zone rouge (cercle, anneau, souffle, fissures, couloir de charge, chutes venues du ciel) qui se remplit de la couleur de l’attaque, puis devient blanche juste avant l’impact. Sors de la zone à temps : c’est une esquive (moment fort et succès). Ton héros le fait tout seul selon son IA (« 🤸 Esquiver le boss » : toujours, seulement si blessé, ou jamais) ; en contrôle manuel, une roulade au bon moment protège aussi.',
+        'À la moitié de ses PV, un boss s’enrage : il pousse un cri qui repousse les héros proches, devient plus rapide et attaque plus souvent… avec de nouvelles surprises. Une encoche dorée sur sa barre de vie marque ce moment.',
+        `Combos : deux héros proches l’un de l’autre (sauf Paysan), avec des monstres autour, déclenchent un effet commun selon leurs classes — ${Object.keys(GD.COMBOS).length} combos. Chaque duo une fois toutes les ${GD.COMBO.PAIR_CD} s, chaque héros au plus une fois toutes les ${GD.COMBO.HERO_CD} s. Reste près de tes coéquipiers !`,
+        ...Object.values(GD.COMBOS).map((c) => `${c.icon} ${c.name} (${GD.CLASSES[c.a].name} + ${GD.CLASSES[c.b].name}) : ${c.desc}`)])),
       sec('🌟 MVP et 🎲 paris', ul([
         'Entre deux manches, l’entracte dure 15 s (30 s avant une manche de boss). Le stream y montre le MVP de la manche : le joueur qui a fait le plus de dégâts (invocations comprises), le meilleur soigneur et le meilleur récolteur (à partir de 2 joueurs ; les bots ne comptent pas). L’écran de fin montre les moments forts de la partie.',
         `Avant une manche de boss, tout le monde peut parier des Grêlons (panneau en haut de la page, ou !parie tient 50 / !parie tombe 50 / !parie <pseudo> 50 dans le chat Twitch avec un compte lié) : la tour tient-elle, et qui fera le plus de dégâts pendant la manche du boss ? Mise de ${GD.BETS.MIN} à ${GD.BETS.MAX} Grêlons par question.`,
@@ -1899,7 +1913,7 @@
   }
 
   /* ============================== IA ============================== */
-  const AI_TITLES = { stance: '🗺️ Posture', zone: '🧭 Côté à garder', target: '🎯 Cible prioritaire', ult: '✨ Utilisation de l’ultime' };
+  const AI_TITLES = { stance: '🗺️ Posture', zone: '🧭 Côté à garder', target: '🎯 Cible prioritaire', ult: '✨ Utilisation de l’ultime', dodge: '🤸 Esquiver le boss' };
   // IA en direct (onglet Bataille, pendant une partie) : menus compacts, reconstruits seulement si l'IA change
   let liveAISig = '';
   function renderLiveAI() {

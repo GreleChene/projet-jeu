@@ -24,7 +24,8 @@ function logRun(u, run, r) {
   u.runLog.push({
     t: Date.now(), mode: run.mode || 'classic', diff: run.difficulty || 'normal', won: !!r.won, wave: r.wave || 0,
     kills: r.kills || 0, xp: r.xp || 0, gold: r.gold || 0, glacons: r.glacons || 0, levels: r.levels || 0,
-    items: (r.items || []).slice(0, 6).map((x) => ({ t: x.t, r: x.r }))
+    items: (r.items || []).slice(0, 6).map((x) => ({ t: x.t, r: x.r })),
+    ...(GD.isTwist(run.twist) ? { tw: run.twist } : {}) // modificateur de partie
   });
   if (u.runLog.length > RUNS_KEEP) u.runLog.splice(0, u.runLog.length - RUNS_KEEP);
 }

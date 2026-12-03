@@ -803,9 +803,11 @@
     target: { nearest: 'Le plus proche', weakest: 'Le plus faible', strongest: 'Le plus fort (élites, boss)', tower: 'Ceux qui attaquent la tour (jusqu’à leur mort)' },
     ult: { asap: 'Dès qu’il est prêt', smart: 'Au bon moment (groupe / urgence)', boss: 'Garder pour les boss' },
     // côté de la carte (par rapport à la tour) que le héros surveille : il y attend et y chasse en priorité
-    zone: { libre: 'Toute la carte', nord: 'Garder le nord', sud: 'Garder le sud', est: 'Garder l’est', ouest: 'Garder l’ouest' }
+    zone: { libre: 'Toute la carte', nord: 'Garder le nord', sud: 'Garder le sud', est: 'Garder l’est', ouest: 'Garder l’ouest' },
+    // attaques annoncées au sol par les boss : sortir de la zone (moins de coups donnés) ou rester et encaisser
+    dodge: { always: 'Toujours esquiver les attaques annoncées', hurt: 'Esquiver seulement si blessé (moins de 50 % de PV)', never: 'Ne jamais esquiver (continue d’attaquer)' }
   };
-  const DEFAULT_AI = { stance: 'balanced', target: 'nearest', ult: 'smart', zone: 'libre' };
+  const DEFAULT_AI = { stance: 'balanced', target: 'nearest', ult: 'smart', zone: 'libre', dodge: 'always' };
   // Contrôle manuel du héros (page /stream) : le joueur déplace son héros, l'attaque reste automatique ;
   // clic gauche = attaque ciblée (bonus de dégâts), Espace = esquive (bond + invulnérabilité), E = ultime.
   // Sans commande pendant IDLE s (ou à la déconnexion), l'IA reprend la main.
@@ -865,7 +867,9 @@
       ['runBigHit', '💥', 'Plus gros coup', 'en un coup'],
       ['runHeal', '💚', 'Ange gardien', 'PV soignés'],
       ['runHv', '🧺', 'Grand récolteur', 'ressources'],
-      ['runMvp', '🌟', 'MVP le plus souvent', 'fois MVP']
+      ['runMvp', '🌟', 'MVP le plus souvent', 'fois MVP'],
+      ['runDodges', '🤸', 'Insaisissable', 'esquives'],
+      ['runCombos', '🤝', 'Esprit d’équipe', 'combos']
     ]
   };
   // Paris : pendant l'entracte qui précède une manche de boss, les viewers misent des Grêlons (site ou « !parie » dans le chat Twitch).
@@ -1090,27 +1094,28 @@
     chien_infernal: { name: 'Chien infernal', era: 3, from: 64, shape: 'hound', color: '#5a2320', hp: 120, dmg: 13, speed: 120, range: 24, cd: 0.8, size: 15, xp: 14, gold: 4, w: 5 },
     elementaire: { name: 'Élémentaire de feu', era: 3, from: 67, shape: 'elemental', color: '#ff7a1a', hp: 360, dmg: 20, speed: 40, range: 30, cd: 1.5, size: 22, aura: { burn: 2, radius: 70 }, xp: 28, gold: 8, w: 3 },
 
-    // Bosses (abilities : slam / summon / volley / charge)
-    sanglier_geant: { name: 'Sanglier géant', boss: 1, shape: 'boar', color: '#5e3a22', hp: 600, dmg: 22, speed: 55, range: 40, cd: 1.4, size: 38, xp: 120, gold: 40, abilities: [{ type: 'charge', cd: 7, dmg: 2 }] },
-    yeti: { name: 'Yéti', boss: 1, shape: 'golem', color: '#f2f6fa', hp: 900, dmg: 28, speed: 50, range: 46, cd: 1.6, size: 42, xp: 180, gold: 60, abilities: [{ type: 'slam', cd: 6, radius: 150, dmg: 1.5, slow: 0.4 }] },
-    loup_alpha: { name: 'Loup alpha', boss: 1, shape: 'wolf', color: '#5c5650', hp: 1100, dmg: 30, speed: 90, range: 40, cd: 1, size: 36, xp: 240, gold: 80, abilities: [{ type: 'summon', cd: 8, mob: 'loup_neige', count: 4 }] },
-    golem_ancien: { name: 'Golem de givre ancien', boss: 1, shape: 'golem', color: '#7cb8e8', hp: 1400, dmg: 40, speed: 38, range: 50, cd: 1.8, size: 48, xp: 320, gold: 110, abilities: [{ type: 'slam', cd: 6, radius: 180, dmg: 1.5, slow: 0.5 }, { type: 'volley', cd: 9, count: 12, proj: 'frost', dmg: 0.6 }] },
-    sorciere_givre: { name: 'Sorcière du givre', boss: 1, shape: 'wisp', color: '#d6f0ff', hp: 1500, dmg: 30, speed: 55, range: 260, cd: 1.4, size: 34, ranged: 'frost', onHit: { slow: 0.4, dur: 2 }, xp: 380, gold: 130, abilities: [{ type: 'volley', cd: 5, count: 16, proj: 'frost', dmg: 0.7 }, { type: 'summon', cd: 10, mob: 'esprit_givre', count: 4 }] },
-    treant_colossal: { name: 'Tréant colossal', boss: 2, shape: 'treant', color: '#24563a', hp: 2500, dmg: 55, speed: 32, range: 60, cd: 2, size: 70, xp: 900, gold: 350, abilities: [{ type: 'slam', cd: 6, radius: 220, dmg: 1.4, slow: 0.4 }, { type: 'summon', cd: 9, mob: 'treant', count: 3 }] },
+    // Bosses (abilities : slam / summon / volley / charge / rain / ring / cone / cross / leap — voir BOSS_PHASE)
+    // p2 : phase 2 (à 50 % des PV) — name, speed (×), cd (× les temps de recharge), mod (réglages changés par type), add (nouvelles attaques)
+    sanglier_geant: { name: 'Sanglier géant', boss: 1, shape: 'boar', color: '#5e3a22', hp: 600, dmg: 22, speed: 55, range: 40, cd: 1.4, size: 38, xp: 120, gold: 40, abilities: [{ type: 'charge', cd: 7, dmg: 2 }], p2: { name: 'Ruée furieuse', speed: 1.2, cd: 0.85, mod: { charge: { chain: 2 } }, add: [{ type: 'slam', cd: 8, radius: 150, dmg: 1.2 }] } },
+    yeti: { name: 'Yéti', boss: 1, shape: 'golem', color: '#f2f6fa', hp: 900, dmg: 28, speed: 50, range: 46, cd: 1.6, size: 42, xp: 180, gold: 60, abilities: [{ type: 'slam', cd: 6, radius: 150, dmg: 1.5, slow: 0.4 }], p2: { name: 'Avalanche', speed: 1.15, cd: 0.85, add: [{ type: 'rain', cd: 7, n: 4, r: 75, dmg: 1.1, el: 'frost', slow: 0.5 }] } },
+    loup_alpha: { name: 'Loup alpha', boss: 1, shape: 'wolf', color: '#5c5650', hp: 1100, dmg: 30, speed: 90, range: 40, cd: 1, size: 36, xp: 240, gold: 80, abilities: [{ type: 'summon', cd: 8, mob: 'loup_neige', count: 4 }, { type: 'leap', cd: 9, r: 120, dmg: 1.4 }], p2: { name: 'Hurlement de la meute', speed: 1.25, cd: 0.75, add: [{ type: 'ring', cd: 8, ri: 80, ro: 260, dmg: 0.9, el: 'frost', slow: 0.5 }] } },
+    golem_ancien: { name: 'Golem de givre ancien', boss: 1, shape: 'golem', color: '#7cb8e8', hp: 1400, dmg: 40, speed: 38, range: 50, cd: 1.8, size: 48, xp: 320, gold: 110, abilities: [{ type: 'slam', cd: 6, radius: 180, dmg: 1.5, slow: 0.5 }, { type: 'volley', cd: 9, count: 12, proj: 'frost', dmg: 0.6 }], p2: { name: 'Onde glaciale', speed: 1.1, cd: 0.85, add: [{ type: 'ring', cd: 8, ri: 110, ro: 320, dmg: 1.2, el: 'frost', slow: 0.5 }] } },
+    sorciere_givre: { name: 'Sorcière du givre', boss: 1, shape: 'wisp', color: '#d6f0ff', hp: 1500, dmg: 30, speed: 55, range: 260, cd: 1.4, size: 34, ranged: 'frost', onHit: { slow: 0.4, dur: 2 }, xp: 380, gold: 130, abilities: [{ type: 'volley', cd: 5, count: 16, proj: 'frost', dmg: 0.7 }, { type: 'summon', cd: 10, mob: 'esprit_givre', count: 4 }, { type: 'rain', cd: 8, n: 3, r: 70, dmg: 1, el: 'frost', slow: 0.4 }], p2: { name: 'Blizzard', speed: 1.15, cd: 0.8, mod: { rain: { n: 6, r: 80 } } } },
+    treant_colossal: { name: 'Tréant colossal', boss: 2, shape: 'treant', color: '#24563a', hp: 2500, dmg: 55, speed: 32, range: 60, cd: 2, size: 70, xp: 900, gold: 350, abilities: [{ type: 'slam', cd: 6, radius: 220, dmg: 1.4, slow: 0.4 }, { type: 'summon', cd: 9, mob: 'treant', count: 3 }], p2: { name: 'Racines furieuses', speed: 1.1, cd: 0.85, add: [{ type: 'cross', cd: 7, len: 460, w: 36, dmg: 1.2, slow: 0.6 }] } },
 
-    crapaud_roi: { name: 'Crapaud-roi', boss: 1, shape: 'toad', color: '#3f8a1e', hp: 1800, dmg: 45, speed: 45, range: 240, cd: 1.6, size: 40, ranged: 'poison', onHit: { poison: 6, dur: 4 }, xp: 450, gold: 150, abilities: [{ type: 'volley', cd: 6, count: 14, proj: 'poison', dmg: 0.6 }] },
-    araignee_reine: { name: 'Araignée reine', boss: 1, shape: 'spider', color: '#2b3320', hp: 2000, dmg: 50, speed: 70, range: 46, cd: 1.2, size: 42, onHit: { poison: 6, dur: 4 }, xp: 520, gold: 170, abilities: [{ type: 'summon', cd: 7, mob: 'araignee', count: 6 }] },
-    champignon_titan: { name: 'Champignon titan', boss: 1, shape: 'shroom', color: '#9a2fe6', hp: 2200, dmg: 55, speed: 40, range: 50, cd: 1.6, size: 48, xp: 600, gold: 190, abilities: [{ type: 'slam', cd: 6, radius: 200, dmg: 1.2, poison: 8 }, { type: 'summon', cd: 9, mob: 'champignon', count: 4 }] },
-    abomination: { name: 'Abomination', boss: 1, shape: 'zombie', color: '#4f6e2a', hp: 2500, dmg: 70, speed: 42, range: 56, cd: 1.6, size: 52, xp: 700, gold: 220, abilities: [{ type: 'charge', cd: 7, dmg: 2 }, { type: 'slam', cd: 8, radius: 170, dmg: 1.3, poison: 6 }] },
-    liche_putride: { name: 'Liche putride', boss: 1, shape: 'wisp', color: '#a8ff5e', hp: 2600, dmg: 55, speed: 55, range: 280, cd: 1.3, size: 38, ranged: 'poison', onHit: { poison: 8, dur: 4 }, xp: 800, gold: 250, abilities: [{ type: 'volley', cd: 5, count: 18, proj: 'poison', dmg: 0.6 }, { type: 'summon', cd: 10, mob: 'mutant', count: 2 }] },
-    mere_spore: { name: 'La Mère-Spore', boss: 2, shape: 'mother', color: '#c6ff5e', hp: 4000, dmg: 80, speed: 28, range: 70, cd: 2, size: 80, xp: 2000, gold: 700, abilities: [{ type: 'volley', cd: 5, count: 20, proj: 'poison', dmg: 0.5 }, { type: 'summon', cd: 7, mob: 'champignon', count: 5 }, { type: 'slam', cd: 9, radius: 260, dmg: 1.2, poison: 10 }] },
+    crapaud_roi: { name: 'Crapaud-roi', boss: 1, shape: 'toad', color: '#3f8a1e', hp: 1800, dmg: 45, speed: 45, range: 240, cd: 1.6, size: 40, ranged: 'poison', onHit: { poison: 6, dur: 4 }, xp: 450, gold: 150, abilities: [{ type: 'volley', cd: 6, count: 14, proj: 'poison', dmg: 0.6 }, { type: 'leap', cd: 8, r: 130, dmg: 1.3, el: 'poison', poison: 6, puddle: true }], p2: { name: 'Marée toxique', speed: 1.1, cd: 0.8, add: [{ type: 'ring', cd: 8, ri: 90, ro: 300, dmg: 1, el: 'poison', poison: 6 }] } },
+    araignee_reine: { name: 'Araignée reine', boss: 1, shape: 'spider', color: '#2b3320', hp: 2000, dmg: 50, speed: 70, range: 46, cd: 1.2, size: 42, onHit: { poison: 6, dur: 4 }, xp: 520, gold: 170, abilities: [{ type: 'summon', cd: 7, mob: 'araignee', count: 6 }, { type: 'cone', cd: 8, len: 340, half: 0.42, dmg: 1, el: 'poison', slow: 0.6 }], p2: { name: 'Couvée', speed: 1.2, cd: 0.75, add: [{ type: 'leap', cd: 7, r: 110, dmg: 1.3, el: 'poison', poison: 5 }] } },
+    champignon_titan: { name: 'Champignon titan', boss: 1, shape: 'shroom', color: '#9a2fe6', hp: 2200, dmg: 55, speed: 40, range: 50, cd: 1.6, size: 48, xp: 600, gold: 190, abilities: [{ type: 'slam', cd: 6, radius: 200, dmg: 1.2, poison: 8 }, { type: 'summon', cd: 9, mob: 'champignon', count: 4 }], p2: { name: 'Pluie de spores', speed: 1.1, cd: 0.85, add: [{ type: 'rain', cd: 7, n: 5, r: 80, dmg: 0.9, el: 'poison', poison: 6, puddle: true }] } },
+    abomination: { name: 'Abomination', boss: 1, shape: 'zombie', color: '#4f6e2a', hp: 2500, dmg: 70, speed: 42, range: 56, cd: 1.6, size: 52, xp: 700, gold: 220, abilities: [{ type: 'charge', cd: 7, dmg: 2 }, { type: 'slam', cd: 8, radius: 170, dmg: 1.3, poison: 6 }], p2: { name: 'Folie', speed: 1.2, cd: 0.85, mod: { charge: { chain: 2 } } } },
+    liche_putride: { name: 'Liche putride', boss: 1, shape: 'wisp', color: '#a8ff5e', hp: 2600, dmg: 55, speed: 55, range: 280, cd: 1.3, size: 38, ranged: 'poison', onHit: { poison: 8, dur: 4 }, xp: 800, gold: 250, abilities: [{ type: 'volley', cd: 5, count: 18, proj: 'poison', dmg: 0.6 }, { type: 'summon', cd: 10, mob: 'mutant', count: 2 }, { type: 'cross', cd: 9, len: 420, w: 30, dmg: 1, el: 'poison', poison: 6 }], p2: { name: 'Anneau de peste', speed: 1.1, cd: 0.8, add: [{ type: 'ring', cd: 8, ri: 100, ro: 320, dmg: 1.1, el: 'poison', poison: 8 }] } },
+    mere_spore: { name: 'La Mère-Spore', boss: 2, shape: 'mother', color: '#c6ff5e', hp: 4000, dmg: 80, speed: 28, range: 70, cd: 2, size: 80, xp: 2000, gold: 700, abilities: [{ type: 'volley', cd: 5, count: 20, proj: 'poison', dmg: 0.5 }, { type: 'summon', cd: 7, mob: 'champignon', count: 5 }, { type: 'slam', cd: 9, radius: 260, dmg: 1.2, poison: 10 }], p2: { name: 'Floraison', speed: 1.1, cd: 0.85, add: [{ type: 'rain', cd: 7, n: 6, r: 85, dmg: 0.9, el: 'poison', poison: 8, puddle: true }] } },
 
-    seigneur_diablotin: { name: 'Seigneur diablotin', boss: 1, shape: 'imp', color: '#b8251a', hp: 2800, dmg: 75, speed: 80, range: 46, cd: 1, size: 36, onHit: { burn: 8, dur: 3 }, xp: 900, gold: 280, abilities: [{ type: 'summon', cd: 6, mob: 'diablotin', count: 6 }] },
-    salamandre_ancienne: { name: 'Salamandre ancienne', boss: 1, shape: 'salamander', color: '#ff5a1a', hp: 3000, dmg: 70, speed: 50, range: 280, cd: 1.4, size: 44, ranged: 'fire', onHit: { burn: 10, dur: 3 }, xp: 1000, gold: 300, abilities: [{ type: 'volley', cd: 5, count: 18, proj: 'fire', dmg: 0.6 }] },
-    cerbere: { name: 'Cerbère', boss: 1, shape: 'hound', color: '#3a1512', hp: 3200, dmg: 90, speed: 95, range: 50, cd: 0.9, size: 46, xp: 1100, gold: 330, abilities: [{ type: 'charge', cd: 6, dmg: 2 }, { type: 'summon', cd: 9, mob: 'chien_infernal', count: 3 }] },
-    golem_obsidienne: { name: 'Golem d’obsidienne', boss: 1, shape: 'golem', color: '#2a2030', hp: 3500, dmg: 110, speed: 36, range: 56, cd: 1.8, size: 54, xp: 1300, gold: 380, abilities: [{ type: 'slam', cd: 6, radius: 220, dmg: 1.4, burn: 10 }] },
-    phenix_noir: { name: 'Phénix noir', boss: 1, shape: 'wisp', color: '#ff3d1a', hp: 3400, dmg: 80, speed: 75, range: 300, cd: 1.2, size: 40, ranged: 'fire', onHit: { burn: 10, dur: 3 }, xp: 1400, gold: 400, abilities: [{ type: 'volley', cd: 4, count: 20, proj: 'fire', dmg: 0.55 }] },
-    geant_magma: { name: 'Géant de magma', boss: 2, shape: 'elemental', color: '#ff5a1a', hp: 5000, dmg: 140, speed: 30, range: 80, cd: 2, size: 90, aura: { burn: 8, radius: 160 }, xp: 4000, gold: 1200, abilities: [{ type: 'slam', cd: 6, radius: 280, dmg: 1.4, burn: 14 }, { type: 'volley', cd: 7, count: 22, proj: 'fire', dmg: 0.5 }, { type: 'summon', cd: 10, mob: 'elementaire', count: 2 }] },
+    seigneur_diablotin: { name: 'Seigneur diablotin', boss: 1, shape: 'imp', color: '#b8251a', hp: 2800, dmg: 75, speed: 80, range: 46, cd: 1, size: 36, onHit: { burn: 8, dur: 3 }, xp: 900, gold: 280, abilities: [{ type: 'summon', cd: 6, mob: 'diablotin', count: 6 }, { type: 'leap', cd: 8, r: 120, dmg: 1.4, el: 'fire', burn: 8 }], p2: { name: 'Rage infernale', speed: 1.3, cd: 0.7, add: [{ type: 'cone', cd: 8, len: 300, half: 0.5, dmg: 1.1, el: 'fire', burn: 8 }] } },
+    salamandre_ancienne: { name: 'Salamandre ancienne', boss: 1, shape: 'salamander', color: '#ff5a1a', hp: 3000, dmg: 70, speed: 50, range: 280, cd: 1.4, size: 44, ranged: 'fire', onHit: { burn: 10, dur: 3 }, xp: 1000, gold: 300, abilities: [{ type: 'volley', cd: 5, count: 18, proj: 'fire', dmg: 0.6 }, { type: 'cone', cd: 7, len: 360, half: 0.4, dmg: 1.2, el: 'fire', burn: 10 }], p2: { name: 'Brasier', speed: 1.1, cd: 0.85, add: [{ type: 'rain', cd: 7, n: 5, r: 80, dmg: 1, el: 'fire', burn: 8 }] } },
+    cerbere: { name: 'Cerbère', boss: 1, shape: 'hound', color: '#3a1512', hp: 3200, dmg: 90, speed: 95, range: 50, cd: 0.9, size: 46, xp: 1100, gold: 330, abilities: [{ type: 'charge', cd: 6, dmg: 2 }, { type: 'summon', cd: 9, mob: 'chien_infernal', count: 3 }, { type: 'cone', cd: 8, len: 320, half: 0.38, dmg: 1.1, el: 'fire', burn: 8 }], p2: { name: 'Trois têtes', speed: 1.15, cd: 0.85, mod: { cone: { heads: 3 }, charge: { chain: 2 } } } },
+    golem_obsidienne: { name: 'Golem d’obsidienne', boss: 1, shape: 'golem', color: '#2a2030', hp: 3500, dmg: 110, speed: 36, range: 56, cd: 1.8, size: 54, xp: 1300, gold: 380, abilities: [{ type: 'slam', cd: 6, radius: 220, dmg: 1.4, burn: 10 }, { type: 'cross', cd: 9, len: 440, w: 34, dmg: 1.1, el: 'fire', burn: 8 }], p2: { name: 'Éruption', speed: 1.1, cd: 0.85, add: [{ type: 'rain', cd: 6, n: 6, r: 85, dmg: 1.1, el: 'fire', burn: 10 }] } },
+    phenix_noir: { name: 'Phénix noir', boss: 1, shape: 'wisp', color: '#ff3d1a', hp: 3400, dmg: 80, speed: 75, range: 300, cd: 1.2, size: 40, ranged: 'fire', onHit: { burn: 10, dur: 3 }, xp: 1400, gold: 400, abilities: [{ type: 'volley', cd: 4, count: 20, proj: 'fire', dmg: 0.55 }, { type: 'rain', cd: 8, n: 3, r: 75, dmg: 1, el: 'fire', burn: 8 }], p2: { name: 'Ailes de braise', speed: 1.2, cd: 0.8, mod: { rain: { n: 6 } }, add: [{ type: 'ring', cd: 9, ri: 100, ro: 330, dmg: 1, el: 'fire', burn: 10 }] } },
+    geant_magma: { name: 'Géant de magma', boss: 2, shape: 'elemental', color: '#ff5a1a', hp: 5000, dmg: 140, speed: 30, range: 80, cd: 2, size: 90, aura: { burn: 8, radius: 160 }, xp: 4000, gold: 1200, abilities: [{ type: 'slam', cd: 6, radius: 280, dmg: 1.4, burn: 14 }, { type: 'volley', cd: 7, count: 22, proj: 'fire', dmg: 0.5 }, { type: 'summon', cd: 10, mob: 'elementaire', count: 2 }], p2: { name: 'Fissures de lave', speed: 1.1, cd: 0.85, add: [{ type: 'cross', cd: 7, len: 520, w: 40, dmg: 1.2, el: 'fire', burn: 12 }, { type: 'rain', cd: 8, n: 5, r: 90, dmg: 1, el: 'fire', burn: 10 }] } },
 
     // Invocations alliées (dessinées avec le même style)
     ally_wolf: { name: 'Loup', ally: true, shape: 'wolf', color: '#9a8a74', hp: 0.6, dmg: 1.0, atkMul: 1.5, speed: 115, range: 22, cd: 0.8, size: 12 },
@@ -1134,6 +1139,123 @@
     95: ['golem_ancien', 'liche_putride', 'cerbere'],
     100: ['treant_colossal', 'mere_spore', 'geant_magma']
   };
+
+  /*
+   * Boss à phases : attaques annoncées au sol (le sol se remplit avant l'impact) et phase 2 à 50 % des PV.
+   * Les formes sont posées « au sol » : écrasées verticalement (SQUASH), comme dessinées sur le stream.
+   *   slam  : cercle autour du boss          rain  : pluie de projectiles sur les héros proches (n impacts de rayon r)
+   *   ring  : onde en anneau (ri → ro) : sûr tout près du boss ou loin      cone : souffle devant le boss (len, demi-angle half, heads)
+   *   cross : 4 fissures en croix (len, demi-largeur w), en + puis en ×      leap : bond sur un héros (cercle r à l'arrivée)
+   *   charge (chain : charges enchaînées)
+   * Éléments (el) : stone (par défaut), fire (brûlure), poison (poison ; puddle = flaque), frost (ralentit).
+   * Pendant qu'il prépare un souffle, une onde, des fissures ou un bond, le boss ne bouge pas et n'attaque pas.
+   */
+  const BOSS_PHASE = {
+    AT: 0.5, // phase 2 sous 50 % des PV
+    ROAR: { t: 1.3, dmg: 0.7, push: 90 }, // cri de la phase 2 : onde de choc annoncée autour du boss, qui repousse
+    TELE: { slam: 1.1, rain: 1.5, ring: 1.6, cone: 1.25, cross: 1.4, leap: 1.2, flight: 0.35 }, // durées d'annonce (s)
+    SQUASH: 0.6, // hauteur des formes au sol (cercle → ellipse)
+    ELEMENTS: ['stone', 'fire', 'poison', 'frost'],
+    RAIN_RANGE: 520 // la pluie vise les héros à cette distance du boss
+  };
+
+  /*
+   * Combos entre classes : deux héros proches (moins de COMBO.R) dont les classes forment une paire déclenchent un effet commun.
+   * a / b : une classe (spécialisation) ou une famille (classe de base) ; une paire de classes passe avant celle de leurs familles.
+   * Le Paysan n'a pas de combo. Effets (combinables) :
+   *   blast : explosion autour du monstre le plus proche du duo — dmg × moyenne des dégâts des deux héros, r ; statuts :
+   *           slow, freeze (s), blind (s), burn / poison (× dégâts du héros par seconde), mark (dégâts reçus +x %), knock (recul)
+   *   strike : un coup terrible sur le monstre le plus résistant près du duo (× somme des dégâts des deux héros)
+   *   stun : r, freeze (s) — les boss sont seulement ralentis
+   *   mark : r, v, dur — tous les monstres autour reçoivent plus de dégâts
+   *   volley : n projectiles (proj) tirés par les deux héros, × dégâts du tireur (mult), burn
+   *   zone : sorte (thorns, acid), r, t — posée au sol sous les monstres
+   *   heal : % des PV max des héros proches ; allyHeal : % des PV des invocations des deux héros
+   *   buff : { swift, fury, shield, stealth } (s) pour les héros proches (RB) ; ult : charge d'ultime en plus (les deux héros)
+   */
+  const COMBO = { R: 170, RB: 240, CHECK: 0.5, PAIR_CD: 30, HERO_CD: 20, NEED: 260, FEED_EVERY: 6 };
+  const COMBOS = {
+    // paires de spécialisations
+    vapeur: { a: 'glace', b: 'feu', icon: '💨', name: 'Explosion de vapeur', color: '#dff3ff', desc: 'Grosse explosion de vapeur : dégâts de zone et monstres aveuglés.', blast: { dmg: 2.4, r: 160, blind: 3 } },
+    lumiere: { a: 'paladin', b: 'soin', icon: '✨', name: 'Lumière sacrée', color: '#fff3a0', desc: 'Soigne les héros proches (20 % de leurs PV) et brûle les monstres autour.', heal: 0.2, blast: { dmg: 1.2, r: 170 } },
+    peste: { a: 'necromancien', b: 'alchimiste', icon: '☠️', name: 'Peste noire', color: '#9be33a', desc: 'Une flaque d’acide ronge les monstres et les empoisonne.', zone: { kind: 'acid', r: 130, t: 6 }, blast: { dmg: 1, r: 140, poison: 0.4 } },
+    // même famille
+    phalange: { a: 'soldat', b: 'soldat', icon: '🛡️', name: 'Phalange', color: '#c9d3df', desc: 'Boucliers levés : les héros proches subissent deux fois moins de dégâts pendant 5 s ; les monstres sont repoussés.', buff: { shield: 5 }, blast: { dmg: 1, r: 120, knock: 50 } },
+    surcharge: { a: 'mage', b: 'mage', icon: '🔮', name: 'Surcharge arcanique', color: '#c58cff', desc: 'Explosion d’énergie pure qui ralentit les monstres.', blast: { dmg: 2, r: 150, slow: 0.4 } },
+    meute: { a: 'eleveur', b: 'eleveur', icon: '🐾', name: 'Appel de la meute', color: '#c8a070', desc: 'Les invocations des deux héros sont soignées (30 %) et les héros proches accélèrent.', allyHeal: 0.3, buff: { swift: 5 } },
+    salve: { a: 'archer', b: 'archer', icon: '🏹', name: 'Salve croisée', color: '#ffe7a0', desc: 'Une pluie de 12 flèches sur les monstres autour.', volley: { n: 12, proj: 'arrow', mult: 0.8 } },
+    execution: { a: 'assassin', b: 'assassin', icon: '🗡️', name: 'Exécution', color: '#ff4d6d', desc: 'Les deux lames frappent ensemble le monstre le plus résistant.', strike: { mult: 2.2 } },
+    duo: { a: 'menestrel', b: 'menestrel', icon: '🎶', name: 'Duo enchanteur', color: '#ff9fd0', desc: 'Les héros proches frappent plus fort et plus vite pendant 6 s.', buff: { fury: 6, swift: 6 } },
+    // familles différentes
+    runique: { a: 'soldat', b: 'mage', icon: '⚔️', name: 'Lame runique', color: '#9fd3ff', desc: 'Onde runique : dégâts de zone, les monstres touchés subissent +25 % de dégâts pendant 4 s.', blast: { dmg: 1.6, r: 130, mark: 0.25 } },
+    ruee: { a: 'soldat', b: 'eleveur', icon: '🐗', name: 'Charge de la meute', color: '#c08040', desc: 'Les monstres autour sont renversés et étourdis.', blast: { dmg: 1.4, r: 140, knock: 70, freeze: 0.8 } },
+    couverture: { a: 'soldat', b: 'archer', icon: '🛡️', name: 'Couverture', color: '#e0c080', desc: 'Boucliers pour les héros proches (5 s) et une volée de flèches.', buff: { shield: 5 }, volley: { n: 6, proj: 'arrow', mult: 0.7 } },
+    tenaille: { a: 'soldat', b: 'assassin', icon: '🔪', name: 'Prise en tenaille', color: '#ff6a4d', desc: 'Un coup terrible sur le monstre le plus résistant, qui reste marqué.', strike: { mult: 1.8, mark: 0.2 } },
+    hymne: { a: 'soldat', b: 'menestrel', icon: '🎺', name: 'Hymne des braves', color: '#ffd34d', desc: 'Les héros proches frappent 40 % plus fort pendant 6 s.', buff: { fury: 6 } },
+    ronces: { a: 'mage', b: 'eleveur', icon: '🌿', name: 'Ronces enchantées', color: '#6fbf4a', desc: 'Des ronces surgissent sous les monstres : ils sont ralentis et empoisonnés.', zone: { kind: 'thorns', r: 140, t: 8 }, blast: { dmg: 1.1, r: 140, poison: 0.3 } },
+    enflammees: { a: 'mage', b: 'archer', icon: '🔥', name: 'Flèches enflammées', color: '#ff9a3c', desc: '10 flèches de feu qui brûlent les monstres.', volley: { n: 10, proj: 'fire', mult: 0.8, burn: 0.25 } },
+    eclat: { a: 'mage', b: 'assassin', icon: '✶', name: 'Éclat aveuglant', color: '#fff6c0', desc: 'Un éclair de lumière : dégâts et monstres aveuglés 4 s (une attaque sur deux ratée).', blast: { dmg: 1.4, r: 160, blind: 4 } },
+    arcanique: { a: 'mage', b: 'menestrel', icon: '🎼', name: 'Chant arcanique', color: '#b98cff', desc: 'Les héros proches attaquent plus vite (6 s) ; l’ultime des deux héros se charge.', buff: { swift: 6 }, ult: 0.15 },
+    chasse: { a: 'eleveur', b: 'archer', icon: '🦅', name: 'Chasse royale', color: '#d8c4a0', desc: 'Tous les monstres autour sont marqués (+30 % de dégâts reçus, 6 s) ; une volée de flèches suit.', mark: { r: 260, v: 0.3, dur: 6 }, volley: { n: 6, proj: 'arrow', mult: 0.7 } },
+    embuscade: { a: 'eleveur', b: 'assassin', icon: '🐍', name: 'Embuscade', color: '#7fd13b', desc: 'Morsures venimeuses : poison et monstres immobilisés 1 s.', blast: { dmg: 1.3, r: 140, poison: 0.5, freeze: 1 } },
+    berceuse: { a: 'eleveur', b: 'menestrel', icon: '🎵', name: 'Berceuse', color: '#bfe6ff', desc: 'Les monstres autour s’endorment 2,5 s (les boss sont seulement ralentis).', stun: { r: 200, freeze: 2.5 } },
+    lames: { a: 'archer', b: 'assassin', icon: '🌧️', name: 'Pluie de lames', color: '#d8dde3', desc: '12 projectiles sur les monstres autour.', volley: { n: 12, proj: 'arrow', mult: 0.7 } },
+    rythme: { a: 'archer', b: 'menestrel', icon: '🥁', name: 'Rythme de chasse', color: '#ffb347', desc: 'Les héros proches attaquent 40 % plus vite pendant 6 s.', buff: { swift: 6 } },
+    danse: { a: 'assassin', b: 'menestrel', icon: '💃', name: 'Danse des lames', color: '#ff7ad9', desc: 'Tourbillon de lames autour du duo, qui disparaît ensuite 2 s (invisible).', blast: { dmg: 1.8, r: 120 }, stealth: 2 }
+  };
+  const COMBO_IDS = Object.keys(COMBOS);
+  // combo de deux classes (ou null) : la paire de spécialisations passe avant la paire de familles
+  function comboOf(a, b) {
+    if (!CLASSES[a] || !CLASSES[b]) return null;
+    const fa = familyOf(a), fb = familyOf(b);
+    const score = (x, cls, fam) => (x === cls ? 2 : x === fam ? 1 : 0);
+    let best = null, bs = 0;
+    for (const id of COMBO_IDS) {
+      const c = COMBOS[id];
+      const s1 = score(c.a, a, fa) && score(c.b, b, fb) ? score(c.a, a, fa) + score(c.b, b, fb) : 0;
+      const s2 = score(c.a, b, fb) && score(c.b, a, fa) ? score(c.a, b, fb) + score(c.b, a, fa) : 0;
+      const sc = Math.max(s1, s2);
+      if (sc > bs) { bs = sc; best = id; }
+    }
+    return best;
+  }
+  // combos possibles pour une classe : [[id, classe ou famille partenaire]]
+  function combosFor(cls) {
+    if (!CLASSES[cls]) return [];
+    const f = familyOf(cls), out = [];
+    for (const id of COMBO_IDS) {
+      const c = COMBOS[id];
+      if (c.a === cls || c.a === f) out.push([id, c.b]);
+      else if (c.b === cls || c.b === f) out.push([id, c.a]);
+    }
+    return out;
+  }
+
+  /*
+   * Modificateurs de partie (« twists ») : une partie rapide automatique sur deux (réglage twistEvery) en reçoit un,
+   * tiré au hasard (jamais le même deux fois de suite) ; l'admin peut aussi en choisir un au lancement.
+   * Effets lus par le moteur : mobHp, mobDmg, mobSpeed, mobCount (×, monstres hors boss pour PV et vitesse), elite (× chance),
+   * bossDouble (chaque boss arrive avec son jumeau : PV de chacun ×), hunt (portée de chasse maximale des héros),
+   * aggro (× portée de repérage des monstres), towerRange (× portée de la tour), rewards (× XP et Grêlons), gold (× Grêlons),
+   * glacons (× glaçons des boss), bossLoot (× chance de butin de boss). view : effet visuel sur le stream (fog, night).
+   */
+  const TWISTS = {
+    brouillard: { icon: '🌫️', name: 'Brouillard', view: 'fog', short: 'Héros et tour voient moins loin · récompenses +10 %', desc: 'Un épais brouillard : les héros chassent moins loin et la tour tire moins loin. Récompenses +10 %.', hunt: 420, towerRange: 0.8, rewards: 1.1 },
+    rapides: { icon: '💨', name: 'Monstres rapides', short: 'Monstres 35 % plus rapides, 15 % de PV en moins', desc: 'Les monstres courent 35 % plus vite, mais ont 15 % de PV en moins.', mobSpeed: 1.35, mobHp: 0.85 },
+    butin: { icon: '💰', name: 'Double butin', short: 'Grêlons, glaçons et butin des boss ×2', desc: 'Grêlons ×2, glaçons des boss ×2 et deux fois plus de chances de trouver une pièce de set de boss.', gold: 2, glacons: 2, bossLoot: 2 },
+    deuxboss: { icon: '👹', name: 'Boss en double', short: 'Chaque boss arrive avec son jumeau', desc: 'Chaque boss arrive avec son jumeau (chacun un peu moins résistant) : deux fois plus de glaçons.', bossDouble: 0.72 },
+    nuit: { icon: '🌙', name: 'Nuit', view: 'night', short: 'Monstres +15 % de dégâts · récompenses +20 %', desc: 'La nuit tombe : les monstres frappent 15 % plus fort et repèrent les héros de plus loin. Récompenses +20 %.', mobDmg: 1.15, aggro: 1.2, rewards: 1.2 },
+    nuee: { icon: '🐜', name: 'Nuée', short: '1,5 fois plus de monstres, bien moins résistants', desc: 'Une fois et demie plus de monstres, mais bien moins résistants.', mobCount: 1.5, mobHp: 0.62 },
+    elites: { icon: '⭐', name: 'Horde d’élite', short: 'Trois fois plus d’élites', desc: 'Trois fois plus d’élites (plus résistants, mais quatre fois plus de récompenses chacun).', elite: 3 }
+  };
+  const TWIST_IDS = Object.keys(TWISTS);
+  // identifiant de modificateur valide (pas une propriété héritée comme « constructor »)
+  const isTwist = (id) => typeof id === 'string' && Object.prototype.hasOwnProperty.call(TWISTS, id);
+  // modificateur tiré au hasard (pas le même que le précédent)
+  function pickTwist(prev, rand) {
+    const list = TWIST_IDS.filter((id) => id !== prev);
+    return list[Math.floor((rand || Math.random)() * list.length)];
+  }
 
   /* ------------------------------------------------------------------ */
   /* Améliorations d'équipe                 */
@@ -1669,9 +1791,9 @@
   /* Codes réseau compacts (instantanés serveur -> écran) */
   const NET = {
     PROJ_KINDS: ['arrow', 'bolt', 'orb', 'ice', 'fire', 'holy', 'frost', 'poison', 'fireball', 'rock', 'ballista', 'note', 'charm', 'flask', 'meteor'],
-    ZONE_KINDS: ['smoke', 'poison', 'telegraph', 'tline', 'fire', 'ice', 'toxic', 'lava', 'trap', 'thorns', 'acid'],
+    ZONE_KINDS: ['smoke', 'poison', 'telegraph', 'tline', 'fire', 'ice', 'toxic', 'lava', 'trap', 'thorns', 'acid', 'tring', 'tcone', 'tcross', 'trock'],
     HF: { DEAD: 1, STEALTH: 2, ZOMBIE: 4, ATTACK: 8, FURY: 16, SHIELD: 32, SLOW: 64, POISON: 128, BURN: 256, ULT: 1024, RETREAT: 2048, DASH: 4096, SONG: 8192, ANTHEM: 16384, MANUAL: 32768 },
-    MF: { ELITE: 1, BOSS: 2, ATTACK: 4, SLOW: 8, POISON: 16, BURN: 32, CHARGE: 64, FROZEN: 128, CHARM: 256, MARK: 512, BLIND: 1024 }
+    MF: { ELITE: 1, BOSS: 2, ATTACK: 4, SLOW: 8, POISON: 16, BURN: 32, CHARGE: 64, FROZEN: 128, CHARM: 256, MARK: 512, BLIND: 1024, ENRAGE: 2048 }
   };
 
   /* ------------------------------------------------------------------ */
@@ -2207,6 +2329,13 @@
   achSeries('tour', 'bossKills', '👹', (n) => (n === 1 ? 'Participe à la mort d’un boss' : `Participe à la mort de ${n} boss`),
     [[1, 'Tueur de boss', 'Tueur de boss'], [25, 'Briseur de titans', 'Briseur de titans'], [100, 'Terreur des boss', 'Terreur des boss']]);
   achSeries('tour', 'harvest', '🧺', (n) => `Récolte ${nfmt(n)} ressources en bataille`, [[500, 'Cueilleur', 'Cueilleur'], [5000, 'Récolteur infatigable', 'Récolteur infatigable']]);
+  achSeries('tour', 'dodges', '🤸', (n) => `Esquive ${nfmt(n)} attaques annoncées de boss (sors de la zone avant l’impact)`,
+    [[25, 'Pas de côté', 'Danseur de combat'], [250, 'Insaisissable', 'Insaisissable'], [1000, 'Fantôme du champ de bataille', 'Fantôme']]);
+  achSeries('tour', 'combos', '🤝', (n) => `Déclenche ${nfmt(n)} combos avec un autre héros proche`,
+    [[10, 'Duo de choc', 'Coéquipier'], [100, 'Esprit d’équipe', 'Esprit d’équipe'], [500, 'Synergie parfaite', 'Âme sœur du combat']]);
+  achSeries('tour', 'comboKinds', '📖', (n) => `Déclenche ${n} combos différents`, [[8, 'Touche-à-tout', 'Touche-à-tout']]);
+  achSeries('tour', 'winsTwist', '🎲', (n) => (n === 1 ? 'Gagne une partie avec un modificateur (brouillard, nuit…)' : `Gagne ${n} parties avec un modificateur`),
+    [[1, 'Imprévu', 'Adaptable'], [10, 'Rien ne m’arrête', 'Inarrêtable']]);
   achSeries('tour', 'deaths', '🪦', (n) => `Tombe ${n} fois en bataille`, [[10, 'Habitué du cimetière', 'Habitué du cimetière'], [100, 'Immortel… presque', 'Presque immortel']]);
   achSeries('tour', 'level', '⭐', (n) => `Atteins le niveau ${n}`,
     [[7, 'Apprenti', 'Apprenti'], [30, 'Maître de sa classe', 'Maître'], [60, 'Grand maître', 'Grand maître'], [100, 'Sommet', 'Ascendant']]);
@@ -2339,5 +2468,5 @@
   const achRewardText = (r) => [r.gold ? `${r.gold} Grêlons` : '', r.glacons ? `${r.glacons} glaçon${r.glacons > 1 ? 's' : ''}` : '',
     r.egg ? `${r.egg} œuf${r.egg > 1 ? 's' : ''} mystère` : ''].filter(Boolean).join(' + ');
 
-  return { MVP, BETS, QUESTS, questDef, DAILY, dailyDef, dailyMod, dailyRule, dailyWave, dailyBastionRules, parisDay, parisWeek, dayNum, dayOfNum, msToParisMidnight, msToParisMonday, seededRand, BASTION, bastionCost, bastionCostText, bastionXp, bastionPlanZone, bastionPlanName, bastionPlanKeys, ACH_CATS, ACHIEVEMENTS, COLLECTION_SIZE, achRewardText, bastionBossCap, miniCostText, isTrophyCost, miniGrelons, WARDROBE, wardrobeItem, wardrobeSeason, wardrobeCount, wardrobeCos, miniRoomInfo, miniToolLvl, miniHarvestCap, miniWeapon, miniWeaponUnlocked, miniArmory, miniUnlockText, miniStockOf, miniCanPay, PETS, petPower, petMaxHp, petStage, petName, petSprite, petFxText, MINI, miniStats, miniUpgradeCost, miniUpgradeIds, miniJackpotMul, miniDecor, RESOURCES, RES_IDS, TOWER_RES, HARVEST, upgradeResCost, canPay, costText, TOWER_SPECS, WALLS, passiveLines, summonEffects, SUMMON_EVERY, SUMMON_RESPAWN, SUMMON_SECOND_RANK, POST_ULT, SUMMONS, SUMMON_CAP, SUMMON_CAP_MAX, SUMMON_RANK_POWER, requiredRank, summonRanks, summonText, ultUnlocked, SKILL_MODS, bonusText, isConsumable, setSize, BUILDING_VARIANTS, MODES, DIFFICULTIES, equivalentWave, eraFor, HOUSE_RESPEC_REFUND, houseSpent, HOUSE_UPGRADES, HOUSE_SPECIALS, houseCost, houseOf, houseHp, houseHeal, houseSpecial, placeBuilding, SKILLS, SKILL_TREE, INITIATION, startedBranch, SKILL_MAX_RANK, skillsOfFamily, skillPoints, skillBonus, BUILDINGS, buildingPos, BALANCE, NET, WORLD, PALETTE, CLASSES, BASE_CLASSES, CLASS_IDS, specsOf, PROGRESSION, ATTRIBUTES, ATTR_IDS, emptyAttrs, computeStats, familyOf, SLOTS, SLOT_NAMES, RARITIES, rollRarity, GLACONS, recycleValue, SETS, TEMPLATES, STAT_NAMES, canUse, itemStats, itemName, gearFor, setBonuses, itemLook, WEAPON_METAL, SET_SLOTS, SET_JEWELS, SHARDS, TRASH, GUIDE, FORGE, forgeCost, forgeShardsSpent, recycleShards, FUSION, BOSS_LOOT, STAT_WEIGHT, SLOT_BUDGET, AFFIXES, AFFIX_COUNT, JEWEL_AFFIX_COUNT, JEWEL_AFFIX_MUL, rollAffixes, itemAffixes, lineMul, forgeLines, itemPower, setTemplates, rollBossItem, AI_OPTIONS, DEFAULT_AI, CONTROL, harvestPrio, sectorOf, AUTO_EVERY, autoSlots, nextAutoSlot, hhmm, CHAT, LOOK_OPTIONS, DEFAULT_LOOK, randomLook, sanitizeLook, MOBS, MOB_IDS, BOSS_WAVES, UPGRADES, ERAS, eraOfWave };
+  return { COMBO, COMBOS, COMBO_IDS, comboOf, combosFor, TWISTS, TWIST_IDS, isTwist, pickTwist, MVP, BETS, QUESTS, questDef, DAILY, dailyDef, dailyMod, dailyRule, dailyWave, dailyBastionRules, parisDay, parisWeek, dayNum, dayOfNum, msToParisMidnight, msToParisMonday, seededRand, BASTION, bastionCost, bastionCostText, bastionXp, bastionPlanZone, bastionPlanName, bastionPlanKeys, ACH_CATS, ACHIEVEMENTS, COLLECTION_SIZE, achRewardText, bastionBossCap, miniCostText, isTrophyCost, miniGrelons, WARDROBE, wardrobeItem, wardrobeSeason, wardrobeCount, wardrobeCos, miniRoomInfo, miniToolLvl, miniHarvestCap, miniWeapon, miniWeaponUnlocked, miniArmory, miniUnlockText, miniStockOf, miniCanPay, PETS, petPower, petMaxHp, petStage, petName, petSprite, petFxText, MINI, miniStats, miniUpgradeCost, miniUpgradeIds, miniJackpotMul, miniDecor, RESOURCES, RES_IDS, TOWER_RES, HARVEST, upgradeResCost, canPay, costText, TOWER_SPECS, WALLS, passiveLines, summonEffects, SUMMON_EVERY, SUMMON_RESPAWN, SUMMON_SECOND_RANK, POST_ULT, SUMMONS, SUMMON_CAP, SUMMON_CAP_MAX, SUMMON_RANK_POWER, requiredRank, summonRanks, summonText, ultUnlocked, SKILL_MODS, bonusText, isConsumable, setSize, BUILDING_VARIANTS, MODES, DIFFICULTIES, equivalentWave, eraFor, HOUSE_RESPEC_REFUND, houseSpent, HOUSE_UPGRADES, HOUSE_SPECIALS, houseCost, houseOf, houseHp, houseHeal, houseSpecial, placeBuilding, SKILLS, SKILL_TREE, INITIATION, startedBranch, SKILL_MAX_RANK, skillsOfFamily, skillPoints, skillBonus, BUILDINGS, buildingPos, BALANCE, NET, WORLD, PALETTE, CLASSES, BASE_CLASSES, CLASS_IDS, specsOf, PROGRESSION, ATTRIBUTES, ATTR_IDS, emptyAttrs, computeStats, familyOf, SLOTS, SLOT_NAMES, RARITIES, rollRarity, GLACONS, recycleValue, SETS, TEMPLATES, STAT_NAMES, canUse, itemStats, itemName, gearFor, setBonuses, itemLook, WEAPON_METAL, SET_SLOTS, SET_JEWELS, SHARDS, TRASH, GUIDE, FORGE, forgeCost, forgeShardsSpent, recycleShards, FUSION, BOSS_LOOT, STAT_WEIGHT, SLOT_BUDGET, AFFIXES, AFFIX_COUNT, JEWEL_AFFIX_COUNT, JEWEL_AFFIX_MUL, rollAffixes, itemAffixes, lineMul, forgeLines, itemPower, setTemplates, rollBossItem, BOSS_PHASE, AI_OPTIONS, DEFAULT_AI, CONTROL, harvestPrio, sectorOf, AUTO_EVERY, autoSlots, nextAutoSlot, hhmm, CHAT, LOOK_OPTIONS, DEFAULT_LOOK, randomLook, sanitizeLook, MOBS, MOB_IDS, BOSS_WAVES, UPGRADES, ERAS, eraOfWave };
 });

@@ -25,6 +25,12 @@ test('historique des parties : 20 dernières, résumé de la partie', () => {
   assert.strictEqual(u.runLog.length, PF.RUNS_KEEP);
   const last = u.runLog.at(-1);
   assert.deepStrictEqual([last.mode, last.won, last.wave, last.items[0].t], ['quick', true, 24, 'hiver_head']);
+  assert.strictEqual(last.tw, undefined, 'pas de modificateur : rien d’enregistré');
+  // modificateur de partie gardé (identifiant connu seulement)
+  PF.logRun(u, { mode: 'quick', difficulty: 'normal', twist: 'nuit' }, { won: false, wave: 12 });
+  assert.strictEqual(u.runLog.at(-1).tw, 'nuit');
+  PF.logRun(u, { mode: 'quick', difficulty: 'normal', twist: 'inconnu' }, { won: false, wave: 3 });
+  assert.strictEqual(u.runLog.at(-1).tw, undefined);
 });
 
 test('guide des débuts : étapes vérifiées par le serveur, récompense une seule fois', () => {

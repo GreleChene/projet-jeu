@@ -617,6 +617,9 @@ header.top { position: relative; }
 
 /* Bataille : historique des améliorations votées */
 .up-history { margin-top: 10px; display: flex; flex-direction: column; gap: 2px; }
+/* modificateur de la partie (onglet Bataille) */
+.twist-chip { margin: 6px 0 8px; padding: 8px 10px; border-radius: 10px; border: 2px solid #120c0a; background: linear-gradient(135deg, #fff3c4, #ffe0a8); color: #3a2410; }
+.twist-chip .small { color: #5a4028; }
 
 /* Équipement : forge, effets secondaires, favoris, fusion, tenues, collection */
 .power-tag { color: var(--gold); font-weight: 800; font-size: .78rem; }

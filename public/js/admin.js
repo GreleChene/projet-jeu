@@ -56,6 +56,9 @@
     $('#twLog').replaceChildren(...t.log.map((l) => el('div', {}, `${new Date(l.t).toLocaleTimeString()} · ${l.user} : ${l.text}`)));
   }
 
+  // modificateurs de partie proposés au lancement
+  { const sel = document.getElementById('startTwist'); if (sel) for (const [id, T] of Object.entries(GD.TWISTS)) sel.append(el('option', { value: id }, `${T.icon} ${T.name}`)); }
+
   async function act(action, extra) {
     const body = { ...extra };
     if (action === 'start') {
@@ -63,6 +66,7 @@
       body.wave = Number($('#startWave').value) || 1;
       body.mode = $('#startMode').value;
       body.difficulty = $('#startDiff').value;
+      body.twist = $('#startTwist').value || null;
     }
     if (action === 'stop' && !(await ask('La partie en cours sera arrêtée.', { title: 'Arrêter la partie ?', ok: 'Arrêter', danger: true }))) return;
     if (action === 'wave') body.wave = Number($('#gotoWave').value) || 1;
@@ -87,7 +91,7 @@
     $('#runState').replaceChildren(
       el('div', { class: 'stats3' },
         el('div', { class: 'stat' }, el('b', {}, PHASES[r.phase] + (r.paused ? ' ⏸' : '') + (r.speed > 1 ? ' ⏩x' + r.speed : '')), el('span', { class: 'small muted' }, 'état')),
-        el('div', { class: 'stat' }, el('b', {}, `${r.wave}/${r.maxWave}`), el('span', { class: 'small muted' }, `${r.modeName} · ${r.difficultyName} · ${r.era}`)),
+        el('div', { class: 'stat' }, el('b', {}, `${r.wave}/${r.maxWave}`), el('span', { class: 'small muted' }, `${r.modeName} · ${r.difficultyName} · ${r.era}${r.twist && GD.TWISTS[r.twist] ? ` · ${GD.TWISTS[r.twist].icon} ${GD.TWISTS[r.twist].name}` : ''}`)),
         el('div', { class: 'stat' }, el('b', {}, r.mobs), el('span', { class: 'small muted' }, 'ennemis')),
         el('div', { class: 'stat' }, el('b', {}, `${r.tower.hp}`), el('span', { class: 'small muted' }, `PV tour / ${r.tower.max}`)),
         el('div', { class: 'stat' }, el('b', {}, GD.RES_IDS.map((k) => `${GD.RESOURCES[k].icon} ${(r.res || {})[k] || 0}`).join('  ')), el('span', { class: 'small muted' }, 'réserve de l’équipe')),
@@ -131,7 +135,8 @@
     ['dailyTime', 'Heure de référence des lancements automatiques (heure de Paris)', 'time'],
     ['autoEvery', 'Puis toutes les… (heures)', 'select', GD.AUTO_EVERY],
     ['autoWait', 'Parties automatiques (rapides) : préparation et inscriptions (s)', 'number', 30],
-    ['autoMinHeroes', 'Parties automatiques : recrues (bots) jusqu’à N héros (0 = aucune)', 'number', 1]
+    ['autoMinHeroes', 'Parties automatiques : recrues (bots) jusqu’à N héros (0 = aucune)', 'number', 1],
+    ['twistEvery', 'Parties automatiques : modificateur de partie (brouillard, nuit, boss en double…)', 'select', [[0, 'jamais'], [1, 'à chaque partie'], [2, 'une partie sur deux'], [3, 'une partie sur trois']]]
   ];
   function renderSettings(s) {
     $('#settings').replaceChildren(...SETTINGS.map(([k, label, type, step]) => el('div', {},
@@ -139,7 +144,10 @@
       type === 'checkbox'
         ? el('input', { id: 'set_' + k, type, checked: !!s[k], style: 'width:auto' })
         : type === 'select'
-          ? el('select', { id: 'set_' + k }, ...step.map((v) => el('option', { value: v, selected: Number(s[k]) === v }, v === 24 ? '24 h (une fois par jour)' : `${v} h`)))
+          ? el('select', { id: 'set_' + k }, ...step.map((v) => {
+            const [val, lab] = Array.isArray(v) ? v : [v, v === 24 ? '24 h (une fois par jour)' : `${v} h`]; // [valeur, libellé] ou heures
+            return el('option', { value: val, selected: Number(s[k]) === val }, lab);
+          }))
           : el('input', { id: 'set_' + k, type, step, value: s[k] }))));
   }
   async function saveSettings() {

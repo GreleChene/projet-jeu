@@ -16,6 +16,7 @@
   const HERO_SCALE = 2.1, MOB_SCALE = 1.55, GRAVE_SCALE = 1.4, BUILDING_SCALE = 1.25, TOWER_SCALE = 1.45;
   const HERO_TOP = A.heroTop(HERO_SCALE);
   const GLOW = 0.8; // intensité des halos sous les projectiles, élites et boss
+  const SQ = GD.BOSS_PHASE.SQUASH; // formes posées au sol (attaques annoncées des boss) : hauteur écrasée
 
   /* ----------------------------- mise à l'échelle ----------------------------- */
   function fit() {
@@ -177,6 +178,16 @@
     }
   }
 
+  // couleur d'effet d'un élément d'attaque de boss (0 pierre, 1 feu, 2 poison, 3 givre)
+  const elFx = (el) => [ '#cfd8e3', P.fx.burn, P.fx.poison, '#bfe6ff' ][el] || '#cfd8e3';
+  // particules le long d'une forme au sol (repère écrasé comme les attaques annoncées)
+  function groundBurst(x, y, pts, color, speed) {
+    for (const [u, v] of pts) {
+      const a = Math.random() * Math.PI * 2, sp = speed * (0.3 + Math.random() * 0.7);
+      add({ k: 'part', x: x + u, y: y + v * SQ, vx: Math.cos(a) * sp * 0.4, vy: -sp, dur: 0.5 + Math.random() * 0.4, color, size: 3 + Math.round(Math.random() * 2) });
+    }
+  }
+
   function onEvent(e) {
     const F = P.fx;
     switch (e[0]) {
@@ -192,10 +203,54 @@
         break;
       }
       case 'slam': {
-        const col = e[4] === 2 ? F.poison : e[4] === 1 ? F.burn : '#cfd8e3';
+        const col = elFx(e[4]);
         add({ k: 'ring', x: e[1], y: e[2], r: e[3], color: col, dur: 0.5, w: 18, fill: true });
         burst(e[1], e[2], col, 20, 260, 5);
         shake = Math.max(shake, 8);
+        break;
+      }
+      // boss : incantation (pluie annoncée), onde en anneau, souffle, fissures, passage en phase 2
+      case 'cast': { const col = elFx(e[3]); add({ k: 'sigil', x: e[1], y: e[2], r: e[4] * 1.4 + 34, color: col, dur: 1 }); burst(e[1], e[2] - e[4], col, 14, 170, 4); break; }
+      case 'wave': {
+        const col = elFx(e[5]), ri = e[3], ro = e[4];
+        add({ k: 'wave', x: e[1], y: e[2], ri, ro, color: col, dur: 0.55 });
+        groundBurst(e[1], e[2], Array.from({ length: 22 }, (_, i) => { const a = (i / 22) * Math.PI * 2, d = ri + (ro - ri) * Math.random(); return [Math.cos(a) * d, Math.sin(a) * d]; }), col, 220);
+        shake = Math.max(shake, 7);
+        break;
+      }
+      case 'breath': {
+        const col = elFx(e[6]), a = e[4] / 100, hw = e[5] / 100;
+        add({ k: 'breath', x: e[1], y: e[2], r: e[3], a, h: hw, color: col, dur: 0.65 });
+        groundBurst(e[1], e[2], Array.from({ length: 18 }, () => { const b = a + (Math.random() * 2 - 1) * hw, d = e[3] * (0.25 + 0.75 * Math.random()); return [Math.cos(b) * d, Math.sin(b) * d]; }), col, 160);
+        shake = Math.max(shake, 5);
+        break;
+      }
+      case 'fissure': {
+        const col = elFx(e[6]), a = e[4] / 100;
+        add({ k: 'fissure', x: e[1], y: e[2], r: e[3], a, w: e[5], color: col, dur: 1.1, seed: Math.random() * 100 });
+        groundBurst(e[1], e[2], Array.from({ length: 24 }, (_, i) => { const b = a + ((i % 4) * Math.PI) / 2, d = e[3] * Math.random(); return [Math.cos(b) * d, Math.sin(b) * d]; }), col, 240);
+        shake = Math.max(shake, 10);
+        break;
+      }
+      case 'phase': {
+        add({ k: 'flash', dur: 0.5, color: '#ff6a1a' });
+        add({ k: 'ring', x: e[1], y: e[2], r: e[4] * 4 + 90, color: '#ff4d3d', dur: 0.8, w: 16 });
+        burst(e[1], e[2] - e[4], '#ff6a1a', 30, 280, 5); burst(e[1], e[2] - e[4], '#ffd34d', 16, 200, 4);
+        add({ k: 'text', x: e[1], y: e[2] - e[4] * 2.6 - 34, s: 'ENRAGÉ !', color: '#ff7a3a', dur: 1.8, size: 24 });
+        shake = Math.max(shake, 16);
+        break;
+      }
+      // combo entre deux héros : lien lumineux, onde à l'endroit de l'effet, nom du combo
+      case 'combo': {
+        const c = GD.COMBOS[GD.COMBO_IDS[e[1]]];
+        if (!c) break;
+        add({ k: 'link', x: e[2], y: e[3] - 22, x2: e[4], y2: e[5] - 22, color: c.color, dur: 0.9, seed: Math.random() * 100 });
+        add({ k: 'ring', x: e[2], y: e[3], r: 34, color: c.color, dur: 0.5, w: 6 });
+        add({ k: 'ring', x: e[4], y: e[5], r: 34, color: c.color, dur: 0.5, w: 6 });
+        add({ k: 'ring', x: e[6], y: e[7], r: Math.max(60, e[8]), color: c.color, dur: 0.65, w: 14, fill: true });
+        burst(e[6], e[7] - 10, c.color, 22, 220, 4);
+        add({ k: 'text', x: (e[2] + e[4]) / 2, y: Math.min(e[3], e[5]) - 78, s: `${c.icon} ${c.name}`, color: c.color, dur: 2, size: 22 });
+        shake = Math.max(shake, 5);
         break;
       }
       case 'heal': burst(e[1], e[2] - 20, F.heal, 10, 60); break;
@@ -289,6 +344,7 @@
     const zt = snap && snap.ph === 'wave' ? ZOOM_WAVE : ZOOM_CALM;
     camZoom += (zt - camZoom) * Math.min(1, dt * 1.6); // transition douce
     updateAmbient(dt);
+    stepView(dt);
   }
 
   function updateAmbient(dt) {
@@ -361,6 +417,8 @@
     if (!snap) { ctx.restore(); drawWaiting(); return; }
 
     drawZones(0);
+    const veil = viewK > 0.02 && viewMode;
+    if (!veil) drawTeles(0);
     // entités triées en profondeur
     const list = [];
     // un monstre (ou un héros) caché derrière la tour : la tour devient transparente pour le laisser voir
@@ -386,6 +444,8 @@
 
     drawZones(1);
     for (const p of snap.p) A.drawProjectile(ctx, NET.PROJ_KINDS[p[0]], p[1], p[2], p[3] / 100, time);
+    if (veil) { drawView(); drawTeles(0); }
+    drawTeles(1);
     drawGlows();
     drawFx();
     drawAmbient();
@@ -394,6 +454,51 @@
     ctx.restore();
     drawVignette();
     drawHud();
+  }
+
+  /*
+   * Modificateurs de partie (GD.TWISTS, champ view) : nuit = voile bleu nuit percé de lumières (tour, héros, maisons, feux),
+   * brouillard = voile clair qui ne se lève qu'autour des héros et de la tour. Calculé sur une petite toile (¼) puis étiré.
+   */
+  let viewCv = null, viewMode = null, viewK = 0;
+  const VS = 0.25, VX = -WORLD.SPAWN_MX, VY = -WORLD.SPAWN_MY, VW = WORLD.W + 2 * WORLD.SPAWN_MX, VH = WORLD.H + 2 * WORLD.SPAWN_MY;
+  function stepView(dt) {
+    const T = snap && snap.mi && snap.mi.twist && GD.TWISTS[snap.mi.twist];
+    const want = T && T.view && snap.ph !== 'lobby' && snap.ph !== 'gameover' && snap.ph !== 'victory' ? T.view : null;
+    if (want) viewMode = want;
+    viewK = Math.max(0, Math.min(1, viewK + (want ? dt : -dt) * 0.6));
+    if (!viewK) viewMode = null;
+  }
+  function drawView() {
+    if (!viewCv) { viewCv = document.createElement('canvas'); viewCv.width = Math.round(VW * VS); viewCv.height = Math.round(VH * VS); }
+    const c = viewCv.getContext('2d'), night = viewMode === 'night';
+    c.globalCompositeOperation = 'source-over';
+    c.clearRect(0, 0, viewCv.width, viewCv.height);
+    c.fillStyle = night ? `rgba(22,30,86,${0.46 * viewK})` : `rgba(232,236,244,${0.62 * viewK})`;
+    c.fillRect(0, 0, viewCv.width, viewCv.height);
+    c.globalCompositeOperation = 'destination-out';
+    const hole = (x, y, r, a) => {
+      const X = (x - VX) * VS, Y = (y - VY) * VS, R = r * VS, g = c.createRadialGradient(X, Y, R * 0.3, X, Y, R);
+      g.addColorStop(0, `rgba(0,0,0,${a})`); g.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = g; c.fillRect(X - R, Y - R, R * 2, R * 2);
+    };
+    hole(WORLD.CX, WORLD.CY - 50, night ? 320 : 380, 0.95);
+    for (const h of heroes.values()) if (h.x !== undefined && !(h.f & HF.DEAD)) hole(h.x, h.y - 20, night ? 150 : 210, 0.9);
+    for (const b of snap.bd || []) if (b[3] > 0) hole(b[1], b[2] - 20, night ? 110 : 90, night ? 0.7 : 0.5);
+    if (night) {
+      for (const p of snap.p) { const k = NET.PROJ_KINDS[p[0]] || ''; if (/fire|orb|holy|bolt|zap/.test(k)) hole(p[1], p[2], 60, 0.55); }
+      for (const z of snap.z) { const k = NET.ZONE_KINDS[z[0]]; if (k === 'lava' || k === 'acid' || TELE_KINDS.has(k)) hole(z[1], z[2], z[3] + 30, 0.45); }
+    }
+    c.globalCompositeOperation = 'source-over';
+    ctx.drawImage(viewCv, VX, VY, VW, VH);
+    if (!night) { // nappes de brume qui dérivent
+      ctx.save(); ctx.globalAlpha = 0.16 * viewK; ctx.fillStyle = '#f4f6fa';
+      for (let i = 0; i < 9; i++) {
+        const fx2 = ((i * 397 + time * (14 + i * 3)) % (VW + 600)) + VX - 300, fy2 = VY + ((i * 211) % VH);
+        ctx.beginPath(); ctx.ellipse(fx2, fy2, 340 + (i % 3) * 90, 90 + (i % 2) * 40, 0, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+    }
   }
 
   // Halo lumineux additif sous les projectiles, les élites et les boss (façon « bullet heaven »)
@@ -415,7 +520,7 @@
     }
     for (const m of mobs.values()) {
       const f = m.row[5];
-      if (f & MF.BOSS) halo(m.x, m.y - 30, 110, '#ff4d6d', 0.18 + 0.06 * Math.sin(time * 3));
+      if (f & MF.BOSS) halo(m.x, m.y - 30, 110, f & MF.ENRAGE ? '#ff6a1a' : '#ff4d6d', f & MF.ENRAGE ? 0.26 + 0.1 * Math.sin(time * 8) : 0.18 + 0.06 * Math.sin(time * 3));
       else if (f & MF.ELITE) halo(m.x, m.y - 14, 34, '#ffd34d', 0.22);
     }
     for (const h of heroes.values()) if (h.f & HF.ULT) halo(h.x, h.y - 20, 60, '#ffffff', 0.22);
@@ -513,6 +618,12 @@
       ctx.beginPath(); ctx.ellipse(m.x, m.y + 1, size * 1.25, size * 0.45, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.restore();
     }
+    if (boss && f & MF.ENRAGE) { // phase 2 : cercle de rage et braises
+      const p = 0.5 + 0.5 * Math.sin(time * 8);
+      ctx.save(); ctx.strokeStyle = `rgba(255,122,30,${0.55 + 0.4 * p})`; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.ellipse(m.x, m.y + 1, size * (1.5 + 0.15 * p), size * (0.55 + 0.05 * p), 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+      if (Math.random() < 0.35) fx.push({ k: 'part', x: m.x + (Math.random() - 0.5) * size * 1.6, y: m.y - Math.random() * size * 1.5, vx: 0, vy: -90, dur: 0.6, t: 0, color: Math.random() < 0.5 ? '#ff6a1a' : '#ffd34d', size: 3, float: 1 });
+    }
     A.drawMob(ctx, type, m.x, m.y, { size, t: time, seed: m.seed, facing: r[6] / 100, attack: Math.max(0, m.attackT), elite, boss, frozen: !ally && f & MF.FROZEN });
     if (m.flash > 0) {
       ctx.save(); ctx.globalAlpha = Math.min(0.55, m.flash * 5); ctx.fillStyle = '#ffffff';
@@ -522,6 +633,7 @@
     if (!ally && f & MF.POISON && Math.random() < 0.1) fx.push({ k: 'part', x: m.x, y: m.y - size, vx: 0, vy: -40, dur: 0.5, t: 0, color: P.fx.poison, size: 3 });
     if (!ally && f & MF.SLOW) { ctx.fillStyle = A.rgba(P.fx.frost, 0.35); ctx.beginPath(); ctx.ellipse(m.x, m.y, size, size * 0.35, 0, 0, Math.PI * 2); ctx.fill(); }
     const top = m.y - size * A.mobTop(type);
+    if (boss && f & MF.CHARGE) text('!', m.x, top - 14 + Math.sin(time * 12) * 3, 34, '#ff4d3d', 'center'); // attaque en préparation
     if ((!ally && f & MF.CHARM) || (ally && f & 2)) text('💗', m.x, top - 10 + Math.sin(time * 4) * 2, 14, '#ff7ad9', 'center');
     if (!ally && f & MF.MARK) { ctx.save(); ctx.strokeStyle = '#ff4d4d'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(m.x, m.y - size * 0.6, size * 0.75, 0, Math.PI * 2); ctx.stroke(); ctx.beginPath(); ctx.moveTo(m.x - size, m.y - size * 0.6); ctx.lineTo(m.x + size, m.y - size * 0.6); ctx.stroke(); ctx.restore(); }
     if (!ally && f & MF.BLIND && Math.random() < 0.06) fx.push({ k: 'text', x: m.x, y: top - 6, s: '✶', color: '#fff6c0', dur: 0.5, t: 0, size: 12 });
@@ -675,21 +787,102 @@
     ctx.globalAlpha = 1;
   }
 
+  /*
+   * Attaques annoncées des boss, posées au sol (hauteur écrasée par BOSS_PHASE.SQUASH, exactement comme le test du serveur) :
+   * couleur de l'élément, zone qui se remplit jusqu'à l'impact, clignotement juste avant ; pluie : l'objet tombe du ciel.
+   * Ligne : [sorte, x, y, r, reste ×10, x2, y2, durée ×10, élément]
+   */
+  const TELE_KINDS = new Set(['telegraph', 'trock', 'tring', 'tcone', 'tcross', 'tline']);
+  const EL_COL = ['#ff4d3d', '#ff7a1a', '#5fd02a', '#3fb8ff']; // pierre, feu, poison, givre
+  // tracé d'une forme au sol de centre (x, y) ; rad : rayon (ou longueur) atteint ; ring : rayon intérieur de l'anneau
+  function telePath(kind, x, y, z, rad, ring) {
+    ctx.beginPath();
+    ctx.save(); ctx.translate(x, y); ctx.scale(1, SQ);
+    if (kind === 'tring') { ctx.arc(0, 0, Math.max(rad, ring + 0.5), 0, Math.PI * 2); ctx.moveTo(ring, 0); ctx.arc(0, 0, ring, 0, Math.PI * 2, true); }
+    else if (kind === 'tcone') { const a = z[5] / 100, h = z[6] / 100; ctx.moveTo(0, 0); ctx.arc(0, 0, rad, a - h, a + h); ctx.closePath(); }
+    else if (kind === 'tcross') {
+      const w = z[6], L = Math.max(rad, w);
+      ctx.rotate(z[5] / 100);
+      const pts = [[L, -w], [L, w], [w, w], [w, L], [-w, L], [-w, w], [-L, w], [-L, -w], [-w, -w], [-w, -L], [w, -L], [w, -w]];
+      pts.forEach(([u, v], i) => (i ? ctx.lineTo(u, v) : ctx.moveTo(u, v))); ctx.closePath();
+    } else ctx.arc(0, 0, rad, 0, Math.PI * 2);
+    ctx.restore();
+  }
+  function drawTele(z, layer) {
+    const kind = NET.ZONE_KINDS[z[0]];
+    const [, x, y, r, t10, x2, y2] = z;
+    const d = Math.max(0.1, (z[7] || 10) / 10), t = t10 / 10, k = Math.max(0, Math.min(1, 1 - t / d)), el = z[8] || 0;
+    const col = EL_COL[el] || EL_COL[0], hot = t < 0.3 && Math.sin(time * 40) > 0;
+    ctx.save();
+    if (layer === 1) { // pluie : l'objet tombe du ciel sur sa cible
+      if (kind !== 'trock' || k < 0.25) { ctx.restore(); return; }
+      const q = (k - 0.25) / 0.75, h = 520 * (1 - q) * (1 - q), sz = Math.max(12, r * 0.36) * (0.7 + 0.3 * q);
+      ctx.globalAlpha = Math.min(1, q * 3);
+      drawFalling(el, x, y - h, sz);
+      ctx.restore(); return;
+    }
+    if (kind === 'tline') {
+      // charge : bande au sol remplie du départ vers l'arrivée, chevrons qui avancent
+      const a = Math.atan2(y2 - y, x2 - x), L = Math.hypot(x2 - x, y2 - y) || 1;
+      ctx.translate(x, y); ctx.rotate(a);
+      ctx.fillStyle = 'rgba(255,60,40,0.22)'; ctx.fillRect(0, -r, L, r * 2);
+      ctx.fillStyle = A.rgba(hot ? '#ffffff' : col, hot ? 0.6 : 0.45); ctx.fillRect(0, -r, L * k, r * 2);
+      ctx.lineWidth = 7; ctx.strokeStyle = 'rgba(18,12,10,.75)'; ctx.strokeRect(0, -r, L, r * 2);
+      ctx.lineWidth = 3.5; ctx.strokeStyle = hot ? '#ffffff' : col; ctx.strokeRect(0, -r, L, r * 2);
+      ctx.strokeStyle = '#fff6c0'; ctx.lineWidth = 4; ctx.globalAlpha = 0.75;
+      for (let p = (time * 220) % 70; p < L - 10; p += 70) { ctx.beginPath(); ctx.moveTo(p - 12, -r * 0.45); ctx.lineTo(p + 4, 0); ctx.lineTo(p - 12, r * 0.45); ctx.stroke(); }
+      ctx.restore(); return;
+    }
+    const ri = kind === 'tring' ? x2 : 0;
+    if (kind === 'trock') { // ombre de l'objet qui tombe
+      ctx.fillStyle = 'rgba(18,12,10,' + (0.15 + 0.3 * k) + ')';
+      ctx.beginPath(); ctx.ellipse(x, y, r * (0.25 + 0.45 * k), r * (0.25 + 0.45 * k) * SQ, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    // zone entière (rouge « danger », lisible sur tous les terrains), puis la partie déjà « remplie » (couleur de l'élément)
+    telePath(kind, x, y, z, r, ri);
+    ctx.fillStyle = 'rgba(255,60,40,0.22)'; ctx.fill();
+    const rk = kind === 'tring' ? ri + (r - ri) * k : r * k;
+    if (rk > 2) {
+      telePath(kind, x, y, z, rk, ri);
+      ctx.fillStyle = A.rgba(hot ? '#ffffff' : col, hot ? 0.6 : 0.45); ctx.fill();
+    }
+    telePath(kind, x, y, z, r, ri);
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 7; ctx.strokeStyle = 'rgba(18,12,10,.75)'; ctx.stroke();
+    ctx.lineWidth = 3.5; ctx.strokeStyle = hot ? '#ffffff' : col; ctx.stroke();
+    ctx.lineWidth = 1.8; ctx.strokeStyle = '#fff6c0'; ctx.setLineDash([12, 10]); ctx.lineDashOffset = -time * 40; ctx.stroke(); ctx.setLineDash([]);
+    ctx.restore();
+  }
+  // objet de la pluie d'un boss : rocher, boule de feu, boule de poison, glaçon
+  function drawFalling(el, x, y, s) {
+    ctx.save(); ctx.translate(x, y);
+    ctx.lineWidth = 3; ctx.strokeStyle = '#120c0a';
+    if (el === 1 || el === 2) {
+      const c1 = el === 1 ? '#ff7a1a' : '#6fd62a', c2 = el === 1 ? '#ffe6a8' : '#e8ffb8';
+      ctx.fillStyle = A.rgba(c1, 0.45); ctx.beginPath(); ctx.moveTo(-s * 0.7, 0); ctx.lineTo(0, -s * 3.2); ctx.lineTo(s * 0.7, 0); ctx.closePath(); ctx.fill(); // traînée
+      ctx.fillStyle = c1; ctx.beginPath(); ctx.arc(0, 0, s, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = c2; ctx.beginPath(); ctx.arc(-s * 0.3, -s * 0.3, s * 0.45, 0, Math.PI * 2); ctx.fill();
+    } else if (el === 3) {
+      ctx.fillStyle = '#bfe6ff'; ctx.beginPath(); ctx.moveTo(0, s * 1.3); ctx.lineTo(-s * 0.6, -s); ctx.lineTo(s * 0.6, -s); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(-s * 0.15, -s * 0.8, s * 0.3, s * 1.2);
+    } else {
+      ctx.fillStyle = '#8d7b68'; ctx.beginPath();
+      [[-1, -0.3], [-0.5, -1], [0.4, -0.9], [1, -0.2], [0.7, 0.8], [-0.4, 0.9]].forEach(([u, v], i) => (i ? ctx.lineTo(u * s, v * s) : ctx.moveTo(u * s, v * s)));
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#b8a48c'; ctx.fillRect(-s * 0.4, -s * 0.6, s * 0.5, s * 0.35);
+    }
+    ctx.restore();
+  }
+  function drawTeles(layer) {
+    for (const z of snap.z) if (TELE_KINDS.has(NET.ZONE_KINDS[z[0]])) drawTele(z, layer);
+  }
+
   function drawZones(layer) {
     for (const z of snap.z) {
       const kind = NET.ZONE_KINDS[z[0]];
       const [, x, y, r, t10, x2, y2] = z;
       if (layer === 0 && (kind === 'ice' || kind === 'toxic' || kind === 'lava')) { drawHazard(kind, x, y, r); continue; }
-      if (layer === 0 && kind === 'telegraph') {
-        ctx.save();
-        ctx.globalAlpha = 0.18 + 0.12 * Math.sin(time * 20);
-        ctx.fillStyle = P.ui.danger; ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.6, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.globalAlpha = 0.8; ctx.lineWidth = 3; ctx.strokeStyle = P.ui.danger; ctx.setLineDash([12, 8]); ctx.stroke();
-        ctx.restore();
-      } else if (layer === 0 && kind === 'tline') {
-        ctx.save(); ctx.globalAlpha = 0.3; ctx.strokeStyle = P.ui.danger; ctx.lineCap = 'round'; ctx.lineWidth = r * 2;
-        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x2, y2); ctx.stroke(); ctx.restore();
-      } else if (layer === 0 && kind === 'poison') {
+      if (layer === 0 && kind === 'poison') {
         ctx.save(); ctx.globalAlpha = Math.min(1, t10 / 10) * 0.35;
         for (let i = 0; i < 5; i++) {
           const a = time * 0.6 + i * 1.3;
@@ -857,6 +1050,62 @@
           ctx.globalAlpha = (1 - k) * 0.6; ctx.fillStyle = f.color; ctx.fillRect(f.x - 14, f.y - 140, 28, 140); break;
         }
         case 'flash': ctx.globalAlpha = (1 - k) * 0.25; ctx.fillStyle = f.color; ctx.fillRect(0, 0, WORLD.W, WORLD.H); break;
+        case 'sigil': { // cercle magique au sol (incantation d'un boss)
+          ctx.globalAlpha = Math.min(1, (1 - k) * 2) * 0.85; ctx.translate(f.x, f.y); ctx.scale(1, SQ);
+          ctx.rotate(time * 1.6);
+          ctx.strokeStyle = '#120c0a'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(0, 0, f.r, 0, Math.PI * 2); ctx.stroke();
+          ctx.strokeStyle = f.color; ctx.lineWidth = 3; ctx.stroke();
+          ctx.beginPath(); ctx.arc(0, 0, f.r * 0.7, 0, Math.PI * 2); ctx.stroke();
+          ctx.fillStyle = f.color;
+          for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; ctx.fillRect(Math.cos(a) * f.r * 0.85 - 3, Math.sin(a) * f.r * 0.85 - 3, 6, 6); }
+          break;
+        }
+        case 'wave': { // onde en anneau qui part de l'intérieur vers l'extérieur
+          const r = f.ri + (f.ro - f.ri) * Math.min(1, k * 1.4);
+          ctx.globalAlpha = (1 - k) * 0.9; ctx.translate(f.x, f.y); ctx.scale(1, SQ);
+          ctx.strokeStyle = f.color; ctx.lineWidth = Math.max(4, (f.ro - f.ri) * 0.45 * (1 - k));
+          ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke();
+          ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3; ctx.stroke();
+          break;
+        }
+        case 'breath': { // souffle (cône) d'un boss
+          ctx.globalAlpha = (1 - k) * 0.8; ctx.translate(f.x, f.y); ctx.scale(1, SQ);
+          const R = f.r * (0.35 + 0.65 * Math.min(1, k * 2));
+          const g = ctx.createRadialGradient(0, 0, 8, 0, 0, R);
+          g.addColorStop(0, '#ffffff'); g.addColorStop(0.35, A.rgba(f.color, 0.95)); g.addColorStop(1, A.rgba(f.color, 0));
+          ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, R, f.a - f.h, f.a + f.h); ctx.closePath(); ctx.fill();
+          break;
+        }
+        case 'fissure': { // fissures en croix : crevasses lumineuses
+          ctx.globalAlpha = Math.min(1, (1 - k) * 2.5);
+          ctx.translate(f.x, f.y); ctx.scale(1, SQ);
+          for (let i = 0; i < 4; i++) {
+            const a = f.a + (i * Math.PI) / 2, c = Math.cos(a), sn = Math.sin(a), n = Math.max(3, Math.round(f.r / 26));
+            const pts = [];
+            for (let j = 0; j <= n; j++) { const d = (f.r * j) / n, o = j && j < n ? Math.sin(f.seed + i * 3.1 + j * 1.7) * f.w * 0.45 : 0; pts.push([c * d - sn * o, sn * d + c * o]); }
+            for (const [w, col] of [[f.w * 0.9 * (1 - k) + 4, f.color], [5, '#120c0a'], [2, '#fff6c0']]) {
+              ctx.strokeStyle = col; ctx.lineWidth = w; ctx.lineJoin = 'round'; ctx.beginPath();
+              pts.forEach(([x, y], j) => (j ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke();
+            }
+          }
+          break;
+        }
+        case 'link': { // lien entre deux héros (combo) : deux rubans qui ondulent
+          const L = Math.hypot(f.x2 - f.x, f.y2 - f.y) || 1, nx = -(f.y2 - f.y) / L, ny = (f.x2 - f.x) / L;
+          ctx.globalAlpha = 1 - k * k; ctx.lineCap = 'round';
+          for (let s2 = 0; s2 < 2; s2++) {
+            for (const [w, col] of [[7, f.color], [2.5, '#ffffff']]) {
+              ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath();
+              for (let j = 0; j <= 16; j++) {
+                const q = j / 16, o = Math.sin(q * Math.PI) * Math.sin(f.seed + q * 9 + time * 14 + s2 * Math.PI) * 14 * (1 - k);
+                const x = f.x + (f.x2 - f.x) * q + nx * o, y = f.y + (f.y2 - f.y) * q + ny * o;
+                j ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+              }
+              ctx.stroke();
+            }
+          }
+          break;
+        }
       }
       ctx.restore();
     }
@@ -909,6 +1158,17 @@
       era.name += `  ·  ${mi.mode === 'quick' ? '⚡ Partie rapide' : 'Classique'} · ${D.name || ''}`;
     }
     text(title, WORLD.CX, 54, 32, P.ui.gold, 'center');
+    // modificateur de la partie : bandeau sous le bandeau central (le reste du HUD descend d'autant)
+    const TW = s.ph !== 'lobby' && mi.twist && GD.TWISTS[mi.twist];
+    hudTop = TW ? 158 : 126;
+    if (TW) {
+      panel(WORLD.CX - 330, 120, 660, 34, 0.86);
+      ctx.font = `800 15px ${FONT_B}`;
+      const label = `${TW.icon} ${TW.name}`, lw = ctx.measureText(label).width, sw = ctx.measureText('  ·  ' + TW.short).width;
+      const x0 = WORLD.CX - (lw + sw) / 2;
+      text(label, x0, 143, 15, P.ui.gold, 'left', 'b');
+      text('  ·  ' + TW.short, x0 + lw, 143, 15, '#ffffff', 'left', 'b');
+    }
     text(s.ph === 'lobby' ? 'Préparez vos héros !' : era.name + (s.pact === 1 ? '  ·  💀 PACTE DE SANG' : ''), WORLD.CX, 78, 16, s.pact === 1 ? P.ui.danger : P.ui.muted, 'center', 'b');
     bar(WORLD.CX - 300, 90, 600, 16, s.tw[0] / s.tw[1], s.tw[0] / s.tw[1] < 0.3 ? P.ui.danger : P.ui.ok);
     text(`🏰 ${s.tw[0]} / ${s.tw[1]}`, WORLD.CX, 104, 13, '#ffffff', 'center', 'b');
@@ -962,14 +1222,19 @@
     // boss
     if (s.bosses.length) {
       // juste sous le bandeau central (barre de vie de la tour) ; plusieurs boss : côte à côte
-      const n = s.bosses.length, gap = 14, y = 158;
+      const n = s.bosses.length, gap = 14, y = hudTop + 32;
       const w = n === 1 ? 600 : Math.min(420, (1000 - gap * (n - 1)) / n - 32);
       s.bosses.forEach((b, i) => {
         const cx = WORLD.CX + (i - (n - 1) / 2) * (w + 32 + gap);
         const d = MOBS[MOB_IDS[b[0]]];
+        const p2 = b[4] === 2, P2 = d.p2 || {};
         panel(cx - w / 2 - 16, y - 26, w + 32, 44);
-        text(d.name, cx, y - 6, 16, '#ff8fa0', 'center');
-        bar(cx - w / 2, y + 1, w, 14, b[1] / 1000, '#e2504c');
+        text(p2 ? `${d.name} · 🔥 ${P2.name || 'Phase 2'}` : d.name, cx, y - 6, 16, p2 ? '#ffb347' : '#ff8fa0', 'center');
+        bar(cx - w / 2, y + 1, w, 14, b[1] / 1000, p2 ? '#ff6a1a' : '#e2504c');
+        if (!p2) { // repère du passage en phase 2 (50 % des PV)
+          const px = cx - w / 2 + w * GD.BOSS_PHASE.AT;
+          ctx.fillStyle = '#120c0a'; ctx.fillRect(px - 2, y - 1, 4, 18); ctx.fillStyle = '#ffd34d'; ctx.fillRect(px - 1, y, 2, 16);
+        }
         if (b[2] != null) text(`${fmtHp(b[2])} / ${fmtHp(b[3])} PV`, cx, y + 12, 12, '#ffffff', 'center', 'b');
       });
     }
@@ -1025,11 +1290,11 @@
   }
 
   // MVP de la manche : bandeau sous le bandeau central pendant l'entracte (plus de dégâts, de soins, de récolte)
-  let mvpSeen = null, mvpT = 0;
+  let mvpSeen = null, mvpT = 0, hudTop = 126; // hudTop : haut des panneaux sous le bandeau central (plus bas avec un modificateur)
   function drawMvp(s) {
     if (!s.mv || s.ph !== 'intermission') { mvpSeen = null; return; }
     if (mvpSeen !== s.mv[0]) { mvpSeen = s.mv[0]; mvpT = time; }
-    const k = Math.min(1, (time - mvpT) / 0.45), W = 900, H = 104, x0 = WORLD.CX - W / 2, y0 = 126 - (1 - k) * 30;
+    const k = Math.min(1, (time - mvpT) / 0.45), W = 900, H = 104, x0 = WORLD.CX - W / 2, y0 = hudTop - (1 - k) * 30;
     ctx.save(); ctx.globalAlpha = k;
     panel(x0, y0, W, H, 0.9);
     text(`🌟 MVP DE LA MANCHE ${s.mv[0]}`, WORLD.CX, y0 + 28, 19, P.ui.gold, 'center');

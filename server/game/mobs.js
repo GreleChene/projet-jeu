@@ -5,7 +5,8 @@
 const GD = require('../../shared/constants');
 const Terrain = require('../../shared/terrain');
 const U = require('./util');
-const { WORLD, MOBS, MOB_IDS, BOSS_WAVES, CLASSES } = GD;
+const { WORLD, MOBS, MOB_IDS, BOSS_WAVES, CLASSES, BOSS_PHASE: BP } = GD;
+const TELE = BP.TELE, SQ = BP.SQUASH;
 
 module.exports = {
   /* --------------------------- Composition des vagues --------------------------- */
@@ -55,9 +56,9 @@ module.exports = {
     const pool = this.mobPool(w);
     // au-delà de MAX_WAVE_MOBS, on renforce les monstres au lieu d'en ajouter
     const B = GD.BALANCE, MAX_WAVE_MOBS = B.MAX_WAVE_MOBS;
-    let total = Math.round((B.MOB_COUNT_BASE + B.MOB_COUNT_PER_WAVE * pw) * sc.count);
+    let total = Math.round((B.MOB_COUNT_BASE + B.MOB_COUNT_PER_WAVE * pw) * sc.count * this.twistVal('mobCount', 1));
     if (total > MAX_WAVE_MOBS) { r.hpBoost = total / MAX_WAVE_MOBS; total = MAX_WAVE_MOBS; } else r.hpBoost = 1;
-    const eliteChance = Math.min(B.ELITE_MAX, B.ELITE_BASE + pw * B.ELITE_PER_WAVE);
+    const eliteChance = Math.min(B.ELITE_MAX * this.twistVal('elite', 1), (B.ELITE_BASE + pw * B.ELITE_PER_WAVE) * this.twistVal('elite', 1));
     r.queue = [];
     for (let i = 0; i < total; i++) r.queue.push({ type: U.pick(pool), elite: Math.random() < eliteChance });
     // les manches durent plus longtemps quand il y a plus de joueurs (et plus de monstres)
@@ -68,6 +69,9 @@ module.exports = {
     r.spawnT = 1.5;
     r.waveTotal = total;
     r.bossPending = (BOSS_WAVES[w] || []).slice();
+    // modificateur « Boss en double » : chaque boss arrive avec son jumeau
+    if (this.twistVal('bossDouble', false)) r.bossPending = r.bossPending.flatMap((id) => [id, id]);
+    r.bossCount = r.bossPending.length;
 
     // Manche 30 : tous les sapins se déracinent !
     if (w === 30 && !r.uprooted) {
@@ -117,13 +121,16 @@ module.exports = {
     const sc = opts.sc || this.scaling(this.powerWave(Math.max(1, this.run.wave)));
     const elite = !!opts.elite && !d.boss;
     const bf = d.ally ? { hp: 1, dmg: 1 } : this.bossFactor(type); // partie rapide : adaptation à la puissance de la manche
-    const hpMul = (d.boss ? sc.bossCurveHp * sc.bossHp : sc.hp * (this.run.hpBoost || 1)) * bf.hp * (elite ? GD.BALANCE.ELITE_HP : 1);
+    const tw = d.ally ? 1 : 0; // les invocations des héros ne subissent pas les modificateurs de partie
+    // (boss en double : chaque jumeau a une part réduite des PV, GD.TWISTS.deuxboss.bossDouble)
+    const hpMul = (d.boss ? sc.bossCurveHp * sc.bossHp * (this.twistVal('bossDouble', 0) || 1) : sc.hp * (this.run.hpBoost || 1) * (tw ? 1 : this.twistVal('mobHp', 1))) * bf.hp * (elite ? GD.BALANCE.ELITE_HP : 1);
     const m = {
       nid: this.nid++, type, x, y, boss: !!d.boss, elite,
       maxHp: Math.round(d.hp * hpMul), hp: 0,
-      dmg: d.dmg * sc.dmg * bf.dmg * (d.boss ? GD.BALANCE.BOSS_DMG : 1) * (elite ? GD.BALANCE.ELITE_DMG : 1), speed: d.speed * U.rand(0.92, 1.08), range: d.range, cd: d.cd,
+      dmg: d.dmg * sc.dmg * bf.dmg * (d.boss ? GD.BALANCE.BOSS_DMG : 1) * (elite ? GD.BALANCE.ELITE_DMG : 1) * (tw ? 1 : this.twistVal('mobDmg', 1)),
+      speed: d.speed * U.rand(0.92, 1.08) * (tw || d.boss ? 1 : this.twistVal('mobSpeed', 1)), range: d.range, cd: d.cd,
       size: d.size * (elite ? 1.3 : 1), atkT: U.rand(0, d.cd), facing: Math.atan2(WORLD.CY - y, WORLD.CX - x),
-      status: {}, target: null, targetId: 'tower', retargetT: 0, attackAnim: 0, auraT: 0, charging: null,
+      status: {}, target: null, targetId: 'tower', retargetT: 0, attackAnim: 0, auraT: 0, charging: null, casting: null, phase2: false,
       abil: (d.abilities || []).map((a) => ({ ...a, t: a.cd * 0.5 }))
     };
     m.hp = m.maxHp;
@@ -150,6 +157,11 @@ module.exports = {
         }
       }
       if (m.charging) { this.updateMobCharge(m, dt); continue; }
+      if (m.casting) {
+        m.casting.t -= dt;
+        if (m.casting.t <= 0) { const then = m.casting.then; m.casting = null; if (then) then(); }
+        continue;
+      }
       if (speedMul === 0) continue; // gelé
       // charmé (enchanteresse) : n'attaque plus et erre
       if (m.status.charm) {
@@ -162,7 +174,7 @@ module.exports = {
         ab.t -= dt;
         if (ab.t <= 0) { ab.t = ab.cd * U.rand(0.9, 1.1); this.mobAbility(m, ab); }
       }
-      if (m.charging) continue;
+      if (m.charging || m.casting) continue;
 
       // choix de la cible
       m.retargetT -= dt;
@@ -229,7 +241,7 @@ module.exports = {
   unitHidden(u) { return u.nid && this.heroes.get(u.id) === u && this.isInvisible(u); },
 
   mobChooseTarget(m, d) {
-    const aggro = m.boss ? 280 : d.ranged ? d.range + 60 : 150;
+    const aggro = (m.boss ? 280 : d.ranged ? d.range + 60 : 150) * this.twistVal('aggro', 1);
     let best = null, bd = aggro * aggro;
     for (const h of this.heroes.values()) {
       if (!h.alive) continue;
@@ -295,27 +307,156 @@ module.exports = {
     else this.damageTower(m.dmg);
   },
 
+  // élément d'une attaque (index dans BOSS_PHASE.ELEMENTS : 0 pierre, 1 feu, 2 poison, 3 givre)
+  elOf(ab) {
+    const el = (ab && ab.el) || (ab && ab.burn ? 'fire' : ab && ab.poison ? 'poison' : ab && ab.slow ? 'frost' : 'stone');
+    return Math.max(0, BP.ELEMENTS.indexOf(el));
+  },
+  // un héros vivant à moins de r du boss ?
+  bossHasPrey(m, r) {
+    for (const h of this.heroes.values()) if (h.alive && (h.x - m.x) ** 2 + (h.y - m.y) ** 2 < r * r) return true;
+    return false;
+  },
+  // cible d'une attaque dirigée : la cible du boss si c'est un héros à portée, sinon le héros le plus proche (ou au hasard)
+  bossPrey(m, r, random) {
+    const t = m.target;
+    if (!random && t && t.cls && t.alive && this.heroes.get(t.id) === t && (t.x - m.x) ** 2 + (t.y - m.y) ** 2 < r * r) return t;
+    const list = [];
+    for (const h of this.heroes.values()) if (h.alive && !this.isInvisible(h) && (h.x - m.x) ** 2 + (h.y - m.y) ** 2 < r * r) list.push(h);
+    if (!list.length) return null;
+    if (random) return U.pick(list);
+    list.sort((a, b) => U.dist(a, m) - U.dist(b, m));
+    return list[0];
+  },
+  // impact d'une attaque annoncée : dégâts (× ab.dmg), statuts, recul éventuel
+  teleStrike(m, z, ab, push) {
+    if (m.hp <= 0) return;
+    const dmg = m.dmg * (ab.dmg || 1);
+    const oh = this.scaledOnHit({ slow: ab.slow, dur: 2.5, poison: ab.poison, burn: ab.burn });
+    this.teleHit(z, (h) => {
+      h.lastHitBy = m.type;
+      this.damageHero(h, dmg, oh);
+      if (push && h.alive) {
+        let u = h.x - z.x, v = h.y - z.y, n = Math.hypot(u, v);
+        if (n < 1) { u = 1; v = 0; n = 1; }
+        h.x += (u / n) * push; h.y += (v / n) * push; this.clampHero(h);
+      }
+    }, (a) => this.damageAlly(a, dmg));
+  },
+  // flaque de poison laissée par une attaque (flaque, ou slam de poison)
+  poisonPuddle(x, y, r, ab) {
+    this.zones.push({ kind: 'poison', x, y, r, t: ab.puddle ? 3 : 4, dps: ab.poison * (1 + 0.05 * this.run.wave) });
+  },
+
   mobAbility(m, ab) {
     const d = MOBS[m.type];
     switch (ab.type) {
       case 'slam': {
         const r = ab.radius;
         let any = (m.x - WORLD.CX) ** 2 + (m.y - WORLD.CY) ** 2 < (r + WORLD.TOWER_R) ** 2;
-        for (const h of this.heroes.values()) if (h.alive && (h.x - m.x) ** 2 + (h.y - m.y) ** 2 < (r + 40) ** 2) { any = true; break; }
+        if (!any) any = this.bossHasPrey(m, r + 40);
         if (!any) { ab.t = 1; return; }
-        const x = m.x, y = m.y;
-        this.zones.push({
-          kind: 'telegraph', x, y, r, t: 1.1,
-          onEnd: () => {
+        const x = m.x, y = m.y, el = this.elOf(ab);
+        const z = this.telegraph({ kind: 'telegraph', x, y, r, t: TELE.slam, el, src: m });
+        z.onEnd = () => {
+          if (m.hp <= 0) return;
+          this.fx(['slam', Math.round(x), Math.round(y), r, el]);
+          this.teleStrike(m, z, ab);
+          if ((x - WORLD.CX) ** 2 + (y - WORLD.CY) ** 2 < (r + WORLD.TOWER_R) ** 2) this.damageTower(m.dmg * ab.dmg);
+          if (ab.poison) this.poisonPuddle(x, y, r * 0.7, ab);
+        };
+        break;
+      }
+      // pluie : un impact sur chaque héros proche (là où il se tient à l'annonce), le reste au hasard autour
+      case 'rain': {
+        const R = BP.RAIN_RANGE;
+        const prey = [];
+        for (const h of this.heroes.values()) if (h.alive && (h.x - m.x) ** 2 + (h.y - m.y) ** 2 < R * R) prey.push(h);
+        if (!prey.length) { ab.t = 1.5; return; }
+        U.shuffle(prey);
+        const pts = prey.slice(0, ab.n).map((h) => ({ x: h.x, y: h.y }));
+        for (let i = pts.length; i < ab.n; i++) {
+          const o = pts[i % pts.length], a = Math.random() * Math.PI * 2, dd = U.rand(ab.r * 1.2, ab.r * 3.2);
+          pts.push({ x: o.x + Math.cos(a) * dd, y: o.y + Math.sin(a) * dd * SQ });
+        }
+        const el = this.elOf(ab), r = ab.r;
+        for (const p of pts) {
+          const x = U.clamp(p.x, 20, WORLD.W - 20), y = U.clamp(p.y, 30, WORLD.H - 20);
+          const z = this.telegraph({ kind: 'trock', x, y, r, t: TELE.rain + Math.random() * 0.35, el, src: m });
+          z.onEnd = () => {
             if (m.hp <= 0) return;
-            this.fx(['slam', Math.round(x), Math.round(y), r, ab.poison ? 2 : ab.burn ? 1 : 0]);
-            const oh = { slow: ab.slow, dur: 2.5, poison: ab.poison, burn: ab.burn };
-            for (const h of this.heroes.values()) if (h.alive && (h.x - x) ** 2 + (h.y - y) ** 2 < r * r) { h.lastHitBy = m.type; this.damageHero(h, m.dmg * ab.dmg, this.scaledOnHit(oh)); }
-            for (const a of this.allies) if ((a.x - x) ** 2 + (a.y - y) ** 2 < r * r) this.damageAlly(a, m.dmg * ab.dmg);
-            if ((x - WORLD.CX) ** 2 + (y - WORLD.CY) ** 2 < (r + WORLD.TOWER_R) ** 2) this.damageTower(m.dmg * ab.dmg);
-            if (ab.poison) this.zones.push({ kind: 'poison', x, y, r: r * 0.7, t: 4, dps: ab.poison * (1 + 0.05 * this.run.wave) });
-          }
-        });
+            this.fx(['slam', Math.round(x), Math.round(y), r, el]);
+            this.teleStrike(m, z, ab);
+            if (ab.puddle && ab.poison) this.poisonPuddle(x, y, r * 0.8, ab);
+          };
+        }
+        this.fx(['cast', Math.round(m.x), Math.round(m.y), el, Math.round(m.size)]);
+        break;
+      }
+      // onde en anneau : sûr tout près du boss… ou loin
+      case 'ring': {
+        if (!this.bossHasPrey(m, ab.ro + 30)) { ab.t = 1.5; return; }
+        const x = m.x, y = m.y, el = this.elOf(ab);
+        const z = this.telegraph({ kind: 'tring', x, y, r: ab.ro, ri: ab.ri, t: TELE.ring, el, src: m });
+        m.casting = { t: TELE.ring };
+        z.onEnd = () => {
+          if (m.hp <= 0) return;
+          this.fx(['wave', Math.round(x), Math.round(y), ab.ri, ab.ro, el]);
+          this.teleStrike(m, z, ab);
+        };
+        break;
+      }
+      // souffle en cône devant le boss (plusieurs têtes : plusieurs cônes)
+      case 'cone': {
+        const t = this.bossPrey(m, ab.len + 40);
+        if (!t) { ab.t = 1.5; return; }
+        const a0 = Math.atan2((t.y - m.y) / SQ, t.x - m.x), heads = ab.heads || 1, el = this.elOf(ab);
+        m.facing = Math.atan2(t.y - m.y, t.x - m.x);
+        m.casting = { t: TELE.cone };
+        for (let i = 0; i < heads; i++) {
+          const a = a0 + (i - (heads - 1) / 2) * (ab.half * 2 + 0.35);
+          const z = this.telegraph({ kind: 'tcone', x: m.x, y: m.y, r: ab.len, a, half: ab.half, t: TELE.cone, el, src: m });
+          z.onEnd = () => {
+            if (m.hp <= 0) return;
+            this.fx(['breath', Math.round(z.x), Math.round(z.y), ab.len, Math.round(a * 100), Math.round(ab.half * 100), el]);
+            this.teleStrike(m, z, ab);
+          };
+        }
+        break;
+      }
+      // fissures en croix (alternativement en + et en ×)
+      case 'cross': {
+        if (!this.bossHasPrey(m, ab.len)) { ab.t = 1.5; return; }
+        ab.turn = !ab.turn;
+        const a = (ab.turn ? 0 : Math.PI / 4) + U.rand(-0.2, 0.2), el = this.elOf(ab);
+        const z = this.telegraph({ kind: 'tcross', x: m.x, y: m.y, r: ab.len, w: ab.w, a, t: TELE.cross, el, src: m });
+        m.casting = { t: TELE.cross };
+        z.onEnd = () => {
+          if (m.hp <= 0) return;
+          this.fx(['fissure', Math.round(z.x), Math.round(z.y), ab.len, Math.round(a * 100), ab.w, el]);
+          this.teleStrike(m, z, ab);
+        };
+        break;
+      }
+      // bond sur un héros : cercle annoncé à l'arrivée, le boss se ramasse puis saute
+      case 'leap': {
+        const t = this.bossPrey(m, 600, true);
+        if (!t) { ab.t = 1.5; return; }
+        let ex = U.clamp(t.x, 40, WORLD.W - 40), ey = U.clamp(t.y, 60, WORLD.H - 30);
+        const tdx = ex - WORLD.CX, tdy = ey - WORLD.CY, td = Math.hypot(tdx, tdy), tmin = WORLD.TOWER_R + m.size * 0.6;
+        if (td < tmin) { ex = WORLD.CX + (tdx / (td || 1)) * tmin; ey = WORLD.CY + (tdy / (td || 1)) * tmin; } // pas dans la tour
+        const el = this.elOf(ab);
+        const z = this.telegraph({ kind: 'telegraph', x: ex, y: ey, r: ab.r, t: TELE.leap + TELE.flight, el, src: m });
+        m.facing = Math.atan2(ey - m.y, ex - m.x);
+        m.casting = { t: TELE.leap, then: () => { if (m.hp > 0) m.charging = { phase: 'leap', t: 0, dur: TELE.flight, sx: m.x, sy: m.y, ex, ey, hit: new Set(), mult: 0 }; } };
+        z.onEnd = () => {
+          if (m.hp <= 0) return;
+          m.x = ex; m.y = ey; m.charging = null;
+          this.fx(['slam', Math.round(ex), Math.round(ey), ab.r, el]);
+          this.teleStrike(m, z, ab);
+          if ((ex - WORLD.CX) ** 2 + (ey - WORLD.CY) ** 2 < (ab.r + WORLD.TOWER_R) ** 2) this.damageTower(m.dmg * ab.dmg);
+          if (ab.puddle && ab.poison) this.poisonPuddle(ex, ey, ab.r * 0.8, ab);
+        };
         break;
       }
       case 'summon': {
@@ -338,18 +479,20 @@ module.exports = {
         }
         break;
       }
-      case 'charge': {
-        const t = m.target;
-        const tx = t ? t.x : WORLD.CX, ty = t ? t.y : WORLD.CY;
-        const a = Math.atan2(ty - m.y, tx - m.x);
-        const len = Math.min(380, Math.hypot(tx - m.x, ty - m.y) + 60);
-        const ex = m.x + Math.cos(a) * len, ey = m.y + Math.sin(a) * len;
-        m.charging = { phase: 'wind', t: 0.8, sx: m.x, sy: m.y, ex, ey, hit: new Set(), mult: ab.dmg };
-        m.facing = a;
-        this.zones.push({ kind: 'tline', x: m.x, y: m.y, x2: ex, y2: ey, r: m.size, t: 0.8 });
-        break;
-      }
+      case 'charge': this.startCharge(m, ab.dmg, ab.chain || 1); break;
     }
+  },
+
+  // charge en ligne droite vers la cible (annoncée : bande au sol) ; chain > 1 : une autre charge suit aussitôt
+  startCharge(m, mult, chain) {
+    const t = m.target && this.unitAlive(m.target) ? m.target : this.bossPrey(m, 600);
+    const tx = t ? t.x : WORLD.CX, ty = t ? t.y : WORLD.CY;
+    const a = Math.atan2(ty - m.y, tx - m.x);
+    const len = Math.min(380, Math.hypot(tx - m.x, ty - m.y) + 60);
+    const ex = m.x + Math.cos(a) * len, ey = m.y + Math.sin(a) * len;
+    m.charging = { phase: 'wind', t: 0.8, sx: m.x, sy: m.y, ex, ey, hit: new Set(), mult, chain };
+    m.facing = a;
+    this.telegraph({ kind: 'tline', x: m.x, y: m.y, x2: ex, y2: ey, r: m.size, t: 1.25, el: 0, src: m });
   },
 
   updateMobCharge(m, dt) {
@@ -362,6 +505,7 @@ module.exports = {
     C.t += dt;
     const k = Math.min(1, C.t / C.dur);
     m.x = C.sx + (C.ex - C.sx) * k; m.y = C.sy + (C.ey - C.sy) * k;
+    if (C.phase === 'leap') { if (k >= 1) m.charging = null; return; } // bond : l'atterrissage est géré par la zone annoncée
     const r = m.size + 16;
     for (const h of this.heroes.values()) {
       if (!h.alive || C.hit.has(h) || (h.x - m.x) ** 2 + (h.y - m.y) ** 2 > r * r) continue;
@@ -374,9 +518,38 @@ module.exports = {
       this.damageTower(m.dmg * C.mult);
       this.fx(['slam', Math.round(m.x), Math.round(m.y), m.size * 2, 0]);
       m.charging = null;
-      return;
+    } else if (k >= 1) m.charging = null;
+    // charges enchaînées (phase 2)
+    if (!m.charging && C.chain > 1 && m.hp > 0) this.startCharge(m, C.mult, C.chain - 1);
+  },
+
+  /*
+   * Phase 2 (sous 50 % des PV) : le boss pousse un cri (onde de choc annoncée qui repousse les héros),
+   * devient plus rapide, attaque plus souvent et gagne de nouvelles attaques (MOBS[…].p2).
+   */
+  bossPhase2(m) {
+    const d = MOBS[m.type], P = d.p2 || {};
+    m.phase2 = true;
+    m.speed *= P.speed || 1.1;
+    for (const ab of m.abil) {
+      ab.cd *= P.cd || 0.85;
+      ab.t = Math.min(ab.t, ab.cd);
+      const o = P.mod && P.mod[ab.type];
+      if (o) Object.assign(ab, o);
     }
-    if (k >= 1) m.charging = null;
+    for (const a of P.add || []) m.abil.push({ ...a, t: BP.ROAR.t + U.rand(1.5, 3) });
+    const el = this.elOf((P.add || [])[0] || d.abilities[0]);
+    const r = Math.max(170, m.size * 3.2), x = m.x, y = m.y;
+    const z = this.telegraph({ kind: 'telegraph', x, y, r, t: BP.ROAR.t, el, src: m });
+    m.casting = { t: BP.ROAR.t };
+    z.onEnd = () => {
+      if (m.hp <= 0) return;
+      this.fx(['slam', Math.round(x), Math.round(y), r, el]);
+      this.teleStrike(m, z, { dmg: BP.ROAR.dmg }, BP.ROAR.push);
+    };
+    this.fx(['phase', Math.round(m.x), Math.round(m.y), MOB_IDS.indexOf(m.type), Math.round(m.size)]);
+    this.announce(`${d.name} enragé !`, P.name ? `Phase 2 : ${P.name}` : 'Phase 2');
+    this.pushFeed(`🔥 ${d.name} passe en phase 2${P.name ? ` : ${P.name}` : ''} !`);
   },
 
   /* --------------------------- Dégâts & morts --------------------------- */
@@ -394,6 +567,7 @@ module.exports = {
     // MVP et moments forts : dégâts réellement infligés (sans le surplus du coup fatal)
     if (owner) this.credit(owner, 'dmg', Math.min(amount, m.hp), { boss: m.boss, hit: !opts.dot });
     m.hp -= amount;
+    if (m.boss && !m.phase2 && m.hp > 0 && m.hp <= m.maxHp * BP.AT) this.bossPhase2(m);
     // vol de vie : barbare (rage) et effet secondaire des objets
     if (owner && owner.cls && !opts.dot && !opts.byAlly && owner.alive) {
       const rc = CLASSES[owner.cls] && CLASSES[owner.cls].rage;
@@ -454,6 +628,7 @@ module.exports = {
       if (u) { u.stats.kills++; if (m.boss) u.stats.bossKills++; }
     }
     if (m.boss) {
+      this.zones = this.zones.filter((z) => z.src !== m); // ses attaques annoncées s'effacent
       this.pushFeed(hero ? `🏆 ${hero.name} achève ${d.name} !` : `🏆 ${d.name} est vaincu !`);
       // récompense collective
       for (const h of this.heroes.values()) if (h !== hero) this.reward(h, d.xp * 0.5, d.gold * 0.5);
