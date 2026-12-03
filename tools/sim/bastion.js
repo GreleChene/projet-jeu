@@ -4,7 +4,7 @@
  * la durée des vagues et les ressources restantes. Chaque vague est aussi rejouée comme le fait le serveur
  * (même état de départ) pour vérifier que le résultat est identique.
  *   node tools/sim/bastion.js [--zone=champ|foret|mine|tous] [--n=20] [--plans=aucun|zone|tous|catapulte,archers/elite…] [--infini=40] [--detail]
- *   node tools/sim/bastion.js --defi[=AAAA-MM-JJ] [--n=20] [--infini=80] → défis du jour (N jours : zone, carte, tous les plans, contrainte)
+ *   node tools/sim/bastion.js --defi[=AAAA-MM-JJ] [--n=20] [--infini=80] → défis du jour (N jours : zone, carte, arsenal imposé, contrainte, vagues)
  * Le bot (joueur moyen) : scieries et carrières près des arbres et des rochers, marchés collés à la production,
  * tours sur les cases qui couvrent le plus de chemin, améliorations régulières, tour principale aux manches 4, 9, 15 et 22,
  * phare dès que les camouflés arrivent, quelques barricades, spécialisations dès que possible.
@@ -37,16 +37,17 @@ function bestCell(G, t, score) {
 function build(G, t, score) { const at = bestCell(G, t, score); return at ? act(G, ['b', t, at[0], at[1]]) : false; }
 
 const CASTLE_AT = [0, 4, 9, 15, 22];
-const ATK = ['archers', 'catapulte', 'mage'];
+const ATK = ['archers', 'catapulte', 'mage', 'caserne'];
 function decide(G) {
   const w = G.wave, max = BS.castleMax(G);
   const towers = G.b.filter((b) => ATK.includes(b.t));
   // type de la prochaine tour : catapultes limitées (elles ne touchent pas les volants), mages dès qu'ils sont là
   const fliers = !!B.ZONES[G.zone].roster.volant;
-  const nCat = towers.filter((b) => b.t === 'catapulte').length, nMage = towers.filter((b) => b.t === 'mage').length;
-  const pick = () => (BS.isUnlocked(G, 'mage') && nMage < towers.length / 3 ? 'mage' : BS.isUnlocked(G, 'catapulte') && nCat < towers.length / (fliers ? 5 : 3) ? 'catapulte' : 'archers');
-  // tour interdite par le défi du jour : une autre tour d'attaque disponible
-  const nextKind = () => { const k = pick(); return BS.isUnlocked(G, k) ? k : ['mage', 'catapulte', 'archers'].find((t) => BS.isUnlocked(G, t)) || k; };
+  const nCat = towers.filter((b) => b.t === 'catapulte').length, nMage = towers.filter((b) => b.t === 'mage').length, nCas = towers.filter((b) => b.t === 'caserne').length;
+  // caserne : seulement dans l'arsenal d'un défi du jour (une sur quatre)
+  const pick = () => (BS.isUnlocked(G, 'mage') && nMage < towers.length / 3 ? 'mage' : BS.isUnlocked(G, 'catapulte') && nCat < towers.length / (fliers ? 5 : 3) ? 'catapulte' : G.rules && BS.isUnlocked(G, 'caserne') && nCas < towers.length / 4 ? 'caserne' : 'archers');
+  // tour hors de l'arsenal du défi du jour : une autre tour d'attaque disponible
+  const nextKind = () => { const k = pick(); return BS.isUnlocked(G, k) ? k : ['mage', 'catapulte', 'archers', 'caserne'].find((t) => BS.isUnlocked(G, t)) || k; };
   const kinds = [nextKind()];
   const leaking = G.last ? G.last.leaked : 0;
   const tower = (extraScore) => {
@@ -55,7 +56,7 @@ function decide(G) {
   };
   if (G.castle.hp < max * 0.5 && act(G, ['r'])) return true;
   // tour principale aux manches prévues
-  const due = G.castle.lvl < 5 && w >= CASTLE_AT[G.castle.lvl];
+  const due = G.castle.lvl < ((G.rules && G.rules.castleLvl) || 5) && w >= CASTLE_AT[G.castle.lvl];
   if (due && act(G, ['c'])) return true;
   if (towers.length < 2 && tower()) return true;
   // des monstres sont passés : la défense d'abord (tours, puis améliorations), l'économie attendra
@@ -70,6 +71,9 @@ function decide(G) {
   if (count(G, 'scierie') < wantSaw && build(G, 'scierie', (c, r) => adjObst(G, c, r, BS.ARBRE) * 3 + farFromPath(c, r))) return true;
   if (count(G, 'carriere') < wantQuarry && build(G, 'carriere', (c, r) => adjObst(G, c, r, BS.ROCHER) * 3 + farFromPath(c, r))) return true;
   if (count(G, 'marche') < wantMarket && build(G, 'marche', (c, r) => BS.preview(G, 'marche', c, r).stats.prod.or + farFromPath(c, r))) return true;
+  // défi du jour sans marché : banque ou taverne
+  if (!BS.isUnlocked(G, 'marche') && BS.isUnlocked(G, 'banque') && count(G, 'banque') < (w >= 5) + (w >= 14) && build(G, 'banque', farFromPath)) return true;
+  if (!BS.isUnlocked(G, 'marche') && BS.isUnlocked(G, 'taverne') && count(G, 'taverne') < (w >= 4) + (w >= 10) + (w >= 18) && build(G, 'taverne', (c, r) => near(G, c, r, 2.2))) return true;
   if (BS.isUnlocked(G, 'mine_or') && w >= 10 && !leaking && count(G, 'mine_or') < 1 && build(G, 'mine_or', () => 0)) return true;
   if (BS.isUnlocked(G, 'ferme') && count(G, 'ferme') < (w >= 12) + (w >= 20) && build(G, 'ferme', farFromPath)) return true;
   // économiser pour la tour principale pendant 2 manches au plus (sauf si la dernière vague a fait beaucoup de dégâts)
@@ -108,8 +112,9 @@ function abilities(G, used) {
   for (const id of ['colere', 'pluie', 'gel']) if (ready(id)) { use(id, c, r); break; }
 }
 
-function play(zone, seed, rule) {
-  const G = rule ? BS.newGame(zone, seed, GD.bastionPlanKeys(), rule) : BS.newGame(zone, seed, unlockedFor(zone));
+// DR : défi du jour (GD.dailyBastionRules : arsenal → plans, contrainte et vagues → rules)
+function play(zone, seed, DR) {
+  const G = DR ? BS.newGame(zone, seed, DR.plans, DR.rules) : BS.newGame(zone, seed, unlockedFor(zone));
   let simTime = 0, diverged = 0;
   const per = [];
   for (;;) {
@@ -131,16 +136,18 @@ function play(zone, seed, rule) {
 if (require.main !== module) { module.exports = { play, decide }; return; }
 const med = (a) => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
 if (A.defi) {
-  // défis du jour : la zone, la carte et la contrainte de chaque jour, tous les plans ; score = manche survécue (mode infini compris)
+  // défis du jour : la zone, la carte, l'arsenal, la contrainte et les vagues de chaque jour ; score = manche survécue (mode infini compris)
   const d0 = GD.dayNum(A.defi === true ? GD.parisDay() : A.defi), rows = [];
   for (let i = 0; i < N; i++) {
-    const D = GD.dailyDef(GD.dayOfNum(d0 + i)), R = GD.dailyRule(D.bastion.rule), r = play(D.bastion.zone, D.bastion.seed, R);
+    const D = GD.dailyDef(GD.dayOfNum(d0 + i)), R = GD.dailyRule(D.bastion.rule), Wv = GD.dailyWave(D.bastion.wave), r = play(D.bastion.zone, D.bastion.seed, GD.dailyBastionRules(D.bastion));
     const score = r.G.wave;
-    rows.push({ R, score, diverged: r.diverged });
-    console.log(`  ${D.day} ${B.ZONES[D.bastion.zone].icon} ${R.icon} ${R.name.padEnd(20)} → manche ${String(score).padStart(2)} · ${(r.simTime / 60).toFixed(0)} min (×1) · rejeu différent : ${r.diverged}`);
+    rows.push({ R, Wv, score, diverged: r.diverged });
+    const ars = D.bastion.arsenal.filter((k) => !/^(scierie|carriere)\//.test(k)).map((k) => k.split('/')[0]).join(',');
+    console.log(`  ${D.day} ${B.ZONES[D.bastion.zone].icon} ${R.icon} ${R.name.padEnd(19)} ${Wv.icon} ${Wv.name.padEnd(18)} ${ars.padEnd(36)} → manche ${String(score).padStart(2)} · ${(r.simTime / 60).toFixed(0)} min (×1) · rejeu différent : ${r.diverged}`);
   }
   console.log(`\nDéfis du Bastion : manche médiane ${med(rows.map((r) => r.score))} (min ${Math.min(...rows.map((r) => r.score))}, max ${Math.max(...rows.map((r) => r.score))}) · rejeu serveur différent : ${rows.reduce((a, r) => a + r.diverged, 0)}`);
-  for (const R of GD.DAILY.BASTION_RULES) { const l = rows.filter((r) => r.R.id === R.id).map((r) => r.score); if (l.length) console.log(`  ${R.name.padEnd(20)} : manche médiane ${med(l)} (${l.length})`); }
+  for (const R of GD.DAILY.BASTION_RULES) { const l = rows.filter((r) => r.R.id === R.id).map((r) => r.score); if (l.length) console.log(`  ${R.icon} ${R.name.padEnd(20)} : manche médiane ${med(l)} (${l.length})`); }
+  for (const Wv of GD.DAILY.BASTION_WAVES) { const l = rows.filter((r) => r.Wv.id === Wv.id).map((r) => r.score); if (l.length) console.log(`  ${Wv.icon} ${Wv.name.padEnd(20)} : manche médiane ${med(l)} (${l.length})`); }
   return;
 }
 for (const zone of ZONES) {

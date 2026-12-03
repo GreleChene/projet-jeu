@@ -965,35 +965,67 @@
       { id: 'vif', icon: '💨', name: 'Vif-argent', desc: 'Vitesse +30 % et vitesse d’attaque +15 %, mais PV ×0,8.', hp: 0.8, speed: 1.3, haste: 0.15 },
       { id: 'lynx', icon: '🎯', name: 'Œil de lynx', desc: '+20 % de chances de critique, mais aucune potion.', crit: 0.2, potions: 0 }
     ],
-    // Bastion : même zone, même carte et tous les plans pour tout le monde, avec une contrainte
+    /* Bastion : même zone, même carte et même ARSENAL pour tout le monde — les bâtiments et LA spécialisation de chacun sont
+     * imposés, quels que soient les plans du joueur —, plus une contrainte et des vagues du jour.
+     * Arsenal (7 bâtiments) : scierie et carrière toujours, 2 bâtiments d'attaque (dont au moins une tour qui touche les
+     * volants : archers ou mage), 2 de support et 1 « bonus » (ferme ou richesse) ; une seule spécialisation chacun. */
+    BASTION_ARSENAL: { always: ['scierie', 'carriere'], air: ['archers', 'mage'], attaque: 2, support: 2, extra: ['ferme', 'marche', 'banque', 'taverne', 'mine_or'] },
     BASTION_RULES: [
-      { id: 'sansarchers', icon: '🏹', name: 'Sans tour d’archers', desc: 'La tour d’archers est interdite.', ban: ['archers'] },
-      { id: 'sanscatapulte', icon: '☄️', name: 'Sans catapulte', desc: 'La catapulte est interdite.', ban: ['catapulte'] },
-      { id: 'sansmage', icon: '🔮', name: 'Sans magie', desc: 'La tour de mage est interdite.', ban: ['mage'] },
-      { id: 'sanscaserne', icon: '🛡️', name: 'Sans caserne', desc: 'La caserne est interdite : rien ne bloque les monstres sur le chemin, sauf les barricades.', ban: ['caserne'] },
-      { id: 'sanscommerce', icon: '🏪', name: 'Sans commerce', desc: 'Marché, banque, taverne et mine d’or interdits.', ban: ['marche', 'banque', 'taverne', 'mine_or'] },
-      { id: 'maigre', icon: '🪙', name: 'Trésor maigre', desc: 'Moitié moins d’or au départ (100).', start: { or: 100 } },
-      { id: 'fragile', icon: '💔', name: 'Tour fragile', desc: 'La tour principale a 40 % de PV en moins.', castleHp: 0.6 },
+      { id: 'maigre', icon: '🪙', name: 'Trésor maigre', desc: 'Moins d’or au départ : 140 au lieu de 200.', start: { or: 140 } },
+      { id: 'fragile', icon: '💔', name: 'Tour fragile', desc: 'La tour principale a 30 % de PV en moins.', castleHp: 0.7 },
       { id: 'sacre', icon: '🌳', name: 'Terre sacrée', desc: 'Défrichage interdit : arbres et rochers restent en place.', noClear: true },
-      { id: 'sanssoin', icon: '💗', name: 'Sans soin d’urgence', desc: 'Le soin d’urgence de la tour principale est interdit.', noAbil: ['soin'] }
+      { id: 'sanssoin', icon: '💗', name: 'Sans soin d’urgence', desc: 'Le soin d’urgence de la tour principale est interdit.', noAbil: ['soin'] },
+      { id: 'muette', icon: '🤐', name: 'Tour muette', desc: 'Aucune capacité de la tour principale (soin d’urgence compris).', noAbil: ['pluie', 'gel', 'reparation', 'soin', 'colere'] },
+      { id: 'modeste', icon: '🏚️', name: 'Tour modeste', desc: 'La tour principale ne dépasse pas le niveau 3 (territoire et capacités limités).', castleLvl: 3 },
+      { id: 'sansvente', icon: '🔒', name: 'Sans retour', desc: 'Vente interdite, sauf un bâtiment construit depuis la dernière vague.', noSell: true },
+      { id: 'disette', icon: '🥖', name: 'Disette', desc: 'Or de fin de manche divisé par deux.', waveGold: 0.5 }
+    ],
+    // vagues du jour : modificateurs des monstres (nombre, PV, vitesse, armure, gardiens, or)
+    BASTION_WAVES: [
+      { id: 'nuee', icon: '🐜', name: 'Nuée', desc: '+40 % de monstres, mais 25 % de PV en moins.', count: 1.4, hp: 0.75 },
+      { id: 'geants', icon: '🦣', name: 'Géants', desc: '35 % de monstres en moins, mais +50 % de PV.', count: 0.65, hp: 1.5 },
+      { id: 'course', icon: '💨', name: 'Course folle', desc: 'Monstres 20 % plus rapides, mais 10 % de PV en moins.', spd: 1.2, hp: 0.9 },
+      { id: 'cuirasses', icon: '🛡️', name: 'Cuirassés', desc: 'Tous les monstres ont 15 % d’armure de plus (la magie l’ignore).', armor: 0.15 },
+      { id: 'colosses', icon: '👑', name: 'Gardiens colossaux', desc: 'Gardiens : PV ×1,6 ; or des monstres +25 %.', bossHp: 1.6, gold: 1.25 },
+      { id: 'prime', icon: '💰', name: 'Prime de guerre', desc: 'Or des monstres +50 %, mais +15 % de PV.', gold: 1.5, hp: 1.15 }
     ],
     PODIUM: [{ gold: 250, glacons: 1 }, { gold: 150 }, { gold: 100 }],
     BOARD: 10,   // joueurs affichés dans le classement du jour
     HIST: 7      // jours de podiums gardés
   };
-  // Défis d'un jour « AAAA-MM-JJ » : zone (à tour de rôle), arme, contrainte et graines tirées du jour
+  // Défis d'un jour « AAAA-MM-JJ » : zone (à tour de rôle), arme, contrainte et graines tirées du jour ;
+  // Bastion : arsenal (« bâtiment/spécialisation », le même pour tous) et vagues du jour tirés à part
   function dailyDef(day) {
     const n = dayNum(day), rnd = seededRand('defi:' + day), modes = Object.keys(MINI.MODES), zones = Object.keys(BASTION.ZONES);
-    const pick = (a) => a[Math.floor(rnd() * a.length)];
-    const weapon = pick(Object.keys(MINI.WEAPONS)), mod = pick(DAILY.MINI_MODS), rule = pick(DAILY.BASTION_RULES);
+    const pick = (a, r = rnd) => a[Math.floor(r() * a.length)];
+    const weapon = pick(Object.keys(MINI.WEAPONS)), mod = pick(DAILY.MINI_MODS);
+    rnd(); // (ancien tirage de la contrainte du Bastion : garde les mêmes graines)
+    const rb = seededRand('defi-bastion:' + day), A = DAILY.BASTION_ARSENAL, Bd = BASTION.BUILDINGS;
+    const rule = pick(DAILY.BASTION_RULES, rb), wave = pick(DAILY.BASTION_WAVES, rb);
+    const types = [...A.always], take = (list, k) => { const l = list.filter((t) => !types.includes(t)); for (let i = 0; i < k && l.length; i++) types.push(l.splice(Math.floor(rb() * l.length), 1)[0]); };
+    const ofCat = (cat) => Object.keys(Bd).filter((t) => Bd[t].cat === cat);
+    take(A.air, 1); take(ofCat('attaque'), A.attaque - 1); take(ofCat('support'), A.support); take(A.extra, 1);
+    const arsenal = types.map((t) => `${t}/${pick(Object.keys(Bd[t].specs), rb)}`);
     return {
       day,
       mini: { mode: modes[((n % modes.length) + modes.length) % modes.length], weapon, mod: mod.id, seed: Math.floor(rnd() * 1e9) },
-      bastion: { zone: zones[(((n + 1) % zones.length) + zones.length) % zones.length], rule: rule.id, seed: Math.floor(rnd() * 2147483647) >>> 0 }
+      bastion: { zone: zones[(((n + 1) % zones.length) + zones.length) % zones.length], rule: rule.id, wave: wave.id, arsenal, seed: Math.floor(rnd() * 2147483647) >>> 0 }
     };
   }
   const dailyMod = (id) => DAILY.MINI_MODS.find((m) => m.id === id) || DAILY.MINI_MODS[0];
-  const dailyRule = (id) => DAILY.BASTION_RULES.find((r) => r.id === id) || DAILY.BASTION_RULES[0];
+  // contrainte inconnue (partie commencée avant un changement de la liste) : rien
+  const dailyRule = (id) => DAILY.BASTION_RULES.find((r) => r.id === id) || { id, icon: '📅', name: 'Défi', desc: '' };
+  const dailyWave = (id) => DAILY.BASTION_WAVES.find((r) => r.id === id) || null;
+  // Règles du moteur du Bastion (G.rules) pour un défi : contrainte + vagues + arsenal ; plans = l'arsenal
+  function dailyBastionRules(def) {
+    const R = dailyRule(def.rule), Wv = dailyWave(def.wave), ars = def.arsenal || [];
+    const rules = { ...R, wave: Wv ? Wv.id : null };
+    delete rules.icon; delete rules.name; delete rules.desc;
+    if (Wv) { rules.wv = { ...Wv }; for (const k of ['id', 'icon', 'name', 'desc']) delete rules.wv[k]; }
+    if (ars.length) rules.only = ars.map((k) => k.split('/')[0]);
+    const plans = ars.flatMap((k) => { const t = k.split('/')[0]; return (BASTION.BUILDINGS[t] || {}).plan ? [t, k] : [k]; });
+    return { rules, plans };
+  }
 
   /* ------------------------------------------------------------------ */
   /* Personnalisation du visage (5 choix par trait)                      */
@@ -2307,5 +2339,5 @@
   const achRewardText = (r) => [r.gold ? `${r.gold} Grêlons` : '', r.glacons ? `${r.glacons} glaçon${r.glacons > 1 ? 's' : ''}` : '',
     r.egg ? `${r.egg} œuf${r.egg > 1 ? 's' : ''} mystère` : ''].filter(Boolean).join(' + ');
 
-  return { MVP, BETS, QUESTS, questDef, DAILY, dailyDef, dailyMod, dailyRule, parisDay, parisWeek, dayNum, dayOfNum, msToParisMidnight, msToParisMonday, seededRand, BASTION, bastionCost, bastionCostText, bastionXp, bastionPlanZone, bastionPlanName, bastionPlanKeys, ACH_CATS, ACHIEVEMENTS, COLLECTION_SIZE, achRewardText, bastionBossCap, miniCostText, isTrophyCost, miniGrelons, WARDROBE, wardrobeItem, wardrobeSeason, wardrobeCount, wardrobeCos, miniRoomInfo, miniToolLvl, miniHarvestCap, miniWeapon, miniWeaponUnlocked, miniArmory, miniUnlockText, miniStockOf, miniCanPay, PETS, petPower, petMaxHp, petStage, petName, petSprite, petFxText, MINI, miniStats, miniUpgradeCost, miniUpgradeIds, miniJackpotMul, miniDecor, RESOURCES, RES_IDS, TOWER_RES, HARVEST, upgradeResCost, canPay, costText, TOWER_SPECS, WALLS, passiveLines, summonEffects, SUMMON_EVERY, SUMMON_RESPAWN, SUMMON_SECOND_RANK, POST_ULT, SUMMONS, SUMMON_CAP, SUMMON_CAP_MAX, SUMMON_RANK_POWER, requiredRank, summonRanks, summonText, ultUnlocked, SKILL_MODS, bonusText, isConsumable, setSize, BUILDING_VARIANTS, MODES, DIFFICULTIES, equivalentWave, eraFor, HOUSE_RESPEC_REFUND, houseSpent, HOUSE_UPGRADES, HOUSE_SPECIALS, houseCost, houseOf, houseHp, houseHeal, houseSpecial, placeBuilding, SKILLS, SKILL_TREE, INITIATION, startedBranch, SKILL_MAX_RANK, skillsOfFamily, skillPoints, skillBonus, BUILDINGS, buildingPos, BALANCE, NET, WORLD, PALETTE, CLASSES, BASE_CLASSES, CLASS_IDS, specsOf, PROGRESSION, ATTRIBUTES, ATTR_IDS, emptyAttrs, computeStats, familyOf, SLOTS, SLOT_NAMES, RARITIES, rollRarity, GLACONS, recycleValue, SETS, TEMPLATES, STAT_NAMES, canUse, itemStats, itemName, gearFor, setBonuses, itemLook, WEAPON_METAL, SET_SLOTS, SET_JEWELS, SHARDS, TRASH, GUIDE, FORGE, forgeCost, forgeShardsSpent, recycleShards, FUSION, BOSS_LOOT, STAT_WEIGHT, SLOT_BUDGET, AFFIXES, AFFIX_COUNT, JEWEL_AFFIX_COUNT, JEWEL_AFFIX_MUL, rollAffixes, itemAffixes, lineMul, forgeLines, itemPower, setTemplates, rollBossItem, AI_OPTIONS, DEFAULT_AI, CONTROL, harvestPrio, sectorOf, AUTO_EVERY, autoSlots, nextAutoSlot, hhmm, CHAT, LOOK_OPTIONS, DEFAULT_LOOK, randomLook, sanitizeLook, MOBS, MOB_IDS, BOSS_WAVES, UPGRADES, ERAS, eraOfWave };
+  return { MVP, BETS, QUESTS, questDef, DAILY, dailyDef, dailyMod, dailyRule, dailyWave, dailyBastionRules, parisDay, parisWeek, dayNum, dayOfNum, msToParisMidnight, msToParisMonday, seededRand, BASTION, bastionCost, bastionCostText, bastionXp, bastionPlanZone, bastionPlanName, bastionPlanKeys, ACH_CATS, ACHIEVEMENTS, COLLECTION_SIZE, achRewardText, bastionBossCap, miniCostText, isTrophyCost, miniGrelons, WARDROBE, wardrobeItem, wardrobeSeason, wardrobeCount, wardrobeCos, miniRoomInfo, miniToolLvl, miniHarvestCap, miniWeapon, miniWeaponUnlocked, miniArmory, miniUnlockText, miniStockOf, miniCanPay, PETS, petPower, petMaxHp, petStage, petName, petSprite, petFxText, MINI, miniStats, miniUpgradeCost, miniUpgradeIds, miniJackpotMul, miniDecor, RESOURCES, RES_IDS, TOWER_RES, HARVEST, upgradeResCost, canPay, costText, TOWER_SPECS, WALLS, passiveLines, summonEffects, SUMMON_EVERY, SUMMON_RESPAWN, SUMMON_SECOND_RANK, POST_ULT, SUMMONS, SUMMON_CAP, SUMMON_CAP_MAX, SUMMON_RANK_POWER, requiredRank, summonRanks, summonText, ultUnlocked, SKILL_MODS, bonusText, isConsumable, setSize, BUILDING_VARIANTS, MODES, DIFFICULTIES, equivalentWave, eraFor, HOUSE_RESPEC_REFUND, houseSpent, HOUSE_UPGRADES, HOUSE_SPECIALS, houseCost, houseOf, houseHp, houseHeal, houseSpecial, placeBuilding, SKILLS, SKILL_TREE, INITIATION, startedBranch, SKILL_MAX_RANK, skillsOfFamily, skillPoints, skillBonus, BUILDINGS, buildingPos, BALANCE, NET, WORLD, PALETTE, CLASSES, BASE_CLASSES, CLASS_IDS, specsOf, PROGRESSION, ATTRIBUTES, ATTR_IDS, emptyAttrs, computeStats, familyOf, SLOTS, SLOT_NAMES, RARITIES, rollRarity, GLACONS, recycleValue, SETS, TEMPLATES, STAT_NAMES, canUse, itemStats, itemName, gearFor, setBonuses, itemLook, WEAPON_METAL, SET_SLOTS, SET_JEWELS, SHARDS, TRASH, GUIDE, FORGE, forgeCost, forgeShardsSpent, recycleShards, FUSION, BOSS_LOOT, STAT_WEIGHT, SLOT_BUDGET, AFFIXES, AFFIX_COUNT, JEWEL_AFFIX_COUNT, JEWEL_AFFIX_MUL, rollAffixes, itemAffixes, lineMul, forgeLines, itemPower, setTemplates, rollBossItem, AI_OPTIONS, DEFAULT_AI, CONTROL, harvestPrio, sectorOf, AUTO_EVERY, autoSlots, nextAutoSlot, hhmm, CHAT, LOOK_OPTIONS, DEFAULT_LOOK, randomLook, sanitizeLook, MOBS, MOB_IDS, BOSS_WAVES, UPGRADES, ERAS, eraOfWave };
 });

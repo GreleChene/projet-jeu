@@ -10,9 +10,9 @@
  *   - récompenses : XP (manches gagnées, versée en fin de partie), plans (chaque gardien lâche des plans de SA zone, tirés au
  *     hasard parmi ceux qui ne sont pas encore trouvés : jamais de doublon ; +1 à la première victoire dans une zone),
  *     œufs de familier (15 % à chaque manche de gardien). Aucune ressource des mini-jeux.
- *   - défi du jour (server/daily.js) : gratuit, une fois par jour ; même zone, même carte et tous les plans pour tout le monde,
- *     avec une contrainte (GD.DAILY.BASTION_RULES → G.rules) ; score = manche survécue (classement du jour) ; seulement de
- *     l'XP (ni plans, ni œufs, ni glaçons, ni remboursement) et ne compte ni pour les records ni pour les zones débloquées.
+ *   - défi du jour (server/daily.js) : gratuit, une fois par jour ; même zone, même carte et même arsenal (bâtiments et
+ *     spécialisations imposés, GD.dailyBastionRules) pour tout le monde, avec une contrainte et des vagues du jour (→ G.rules) ;
+ *     score = manche survécue (classement du jour) ; seulement de l'XP (ni plans, ni œufs, ni glaçons, ni remboursement) et ne compte ni pour les records ni pour les zones débloquées.
  * État : u.bastion = { run, best (meilleure manche survécue par zone), wins, unlocked (plans trouvés), games }.
  */
 const GD = require('../shared/constants');
@@ -82,13 +82,15 @@ function start(u, zone, opts = {}) {
   if (live(S)) fail(D ? 'Termine ou abandonne d’abord ta partie de Bastion en cours' : 'Une partie est déjà en cours : reprends-la ou abandonne-la');
   if (!D && (u.gold || 0) < B.PRICE) fail(`Il faut ${B.PRICE} Grêlons pour lancer une partie`);
   if (!D) u.gold -= B.PRICE;
-  const seed = D ? D.seed : Math.floor(rnd() * 2147483647) >>> 0, rule = D ? GD.dailyRule(D.rule) : null;
-  const G = D ? BS.newGame(zone, seed, GD.bastionPlanKeys(), rule) : BS.newGame(zone, seed, S.unlocked);
+  const seed = D ? D.seed : Math.floor(rnd() * 2147483647) >>> 0, rule = D ? GD.dailyRule(D.rule) : null, wv = D ? GD.dailyWave(D.wave) : null;
+  // défi du jour : l'arsenal du jour (mêmes bâtiments et spécialisations pour tous) remplace les plans du joueur
+  const DR = D ? GD.dailyBastionRules(D) : null;
+  const G = D ? BS.newGame(zone, seed, DR.plans, DR.rules) : BS.newGame(zone, seed, S.unlocked);
   S.run = { v: 2, zone, G, nops: 0, abil: [], launchAt: 0, startedAt: now, xp: 0, found: [], eggs: 0, refunded: false, log: [], over: null, next: null };
   if (D) {
     S.run.daily = D.day; S.run.refunded = true; // rien à rembourser
     daily.started(u, 'bastion', D.day, now);
-    log(S.run, `📅 Défi du jour · ${rule.icon} ${rule.name} : ${rule.desc}`);
+    log(S.run, `📅 Défi du jour · ${rule.icon} ${rule.name} : ${rule.desc}${wv ? ` · ${wv.icon} ${wv.name} : ${wv.desc}` : ''}`);
   }
   return S.run;
 }

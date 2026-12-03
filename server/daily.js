@@ -7,7 +7,8 @@
  *     il est enregistré au fil de la partie (record) : le classement du jour ferme à minuit ;
  *   - au changement de jour (close) : podium récompensé (GD.DAILY.PODIUM) — une place n'est récompensée que si elle bat
  *     au moins un autre joueur (score > 0) —, chaque participant est prévenu de son rang, podium gardé dans l'historique.
- * État : db.data.daily = { day, mini: { userId: entrée }, bastion: { … } } ; entrée = { p: pseudo, s, k, t, done } ;
+ * État : db.data.daily = { day, def (défis du jour, figés à la création du jour), mini: { userId: entrée }, bastion: { … } } ;
+ *        entrée = { p: pseudo, s, k, t, done } ;
  *        db.data.dailyHist = [{ day, mini: [entrées triées], bastion: […], n: { mini, bastion } }] (les plus récents d'abord).
  */
 const GD = require('../shared/constants');
@@ -31,9 +32,10 @@ function data(now = Date.now()) {
   let D = db.data.daily;
   if (!D || D.day !== day) {
     if (D && D.day) close(D);
-    D = db.data.daily = { day, mini: {}, bastion: {} };
+    D = db.data.daily = { day, def: GD.dailyDef(day), mini: {}, bastion: {} };
     db.markDirty();
   }
+  if (!D.def) { D.def = GD.dailyDef(day); db.markDirty(); } // jour commencé avant ce champ
   return D;
 }
 
@@ -67,7 +69,7 @@ function begin(u, kind, now = Date.now()) {
   if (!D) fail('Défis indisponibles');
   if (!KINDS.includes(kind)) fail('Défi inconnu');
   if (D[kind][u.id]) fail(`Tu as déjà joué le défi ${kind === 'mini' ? 'd’expédition' : 'du Bastion'} aujourd’hui : reviens demain !`);
-  return GD.dailyDef(D.day);
+  return D.def;
 }
 // Le défi a vraiment commencé (après les vérifications de mini.js / bastion.js) : l'essai est compté
 function started(u, kind, day, now = Date.now()) {
@@ -98,7 +100,7 @@ function publicState(u, now = Date.now()) {
   const D = data(now);
   if (!D) return null;
   return {
-    day: D.day, resetIn: GD.msToParisMidnight(now), def: GD.dailyDef(D.day),
+    day: D.day, resetIn: GD.msToParisMidnight(now), def: D.def,
     played: Object.fromEntries(KINDS.map((k) => [k, !!D[k][u.id]])),
     // défi commencé et pas fini (à reprendre dans son onglet)
     running: { mini: !!(u.mini && u.mini.run && u.mini.run.daily && u.mini.run.state !== 'over'), bastion: !!(u.bastion && u.bastion.run && u.bastion.run.daily && !u.bastion.run.over) },

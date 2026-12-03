@@ -197,12 +197,19 @@
   const pathD = (g, i) => g.L[i + 1];
 
   /* ------------------------------ partie ------------------------------ */
-  /* rules (défi du jour, facultatif) : ban (bâtiments interdits), start (ressources de départ), castleHp (multiplicateur des PV
-   * de la tour principale), noClear (défrichage interdit), noAbil (capacités interdites) */
+  /* rules (défi du jour, facultatif ; GD.dailyBastionRules) : only (arsenal : seuls bâtiments permis), ban (bâtiments interdits),
+   * start (ressources de départ), castleHp (multiplicateur des PV de la tour principale), castleLvl (niveau max de la tour
+   * principale), noClear (défrichage interdit), noAbil (capacités interdites), noSell (vente interdite, sauf un bâtiment
+   * construit depuis la dernière vague), waveGold (multiplicateur de l'or de fin de vague), wv (vagues du jour : count, hp,
+   * spd, armor, bossHp, gold) */
   function newGame(zone, seed, unlocked, rules) {
     if (!B.ZONES[zone]) zone = 'mine';
     const map = genMap(zone, seed);
-    const R = rules ? { id: rules.id || null, ban: (rules.ban || []).slice(), castleHp: rules.castleHp || 1, noClear: !!rules.noClear, noAbil: (rules.noAbil || []).slice() } : null;
+    const R = rules ? {
+      id: rules.id || null, wave: rules.wave || null, ban: (rules.ban || []).slice(), only: rules.only ? rules.only.slice() : null,
+      castleHp: rules.castleHp || 1, castleLvl: rules.castleLvl || 0, noClear: !!rules.noClear, noAbil: (rules.noAbil || []).slice(),
+      noSell: !!rules.noSell, waveGold: rules.waveGold || 1, wv: rules.wv ? { ...rules.wv } : null
+    } : null;
     const G = {
       v: 1, zone, seed: seed >>> 0, wave: 0, phase: 'build', infinite: false,
       res: { ...B.START, ...((rules && rules.start) || {}) }, cells: map.cells, path: map.path,
@@ -219,8 +226,11 @@
   const bAt = (G, c, r) => G.b.find((b) => b.c === c && b.r === r) || null;
   const byId = (G, id) => G.b.find((b) => b.id === id) || null;
   const castleMax = (G) => Math.round(B.CASTLE.hp[G.castle.lvl - 1] * ((G.rules && G.rules.castleHp) || 1));
-  // bâtiment interdit par la contrainte du défi du jour
-  const banned = (G, t) => !!(G.rules && G.rules.ban && G.rules.ban.includes(t));
+  // bâtiment interdit par le défi du jour (contrainte, ou hors de l'arsenal du jour)
+  const banned = (G, t) => !!(G.rules && ((G.rules.ban && G.rules.ban.includes(t)) || (G.rules.only && !G.rules.only.includes(t))));
+  const offArsenal = (G, t) => !!(G.rules && G.rules.only && !G.rules.only.includes(t));
+  // vagues du jour (défi) : modificateur k des monstres (1 sans défi)
+  const wvOf = (G, k, d = 1) => (G.rules && G.rules.wv && G.rules.wv[k] !== undefined ? G.rules.wv[k] : d);
   const territory = (G) => B.CASTLE.territory[G.castle.lvl - 1];
   const inTerritory = (G, c, r) => castleDist(G.castle, c, r) <= territory(G);
   const bldgMax = (G) => B.CASTLE.bldgMax[G.castle.lvl - 1];
@@ -356,7 +366,7 @@
   function canBuild(G, t, c, r) {
     const T = B.BUILDINGS[t];
     if (!T) return 'Bâtiment inconnu';
-    if (banned(G, t)) return 'Bâtiment interdit par le défi du jour';
+    if (banned(G, t)) return offArsenal(G, t) ? 'Hors de l’arsenal du défi du jour' : 'Bâtiment interdit par le défi du jour';
     if (!isUnlocked(G, t)) return `Plan à trouver sur les gardiens de la zone « ${(B.ZONES[T.zone] || {}).name} »`;
     if (!Number.isInteger(c) || !Number.isInteger(r) || !inside(c, r)) return 'Case hors de la carte';
     if (bAt(G, c, r)) return 'Case déjà occupée';
@@ -388,7 +398,7 @@
     if (b.spec) return 'Déjà spécialisé';
     if (b.lvl < 3) return 'Il faut d’abord le niveau 3';
     if (bldgMax(G) < 4) return 'La tour principale doit être au niveau 3';
-    if (!isUnlocked(G, `${b.t}/${s}`)) return `Plan à trouver sur les gardiens de la zone « ${(B.ZONES[T.zone] || {}).name} »`;
+    if (!isUnlocked(G, `${b.t}/${s}`)) return G.rules && G.rules.only ? 'Spécialisation hors de l’arsenal du défi du jour' : `Plan à trouver sur les gardiens de la zone « ${(B.ZONES[T.zone] || {}).name} »`;
     if (!canPay(G.res, GD.bastionCost(b.t, 4))) return 'Pas assez de ressources';
     return null;
   }
@@ -404,6 +414,7 @@
   }
   function castleUpError(G) {
     if (G.castle.lvl >= B.CASTLE.hp.length) return 'La tour principale est au maximum';
+    if (G.rules && G.rules.castleLvl && G.castle.lvl >= G.rules.castleLvl) return `Tour principale limitée au niveau ${G.rules.castleLvl} par le défi du jour`;
     if (!canPay(G.res, B.CASTLE.cost[G.castle.lvl])) return 'Pas assez de ressources';
     return null;
   }
@@ -418,6 +429,7 @@
       const b = { id: G.nid++, t: p1, c: p2, r: p3, lvl: 1, spec: null, spent: {}, fresh: {} };
       pay(G, b, GD.bastionCost(p1, 1));
       if (p1 === 'barricade') b.hp = B.BUILDINGS.barricade.lv[0].hp;
+      if (G.rules) b.w = G.wave; // défi du jour : manche de construction (vente « Sans retour »)
       G.b.push(b);
       G.st.built++;
       return null;
@@ -443,6 +455,7 @@
     if (a === 'x') {
       const b = byId(G, p1);
       if (!b) return 'Bâtiment introuvable';
+      if (G.rules && G.rules.noSell && b.w !== G.wave) return 'Vente interdite par le défi du jour (sauf un bâtiment construit depuis la dernière vague)';
       gain(G, sellValue(b));
       G.b.splice(G.b.indexOf(b), 1);
       return null;
@@ -487,7 +500,7 @@
 
   /* ------------------------------ vagues ------------------------------ */
   // Composition d'une vague : groupes de monstres normaux et de 1 ou 2 types spéciaux ; gardien toutes les 10 manches
-  function waveSpec(zone, w, seed) {
+  function waveSpec(zone, w, seed, wv) {
     const Z = B.ZONES[zone] || B.ZONES.mine, W = B.WAVES;
     const R = { rng: (hash('vague:' + w) ^ (seed >>> 0)) >>> 0 };
     const rnd = () => rand(R);
@@ -495,7 +508,7 @@
     const kindOf = (role) => { const list = Z.roster[role]; return list[Math.min(tier, list.length - 1)]; };
     const pool = Object.keys(Z.roster).filter((k) => k !== 'normal' && B.ROLES[k].from <= w);
     const boss = w % 10 === 0;
-    let count = Math.round(W.base + W.per * w + W.quad * w * w);
+    let count = Math.round((W.base + W.per * w + W.quad * w * w) * ((wv && wv.count) || 1));
     if (boss) count = Math.round(count * W.bossShare);
     const special = [];
     const nSpec = Math.min(pool.length, w < 4 ? 1 : rnd() < 0.5 ? 1 : 2);
@@ -523,22 +536,22 @@
   // Aperçu de la prochaine vague : [{ k, role, n }]
   function wavePreview(G, w) {
     const out = [];
-    for (const s of waveSpec(G.zone, w || G.wave + 1, G.seed)) {
+    for (const s of waveSpec(G.zone, w || G.wave + 1, G.seed, G.rules && G.rules.wv)) {
       const e = out.find((x) => x.k === s.k && x.role === s.role);
       if (e) e.n++; else out.push({ k: s.k, role: s.role, n: 1 });
     }
     return out;
   }
-  function hpMul(G, w) { const S = B.SCALE, x = w - 1; return (1 + S.hpLin * x + S.hpQuad * x * x) * (B.ZONES[G.zone] || B.ZONES.mine).hp; }
+  function hpMul(G, w) { const S = B.SCALE, x = w - 1; return (1 + S.hpLin * x + S.hpQuad * x * x) * (B.ZONES[G.zone] || B.ZONES.mine).hp * wvOf(G, 'hp'); }
   function makeMob(G, k, role, o) {
     const W = G.W, S = B.SCALE, x = W.w - 1, opt = o || {};
     const R = role === 'boss' ? B.BOSSES[k] : B.ROLES[role];
-    const max = Math.max(1, Math.round(opt.child ? opt.parentMax * B.SPLIT.hp : R.hp * hpMul(G, W.w)));
+    const max = Math.max(1, Math.round(opt.child ? opt.parentMax * B.SPLIT.hp : R.hp * hpMul(G, W.w) * (role === 'boss' ? wvOf(G, 'bossHp') : 1)));
     const m = {
       id: W.mid++, k, role, boss: role === 'boss', child: !!opt.child, fly: !!(opt.fly !== undefined ? opt.fly : R.fly), stealth: !!R.stealth,
-      d: opt.d || 0, x: 0, y: 0, seg: 0, hp: max, max, spd: R.spd * (opt.child ? B.SPLIT.spd : 1), armor: R.armor || 0,
+      d: opt.d || 0, x: 0, y: 0, seg: 0, hp: max, max, spd: R.spd * (opt.child ? B.SPLIT.spd : 1) * wvOf(G, 'spd'), armor: wvOf(G, 'armor', 0) ? Math.min(0.75, (R.armor || 0) + wvOf(G, 'armor', 0)) : R.armor || 0,
       leak: opt.child ? B.SPLIT.leak : Math.max(1, Math.round(R.leak * (1 + S.leak * x))),
-      gold: opt.child || opt.minion ? B.SPLIT.gold : Math.max(1, Math.round(R.gold * (1 + S.gold * x))),
+      gold: opt.child || opt.minion ? B.SPLIT.gold : Math.max(1, Math.round(R.gold * (1 + S.gold * x) * wvOf(G, 'gold'))),
       atk: R.atk * (1 + S.atk * x), split: opt.child ? 0 : R.split || 0, heal: (R.heal || 0) * ((B.HEAL_MUL || {})[k] || 1),
       cd: 0, slowT: 0, slowP: 0, stunT: 0, markT: 0, markP: 0, burnT: 0, burnD: 0, blk: '', aSlow: 0, vuln: 0, seen: !R.stealth, ab: {}, reborn: false
     };
@@ -551,7 +564,7 @@
     if (!G || G.phase !== 'build') return 'La vague ne peut pas commencer maintenant';
     const g = geo(G), w = G.wave + 1;
     const W = G.W = {
-      w, tick: 0, q: waveSpec(G.zone, w, G.seed), qi: 0, mobs: [], proj: [], sol: [],
+      w, tick: 0, q: waveSpec(G.zone, w, G.seed, G.rules && G.rules.wv), qi: 0, mobs: [], proj: [], sol: [],
       bs: G.b.map((b) => stats(G, b)), bcd: G.b.map(() => 0), bst: G.b.map(() => 0), btm: G.b.map(() => 0), bar: G.b.map(() => -1),
       ccd: 0, mid: 1, pid: 1, sid: 1, kills: 0, leaked: 0, gold: 0, abil: {}, enr: false
     };
@@ -874,7 +887,7 @@
 
   // Revenus de fin de vague (or, production, intérêts) et soins de la tour : { inc, heal }
   function income(G, w) {
-    const inc = { or: B.WAVE_GOLD[0] + B.WAVE_GOLD[1] * w, bois: 0, pierre: 0 };
+    const inc = { or: Math.round((B.WAVE_GOLD[0] + B.WAVE_GOLD[1] * w) * ((G.rules && G.rules.waveGold) || 1)), bois: 0, pierre: 0 };
     let heal = 0, interest = 0;
     for (const b of G.b) {
       const s = stats(G, b);
@@ -934,7 +947,7 @@
 
   return {
     HERBE, CHEMIN, ARBRE, ROCHER, FILON, TOUR, COLS, ROWS, DT, soinCost,
-    rand, hash, clone, genMap, geo, place, newGame, cellAt, bAt, byId, inside, inTerritory, castleDist, castleMax, banned, territory, bldgMax,
+    rand, hash, clone, genMap, geo, place, newGame, cellAt, bAt, byId, inside, inTerritory, castleDist, castleMax, banned, offArsenal, territory, bldgMax,
     isUnlocked, canPay, canBuild, upgradeError, specError, sellValue, castleUpError, act, continueInfinite,
     stats, castleStats, synergiesOf, synergiesGiven, synLinks, preview, rallyCell, neighbors,
     waveSpec, wavePreview, hpMul, launch, step, useAbility, runWave, income, info

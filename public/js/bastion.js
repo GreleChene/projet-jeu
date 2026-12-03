@@ -254,7 +254,7 @@
           el('span', { class: 'chip gold' }, `${hail} ${gold} Grêlons`),
           el('span', { class: 'chip' }, `📜 ${S.unlocked.length} / ${GD.bastionPlanKeys().length} plans`),
           el('span', { class: 'chip' }, `🎮 ${S.games} partie${S.games > 1 ? 's' : ''}`))),
-      el('div', { class: 'panel row bs-daily' }, el('span', {}, '📅 Chaque jour, un défi du Bastion : même carte et tous les plans pour tout le monde, avec une contrainte. Gratuit, un essai par jour.'),
+      el('div', { class: 'panel row bs-daily' }, el('span', {}, '📅 Chaque jour, un défi du Bastion : même carte et même arsenal (bâtiments imposés) pour tout le monde, avec une contrainte et des vagues du jour. Gratuit, un essai par jour.'),
         el('span', { class: 'spacer' }), el('button', { class: 'small', onclick: () => $('#tabs [data-tab="daily"]').click() }, 'Voir le défi du jour')),
       el('div', { class: 'grid three' }, ...cards),
       plansPanel(),
@@ -306,6 +306,23 @@
     if (!V) return;
     V.plansOpen = true;
     overlay([plansPanel(), el('div', { class: 'mini-panel-btns' }, el('span', { class: 'spacer' }), el('button', { class: 'primary', onclick: closeOverlay }, 'Fermer'))], true);
+  }
+  // Arsenal du défi du jour : bâtiments permis et leur seule spécialisation (G.unlocked = l'arsenal)
+  function openArsenal() {
+    const G = V && V.G;
+    if (!G || !G.rules || !G.rules.only) return;
+    const rule = GD.dailyRule(G.rules.id), wv = GD.dailyWave(G.rules.wave);
+    const rows = G.rules.only.map((t) => {
+      const T = B.BUILDINGS[t], sp = Object.keys(T.specs).find((k) => G.unlocked.includes(`${t}/${k}`)), Sp = sp && T.specs[sp];
+      return el('div', { class: 'bs-atelier-item' }, el('div', { class: 'bs-atelier-top' }, BA.iconCanvas(t, Sp ? 3 : 1, sp || null, 48),
+        el('div', { class: 'bs-atelier-txt' }, el('b', {}, `${T.icon} ${T.name}`), el('div', { class: 'small muted' }, `${B.CATS[T.cat].icon} ${B.CATS[T.cat].name} — ${T.desc}`),
+          Sp ? el('div', { class: 'small' }, `Spécialisation : ${Sp.icon} `, el('b', {}, Sp.name), ` — ${Sp.desc}`) : '')));
+    });
+    overlay([el('h3', {}, '🧰 Arsenal du jour'),
+      el('p', { class: 'small muted' }, 'Le même pour tout le monde, quels que soient tes plans : seuls ces bâtiments, chacun avec une seule spécialisation.'),
+      el('ul', { class: 'small' }, el('li', {}, el('b', {}, `${rule.icon} ${rule.name} : `), rule.desc), wv ? el('li', {}, el('b', {}, `${wv.icon} ${wv.name} : `), wv.desc) : ''),
+      el('div', { class: 'bs-atelier' }, ...rows),
+      el('div', { class: 'mini-panel-btns' }, el('span', { class: 'spacer' }), el('button', { class: 'primary', onclick: closeOverlay }, 'Fermer'))], true);
   }
   // confirmation affichée dans la partie (elle suit la rotation du mode paysage)
   function confirmIn(title, text, ok) {
@@ -366,15 +383,16 @@
     const canvas = el('canvas', { class: 'bs-canvas', width: MW, height: MH });
     V.canvas = canvas; V.ctx = canvas.getContext('2d');
     bindInput(canvas);
-    const rule = run.daily && run.G.rules ? GD.dailyRule(run.G.rules.id) : null;
+    const rule = run.daily && run.G.rules ? GD.dailyRule(run.G.rules.id) : null, wv = rule ? GD.dailyWave(run.G.rules.wave) : null;
     const top = el('div', { class: 'bs-top' },
       el('b', { class: 'bs-zone' }, `${Z.icon} ${Z.name}`),
-      rule ? el('span', { class: 'chip gold', title: `Défi du jour (un seul essai, score = manche survécue) : ${rule.desc}` }, `📅 Défi · ${rule.icon} ${rule.name}`) : '',
+      rule ? el('span', { class: 'chip gold', title: `Défi du jour (un seul essai, score = manche survécue) : ${rule.desc}${wv ? ` · Vagues : ${wv.desc}` : ''}` }, `📅 Défi · ${rule.icon} ${rule.name}${wv ? ` · ${wv.icon} ${wv.name}` : ''}`) : '',
       el('span', { class: 'chip', id: 'bsWave' }), el('span', { class: 'chip gold', id: 'bsOr' }), el('span', { class: 'chip', id: 'bsBois' }), el('span', { class: 'chip', id: 'bsPierre' }),
       el('div', { class: 'bs-hp' }, el('span', { class: 'small' }, '🏰'), el('div', { class: 'bar' }, el('span', { id: 'bsHpBar' }), el('div', { class: 'label', id: 'bsHpLabel' }))),
       el('span', { class: 'spacer' }),
       el('button', { class: 'small', title: 'Afficher toutes les zones d’attaque (Z)', onclick: () => { V.zones = !V.zones; renderBars(); }, id: 'bsZonesBtn' }, '👁️'),
-      el('button', { class: 'small', title: 'Plans trouvés (bâtiments et spécialisations débloqués)', onclick: openPlans, id: 'bsPlansBtn' }, `📜 ${S.unlocked.length}`),
+      run.daily && run.G.rules && run.G.rules.only ? el('button', { class: 'small', title: 'Arsenal du défi du jour : les seuls bâtiments et spécialisations permis', onclick: openArsenal }, '🧰')
+        : el('button', { class: 'small', title: 'Plans trouvés (bâtiments et spécialisations débloqués)', onclick: openPlans, id: 'bsPlansBtn' }, `📜 ${S.unlocked.length}`),
       el('button', { class: 'small', title: 'Son : musique et bruitages', id: 'bsMute', onclick: openSound }, Sound.muted ? '🔇' : '🔊'),
       el('button', { class: 'small', title: 'Abandonner la partie', onclick: abandon }, '🏳️'));
     const bottom = el('div', { class: 'bs-bottom', id: 'bsBottom' });
@@ -937,7 +955,8 @@
       el('button', { class: 'small', title: V.land ? 'Quitter le plein écran' : 'Plein écran (en paysage sur téléphone)', id: 'bsLandBtn', onclick: () => setLand(!V.land, true) }, V.land ? '✕' : '⛶'),
       ...B.SPEEDS.map((s) => el('button', { class: 'small' + (V.speed === s ? ' selected' : ''), onclick: () => { V.speed = s; renderBars(); } }, `×${s}`)),
       el('button', { class: 'small', disabled: !wave, onclick: () => { V.paused = !V.paused; renderBars(); } }, V.paused ? '▶️ Reprendre' : '⏸️ Pause'));
-    const abil = Object.entries(B.ABILITIES).map(([id, Ab]) => {
+    // capacités interdites par le défi du jour : pas de bouton
+    const abil = Object.entries(B.ABILITIES).filter(([id]) => !(G.rules && G.rules.noAbil && G.rules.noAbil.includes(id))).map(([id, Ab]) => {
       const ok = G.castle.lvl >= Ab.level;
       return el('button', { class: 'small bs-ab' + (V.targeting === id ? ' selected' : '') + (id === 'soin' ? ' bs-soin' : ''), id: `bsAb_${id}`, disabled: !ok || !wave || V.ending, title: ok ? Ab.desc : `Tour principale niveau ${Ab.level}`, onclick: () => useAbility(id) },
         `${Ab.icon} ${ok ? Ab.name : `niv. ${Ab.level}`}`, el('span', { class: 'cd' }), id === 'soin' ? el('span', { class: 'bs-soin-cost' }) : '');
@@ -1064,7 +1083,8 @@
       el('p', { class: 'small' }, T.desc),
       el('ul', { class: 'bs-stats' }, ...statLines(G, b, s).map((l) => el('li', {}, l))),
       el('h4', {}, 'Synergies'), synBlock(G, b, s, BS.synergiesGiven(G, b))];
-    if (!wave) {
+    if (!wave && G.rules && G.rules.noSell && b.w !== G.wave) out.push(el('p', { class: 'small muted bs-sell' }, '🔒 Vente interdite par le défi du jour (sauf un bâtiment construit depuis la dernière vague).'));
+    else if (!wave) {
       const back = BS.sellValue(b), armed = sellArm && sellArm.id === b.id && Date.now() - sellArm.t < 3000;
       out.push(el('div', { class: 'bs-sell' }, el('button', { class: 'small' + (armed ? ' danger' : ''), onclick: () => {
         if (!armed) { sellArm = { id: b.id, t: Date.now() }; renderPanel(); setTimeout(() => { if (sellArm && sellArm.id === b.id) { sellArm = null; renderPanel(); } }, 3000); return; }
@@ -1085,9 +1105,11 @@
         el('li', {}, `✨ capacités : ${Object.values(B.ABILITIES).filter((a) => a.level <= L).map((a) => `${a.icon} ${a.name}`).join(', ') || 'aucune (niveau 2)'}`))
     ];
     if (G.phase !== 'build') return out;
-    if (L < C.hp.length) {
+    const capL = (G.rules && G.rules.castleLvl) || C.hp.length;
+    if (L >= capL && L < C.hp.length) out.push(el('p', { class: 'small muted' }, `🏚️ Tour principale limitée au niveau ${capL} par le défi du jour.`));
+    if (L < capL) {
       const err = BS.castleUpError(G), n = L;
-      const gains = [`+${C.hp[n] - C.hp[n - 1]} PV`, `dégâts ${C.dmg[n - 1]} → ${C.dmg[n]}`, `territoire ${C.territory[n - 1]} → ${C.territory[n] >= 16 ? 'toute la carte' : C.territory[n]}`];
+      const gains = [`+${Math.round((C.hp[n] - C.hp[n - 1]) * ((G.rules && G.rules.castleHp) || 1))} PV`, `dégâts ${C.dmg[n - 1]} → ${C.dmg[n]}`, `territoire ${C.territory[n - 1]} → ${C.territory[n] >= 16 ? 'toute la carte' : C.territory[n]}`];
       if (C.bldgMax[n] > C.bldgMax[n - 1]) gains.push(C.bldgMax[n] >= 4 ? 'spécialisations' : `bâtiments niveau ${C.bldgMax[n]}`);
       const ab = Object.values(B.ABILITIES).find((a) => a.level === n + 1);
       if (ab) gains.push(`capacité ${ab.icon} ${ab.name}`);
@@ -1127,7 +1149,8 @@
     const rows = [], locked = [];
     for (const [cat, Cat] of Object.entries(B.CATS)) {
       const list = types.filter(([t, T]) => T.cat === cat && BS.isUnlocked(G, t));
-      locked.push(...types.filter(([t, T]) => T.cat === cat && !BS.isUnlocked(G, t)).map(([t, T]) => (BS.banned(G, t) ? `${T.name} (🚫 interdit par le défi du jour)` : S.unlocked.includes(t) ? `${T.name} (📜 trouvé : à la prochaine partie)` : `${T.name} (${B.ZONES[T.zone].icon} ${B.ZONES[T.zone].name})`)));
+      // hors de l'arsenal du défi du jour : rien à afficher (l'arsenal est rappelé dessous)
+      locked.push(...types.filter(([t, T]) => T.cat === cat && !BS.isUnlocked(G, t) && !BS.offArsenal(G, t)).map(([t, T]) => (BS.banned(G, t) ? `${T.name} (🚫 interdit par le défi du jour)` : S.unlocked.includes(t) ? `${T.name} (📜 trouvé : à la prochaine partie)` : `${T.name} (${B.ZONES[T.zone].icon} ${B.ZONES[T.zone].name})`)));
       if (!list.length) continue;
       rows.push(el('div', { class: 'bs-cat small' }, `${Cat.icon} ${Cat.name}`));
       for (const [t, T] of list) {
@@ -1138,6 +1161,7 @@
     }
     if (rows.length) out.push(el('div', { class: 'bs-opts' }, ...rows));
     if (locked.length) out.push(el('p', { class: 'small muted' }, `${G.rules ? '🔒 Indisponible' : '🔒 Plans à trouver'} : ${locked.join(', ')}.`));
+    if (G.rules && G.rules.only) out.push(el('p', { class: 'small muted' }, '🧰 Arsenal du jour : ', G.rules.only.map((t) => B.BUILDINGS[t].name).join(', '), ' (', el('a', { href: '#', onclick: (e) => { e.preventDefault(); openArsenal(); } }, 'détails'), ').'));
     return out;
   }
 

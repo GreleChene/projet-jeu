@@ -910,3 +910,12 @@ button.big { font-size: 1.15rem; padding: 14px 24px; width: 100%; max-width: 360
 .dj-who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dj-n { text-align: right; padding: 2px 8px; }
 .bs-daily { gap: 10px; align-items: center; border-color: var(--gold); font-size: .9rem; }
+/* Bastion du jour : arsenal imposé */
+.dj-rules { margin: 6px 0; padding-left: 18px; }
+.dj-rules li { margin: 2px 0; }
+.dj-arsenal { margin: 8px 0; }
+.dj-ars { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; margin-top: 6px; }
+.dj-ar { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 8px; background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .08); min-width: 0; }
+.dj-ar canvas { flex: none; image-rendering: pixelated; }
+.dj-arn { font-size: .85em; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html[data-theme="clair"] .dj-ar { background: rgba(0, 0, 0, .04); border-color: rgba(0, 0, 0, .1); }

@@ -124,6 +124,19 @@
     const mine = Bd.me && Bd.me.rank > Bd.top.length ? el('li', { class: 'dj-row me' }, el('span', { class: 'dj-rk' }, `${Bd.me.rank}.`), el('span', { class: 'dj-who' }, Bd.me.p), el('b', {}, `${unit} ${Bd.me.s}`), el('span', { class: 'tiny muted' }, `💀 ${Bd.me.k}`)) : '';
     return el('ol', { class: 'dj-board' }, ...rows, mine, el('li', { class: 'tiny muted dj-n' }, `${Bd.n} joueur${Bd.n > 1 ? 's' : ''} aujourd’hui`));
   }
+  // Arsenal du Bastion du jour : les seuls bâtiments permis, chacun avec sa seule spécialisation
+  function arsenalList(ars) {
+    if (!ars.length) return '';
+    const BA = window.BastionArt;
+    return el('div', { class: 'dj-arsenal' }, el('div', { class: 'small' }, el('b', {}, '🧰 Arsenal du jour'), el('span', { class: 'muted' }, ' — seuls bâtiments permis, une spécialisation chacun')),
+      el('div', { class: 'dj-ars' }, ...ars.map((k) => {
+        const [t, sp] = k.split('/'), T = B.BUILDINGS[t], S = T && T.specs[sp];
+        if (!T) return '';
+        return el('div', { class: 'dj-ar', title: `${T.name} (${B.CATS[T.cat].name}) — ${T.desc}${S ? `\nSpécialisation : ${S.name} — ${S.desc}` : ''}` },
+          BA ? BA.iconCanvas(t, S ? 3 : 1, S ? sp : null, 30) : el('span', {}, T.icon),
+          el('div', {}, el('div', { class: 'dj-arn' }, T.name), S ? el('div', { class: 'tiny muted' }, `${S.icon} ${S.name}`) : ''));
+      })));
+  }
   function challengeCard(kind) {
     const def = D.def[kind], played = D.played[kind], running = D.running && D.running[kind], my = D.boards[kind].me;
     let head, lines;
@@ -136,12 +149,13 @@
         el('p', { class: 'tiny muted' }, `Héros du défi : ${miniHero(def)}.`)
       ];
     } else {
-      const Z = B.ZONES[def.zone], R = GD.dailyRule(def.rule);
+      const Z = B.ZONES[def.zone], R = GD.dailyRule(def.rule), Wv = GD.dailyWave(def.wave);
       head = `🏰 Bastion du jour · ${Z.icon} ${Z.name}`;
       lines = [
-        el('div', { class: 'dj-tags' }, el('span', { class: 'chip' }, '📜 tous les plans'), el('span', { class: 'chip gold', title: R.desc }, `${R.icon} ${R.name}`)),
-        el('p', { class: 'small' }, `${R.desc} Même carte pour tout le monde.`),
-        el('p', { class: 'tiny muted' }, 'Récompense de la partie : l’XP des manches (ni plans, ni œufs). Le mode infini compte pour le classement.')
+        el('div', { class: 'dj-tags' }, el('span', { class: 'chip gold', title: R.desc }, `${R.icon} ${R.name}`), Wv ? el('span', { class: 'chip', title: Wv.desc }, `${Wv.icon} ${Wv.name}`) : ''),
+        el('ul', { class: 'small dj-rules' }, el('li', {}, el('b', {}, 'Contrainte : '), R.desc), Wv ? el('li', {}, el('b', {}, 'Vagues : '), Wv.desc) : ''),
+        arsenalList(def.arsenal || []),
+        el('p', { class: 'tiny muted' }, 'Même carte et même arsenal pour tout le monde, quels que soient tes plans. Récompense de la partie : l’XP des manches (ni plans, ni œufs). Le mode infini compte pour le classement.')
       ];
     }
     const status = running ? el('button', { class: 'primary', onclick: () => $(`#tabs [data-tab="${kind}"]`).click() }, '▶️ Reprendre le défi')

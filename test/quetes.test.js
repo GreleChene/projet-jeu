@@ -163,33 +163,83 @@ test('classement du jour : tri, podium récompensé à minuit (en battant d’au
   assert.strictEqual(db.data.daily.mini.p1, undefined);
 });
 
-test('défi du Bastion : contraintes dans le moteur (interdits, or, tour fragile, défrichage, soin)', () => {
-  const plans = GD.bastionPlanKeys();
-  const G = BS.newGame('champ', 1234, plans, GD.dailyRule('sansarchers'));
-  assert.strictEqual(BS.isUnlocked(G, 'archers'), false);
-  assert.strictEqual(BS.isUnlocked(G, 'archers/elite'), false);
-  assert.ok(BS.isUnlocked(G, 'mage'), 'les autres plans sont tous là');
+test('défi du Bastion : arsenal imposé (le même pour tous), contraintes et vagues du jour dans le moteur', () => {
+  const Bd = GD.BASTION.BUILDINGS, A = GD.DAILY.BASTION_ARSENAL;
+  // arsenal : 7 bâtiments différents, scierie et carrière toujours, au moins une tour anti-volants, une spécialisation chacun
+  for (let i = 0; i < 90; i++) {
+    const d = GD.dailyDef(GD.dayOfNum(GD.dayNum('2026-12-01') + i)).bastion;
+    const types = d.arsenal.map((k) => k.split('/')[0]);
+    assert.strictEqual(new Set(types).size, 2 + 1 + (A.attaque - 1) + A.support + 1);
+    assert.ok(types.includes('scierie') && types.includes('carriere'));
+    assert.ok(types.some((t) => A.air.includes(t)), 'une tour qui touche les volants');
+    assert.strictEqual(types.filter((t) => Bd[t].cat === 'attaque').length, A.attaque);
+    assert.strictEqual(types.filter((t) => Bd[t].cat === 'support').length, A.support);
+    for (const k of d.arsenal) assert.ok(Bd[k.split('/')[0]].specs[k.split('/')[1]], k);
+    assert.ok(GD.dailyRule(d.rule).desc && GD.dailyWave(d.wave), 'contrainte et vagues du jour connues');
+  }
+  const def = GD.dailyDef('2026-12-03').bastion, DR = GD.dailyBastionRules(def);
+  assert.deepStrictEqual(GD.dailyBastionRules(GD.dailyDef('2026-12-03').bastion), DR, 'le même pour tout le monde');
+  const G = BS.newGame(def.zone, def.seed, DR.plans, DR.rules);
+  const types = def.arsenal.map((k) => k.split('/')[0]);
+  for (const k of def.arsenal) {
+    const [t, sp] = k.split('/'), other = Object.keys(Bd[t].specs).find((x) => x !== sp);
+    assert.ok(BS.isUnlocked(G, t) && BS.isUnlocked(G, k), k);
+    assert.strictEqual(BS.isUnlocked(G, `${t}/${other}`), false, 'une seule spécialisation');
+  }
+  const off = Object.keys(Bd).find((t) => !types.includes(t));
+  assert.strictEqual(BS.isUnlocked(G, off), false, 'hors de l’arsenal, même un bâtiment de base');
   let spot = null;
-  for (let r = 0; r < GD.BASTION.ROWS && !spot; r++) for (let c = 0; c < GD.BASTION.COLS; c++) if (!BS.canBuild(G, 'mage', c, r)) { spot = [c, r]; break; }
-  assert.match(BS.canBuild(G, 'archers', spot[0], spot[1]), /interdit/);
-  assert.strictEqual(BS.act(G, ['b', 'archers', spot[0], spot[1]]), 'Bâtiment interdit par le défi du jour');
-  assert.strictEqual(BS.act(G, ['b', 'mage', spot[0], spot[1]]), null);
-  // or de départ, tour fragile
-  assert.strictEqual(BS.newGame('champ', 1, plans, GD.dailyRule('maigre')).res.or, 100);
-  const F = BS.newGame('champ', 1, plans, GD.dailyRule('fragile'));
-  assert.strictEqual(F.castle.hp, Math.round(GD.BASTION.CASTLE.hp[0] * 0.6));
+  for (let r = 0; r < GD.BASTION.ROWS && !spot; r++) for (let c = 0; c < GD.BASTION.COLS; c++) if (!BS.canBuild(G, 'scierie', c, r)) { spot = [c, r]; break; }
+  const offHerb = Object.keys(Bd).find((t) => !types.includes(t) && !Bd[t].path && !Bd[t].filon);
+  assert.match(BS.canBuild(G, offHerb, spot[0], spot[1]), /arsenal/);
+  // spécialisation hors de l'arsenal refusée, celle du jour acceptée
+  assert.strictEqual(BS.act(G, ['b', 'scierie', spot[0], spot[1]]), null);
+  const b = G.b[0], sp = def.arsenal.find((k) => k.startsWith('scierie/')).split('/')[1], other = Object.keys(Bd.scierie.specs).find((x) => x !== sp);
+  b.lvl = 3; G.castle.lvl = 3; G.res = { or: 9999, bois: 9999, pierre: 9999 };
+  assert.match(BS.specError(G, b, other), /arsenal/);
+  assert.strictEqual(BS.specError(G, b, sp), null);
+  // contraintes : or de départ, tour fragile, défrichage, soin, capacités, tour modeste, vente, or de fin de vague
+  const plans = GD.bastionPlanKeys(), rule = (id) => GD.dailyBastionRules({ rule: id }).rules;
+  assert.strictEqual(BS.newGame('champ', 1, plans, rule('maigre')).res.or, GD.dailyRule('maigre').start.or);
+  const F = BS.newGame('champ', 1, plans, rule('fragile'));
+  assert.strictEqual(F.castle.hp, Math.round(GD.BASTION.CASTLE.hp[0] * GD.dailyRule('fragile').castleHp));
   assert.strictEqual(BS.castleMax(F), F.castle.hp);
-  // défrichage interdit
-  const S = BS.newGame('foret', 7, plans, GD.dailyRule('sacre'));
+  const S = BS.newGame('foret', 7, plans, rule('sacre'));
   let tree = null;
   for (let r = 0; r < GD.BASTION.ROWS && !tree; r++) for (let c = 0; c < GD.BASTION.COLS; c++) if (BS.cellAt(S, c, r) === 2 && BS.inTerritory(S, c, r)) { tree = [c, r]; break; }
   assert.ok(tree);
   assert.match(BS.act(S, ['d', tree[0], tree[1]]), /interdit/);
-  // soin d'urgence interdit
-  const H = BS.newGame('champ', 3, plans, GD.dailyRule('sanssoin'));
+  const H = BS.newGame('champ', 3, plans, rule('sanssoin'));
   assert.strictEqual(BS.launch(H), null);
   H.castle.hp = 10;
   assert.match(BS.useAbility(H, 'soin', 0, 0), /interdite/);
+  const Mu = BS.newGame('champ', 3, plans, rule('muette'));
+  Mu.castle.lvl = 5; BS.launch(Mu);
+  assert.match(BS.useAbility(Mu, 'pluie', 5, 5), /interdite/);
+  const Mo = BS.newGame('champ', 3, plans, rule('modeste'));
+  Mo.res = { or: 99999, bois: 9999, pierre: 9999 };
+  assert.strictEqual(BS.act(Mo, ['c']), null); assert.strictEqual(BS.act(Mo, ['c']), null);
+  assert.match(BS.act(Mo, ['c']), /limitée au niveau 3/);
+  const V = BS.newGame('champ', 3, plans, rule('sansvente'));
+  let vs = null;
+  for (let r = 0; r < GD.BASTION.ROWS && !vs; r++) for (let c = 0; c < GD.BASTION.COLS; c++) if (!BS.canBuild(V, 'archers', c, r)) { vs = [c, r]; break; }
+  BS.act(V, ['b', 'archers', vs[0], vs[1]]);
+  assert.strictEqual(BS.act(V, ['x', V.b[0].id]), null, 'vente du bâtiment qu’on vient de poser');
+  BS.act(V, ['b', 'archers', vs[0], vs[1]]);
+  V.wave = 1; // une vague est passée
+  assert.match(BS.act(V, ['x', V.b[0].id]), /Vente interdite/);
+  const Di = BS.newGame('champ', 3, plans, rule('disette')), Nm = BS.newGame('champ', 3, plans);
+  assert.strictEqual(BS.income(Di, 5).inc.or, Math.round(BS.income(Nm, 5).inc.or / 2));
+  // vagues du jour : nombre, PV, vitesse, armure, gardiens, or
+  const wv = (id) => GD.dailyBastionRules({ rule: 'maigre', wave: id }).rules;
+  assert.ok(BS.waveSpec('champ', 12, 5, wv('nuee').wv).length > BS.waveSpec('champ', 12, 5).length);
+  assert.ok(BS.waveSpec('champ', 12, 5, wv('geants').wv).length < BS.waveSpec('champ', 12, 5).length);
+  assert.strictEqual(BS.hpMul(BS.newGame('champ', 3, plans, wv('geants')), 9), BS.hpMul(Nm, 9) * 1.5);
+  const C = BS.newGame('champ', 3, plans, wv('cuirasses'));
+  BS.launch(C); BS.launch(Nm);
+  for (let i = 0; i < 80; i++) { BS.step(C); BS.step(Nm); }
+  assert.ok(C.W.mobs.length && C.W.mobs.every((m) => m.armor >= 0.15), 'armure de plus');
+  assert.ok(Nm.W.mobs.some((m) => m.armor === 0), 'partie normale inchangée');
   // une partie normale n'a pas de contrainte
   const N = BS.newGame('champ', 3, []);
   assert.strictEqual(N.rules, undefined);
@@ -205,7 +255,10 @@ test('défi du Bastion côté serveur : gratuit, toutes zones, score à chaque m
   assert.strictEqual(run.zone, def.bastion.zone, 'zone imposée, même si elle n’est pas débloquée');
   assert.strictEqual(run.G.rules.id, def.bastion.rule);
   assert.strictEqual(run.G.seed, def.bastion.seed >>> 0);
-  assert.strictEqual(run.G.unlocked.length, GD.bastionPlanKeys().length);
+  // arsenal du jour à la place des plans du joueur ; vagues du jour
+  assert.deepStrictEqual(run.G.unlocked, GD.dailyBastionRules(def.bastion).plans);
+  assert.deepStrictEqual(run.G.rules.only, def.bastion.arsenal.map((k) => k.split('/')[0]));
+  assert.strictEqual(run.G.rules.wave, def.bastion.wave);
   // une manche : le serveur la rejoue, le score suit
   bastion.launch(u, T0);
   run.G.castle.hp = 9999; // la tour tient
