@@ -119,9 +119,9 @@
     if (!Bd.n) return el('p', { class: 'small muted' }, 'Personne n’a encore joué ce défi aujourd’hui : à toi l’honneur !');
     const medal = ['🥇', '🥈', '🥉'];
     const rows = Bd.top.map((e, i) => el('li', { class: 'dj-row' + (e.me ? ' me' : '') },
-      el('span', { class: 'dj-rk' }, medal[i] || `${i + 1}.`), el('span', { class: 'dj-who' }, e.p), el('b', {}, `${unit} ${e.s}`),
+      el('span', { class: 'dj-rk' }, medal[i] || `${i + 1}.`), el('span', { class: 'dj-who' }, PlayerCard.link(e.p)), el('b', {}, `${unit} ${e.s}`),
       el('span', { class: 'tiny muted' }, `💀 ${e.k}${e.done ? '' : ' · ⏳ en cours'}`)));
-    const mine = Bd.me && Bd.me.rank > Bd.top.length ? el('li', { class: 'dj-row me' }, el('span', { class: 'dj-rk' }, `${Bd.me.rank}.`), el('span', { class: 'dj-who' }, Bd.me.p), el('b', {}, `${unit} ${Bd.me.s}`), el('span', { class: 'tiny muted' }, `💀 ${Bd.me.k}`)) : '';
+    const mine = Bd.me && Bd.me.rank > Bd.top.length ? el('li', { class: 'dj-row me' }, el('span', { class: 'dj-rk' }, `${Bd.me.rank}.`), el('span', { class: 'dj-who' }, PlayerCard.link(Bd.me.p)), el('b', {}, `${unit} ${Bd.me.s}`), el('span', { class: 'tiny muted' }, `💀 ${Bd.me.k}`)) : '';
     return el('ol', { class: 'dj-board' }, ...rows, mine, el('li', { class: 'tiny muted dj-n' }, `${Bd.n} joueur${Bd.n > 1 ? 's' : ''} aujourd’hui`));
   }
   // Arsenal du Bastion du jour : les seuls bâtiments permis, chacun avec sa seule spécialisation
@@ -167,7 +167,7 @@
     const L = D.last;
     if (!L) return '';
     const col = (kind, title) => el('div', {}, el('b', { class: 'small' }, title),
-      L[kind] && L[kind].length ? el('ol', { class: 'dj-board' }, ...L[kind].slice(0, 3).map((e, i) => el('li', { class: 'dj-row' }, el('span', { class: 'dj-rk' }, ['🥇', '🥈', '🥉'][i]), el('span', { class: 'dj-who' }, e.p), el('b', {}, `${kind === 'mini' ? 'salle' : 'manche'} ${e.s}`))))
+      L[kind] && L[kind].length ? el('ol', { class: 'dj-board' }, ...L[kind].slice(0, 3).map((e, i) => el('li', { class: 'dj-row' }, el('span', { class: 'dj-rk' }, ['🥇', '🥈', '🥉'][i]), el('span', { class: 'dj-who' }, PlayerCard.link(e.p)), el('b', {}, `${kind === 'mini' ? 'salle' : 'manche'} ${e.s}`))))
         : el('p', { class: 'small muted' }, 'Personne.'));
     return el('div', { class: 'panel' }, el('h3', { style: 'margin-top:0' }, `🏆 Podiums du ${fmtDay(L.day)}`), el('div', { class: 'grid two' }, col('mini', '🧭 Expédition'), col('bastion', '🏰 Bastion')));
   }

@@ -1806,7 +1806,7 @@
         el('p', {}, 'Ton héros se bat tout seul grâce à son IA. Toi, tu choisis sa classe, ses statistiques, son équipement et son comportement depuis ce site, et tu votes avec l’équipe.'),
         el('p', {}, 'IA : posture, cible prioritaire, usage de l’ultime, esquive des attaques de boss (toujours, seulement si blessé, ou jamais) et côté à garder (toute la carte, ou « Garder le nord / le sud / l’est / l’ouest » : ton héros se poste dans ce quart de la carte et n’y chasse que les monstres de ce côté, sauf pour se défendre). Tu peux la changer à tout moment, même en pleine bataille (onglet 🧠 IA, « IA en direct » dans l’onglet Bataille, ou le panneau « 🎮 Mon héros » de la vue du stream, où tu peux aussi voter).'),
         el('p', {}, 'Des batailles rapides se lancent automatiquement à heures fixes (le planning est affiché en haut de la page), avec 5 minutes pour s’inscrire : sans aucun inscrit, la bataille est annulée ; à moins de 5, des recrues (au niveau du joueur le plus faible, sans armure) complètent l’équipe. Après une défaite ou une victoire, l’écran de fin reste affiché 5 minutes, puis on attend la bataille suivante.'),
-        el('p', {}, '🏛️ La salle du Conseil est le tchat du site (aussi affiché dans l’onglet Bataille pour discuter pendant la partie) : sois courtois, l’admin peut supprimer les messages et rendre muet.')),
+        el('p', {}, '🏛️ La salle du Conseil est le tchat du site (aussi affiché dans l’onglet Bataille pour discuter pendant la partie) : sois courtois, l’admin peut supprimer les messages et rendre muet. Clique sur un pseudo (salle du Conseil, classements) pour ouvrir la fiche du joueur : son héros, son titre, ses records, ses succès les plus rares et son familier.')),
       sec('⚡ Modes et difficultés', ul([
         `Classique : ${GD.MODES.classic.waves} manches.`,
         `Partie rapide : ${GD.MODES.quick.waves} manches, vote d’équipe à chaque manche, une seule zone dangereuse à la fois ; récompenses ×${GD.MODES.quick.rewards}.`,
@@ -1954,7 +1954,7 @@
     const rows = bsLadder[bsLadderZone] || [];
     $('#ldBastion').replaceChildren(
       el('tr', {}, el('th', {}, '#'), el('th', {}, 'Pseudo'), el('th', {}, 'Meilleure manche'), el('th', {}, 'Victoires')),
-      ...(rows.length ? rows.map((r, i) => el('tr', {}, el('td', {}, i + 1), el('td', {}, r.pseudo, r.title ? el('div', { class: 'tiny ach-title' }, `« ${r.title} »`) : ''), el('td', {}, r.wave), el('td', {}, r.wins)))
+      ...(rows.length ? rows.map((r, i) => el('tr', {}, el('td', {}, i + 1), el('td', {}, PlayerCard.link(r.pseudo), r.title ? el('div', { class: 'tiny ach-title' }, `« ${r.title} »`) : ''), el('td', {}, r.wave), el('td', {}, r.wins)))
         : [el('tr', {}, el('td', { colspan: 4, class: 'muted' }, 'Personne n’a encore joué dans cette zone.'))]));
   }
   // Classement des mini-jeux : meilleure salle par mini-jeu
@@ -1967,7 +1967,7 @@
     const spec = { mine: '💎 Gemmes', foret: '🪓 Arbres abattus', champ: '🐰 Lapins rattrapés' }[miniLadderMode];
     $('#ldMini').replaceChildren(
       el('tr', {}, el('th', {}, '#'), el('th', {}, 'Pseudo'), el('th', {}, 'Meilleure salle'), el('th', {}, spec), el('th', {}, 'Expéditions')),
-      ...(rows.length ? rows.map((r, i) => el('tr', {}, el('td', {}, i + 1), el('td', {}, r.pseudo, r.title ? el('div', { class: 'tiny ach-title' }, `« ${r.title} »`) : ''), el('td', {}, r.room), el('td', {}, r.spec || 0), el('td', {}, r.runs)))
+      ...(rows.length ? rows.map((r, i) => el('tr', {}, el('td', {}, i + 1), el('td', {}, PlayerCard.link(r.pseudo), r.title ? el('div', { class: 'tiny ach-title' }, `« ${r.title} »`) : ''), el('td', {}, r.room), el('td', {}, r.spec || 0), el('td', {}, r.runs)))
         : [el('tr', {}, el('td', { colspan: 5, class: 'muted' }, 'Personne n’a encore exploré ce mini-jeu.'))]));
   }
   async function loadLadder() {
@@ -1976,7 +1976,7 @@
     const { top } = await api('/api/leaderboard');
     $('#ladder').replaceChildren(
       el('tr', {}, el('th', {}, '#'), el('th', {}, 'Pseudo'), el('th', {}, 'Classe'), el('th', {}, 'Niveau'), el('th', {}, 'Meilleure manche'), el('th', {}, 'Éliminations')),
-      ...top.map((u, i) => el('tr', {}, el('td', {}, i + 1), el('td', {}, u.pseudo, u.title ? el('div', { class: 'tiny ach-title' }, `« ${u.title} »`) : ''), el('td', { style: `color:${GD.CLASSES[u.cls].color}` }, GD.CLASSES[u.cls].name), el('td', {}, u.level), el('td', {}, u.bestWave), el('td', {}, u.kills)))
+      ...top.map((u, i) => el('tr', {}, el('td', {}, i + 1), el('td', {}, PlayerCard.link(u.pseudo), u.title ? el('div', { class: 'tiny ach-title' }, `« ${u.title} »`) : ''), el('td', { style: `color:${GD.CLASSES[u.cls].color}` }, GD.CLASSES[u.cls].name), el('td', {}, u.level), el('td', {}, u.bestWave), el('td', {}, u.kills)))
     );
   }
 

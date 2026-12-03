@@ -14,6 +14,7 @@ const bastion = require('./bastion');
 const pets = require('./pets');
 const ach = require('./achievements');
 const PF = require('./profile'); // notifications gardées, historique des parties, guide des débuts
+const PCARD = require('./players'); // fiche publique d'un joueur
 const AC = require('./anticheat');
 const wardrobe = require('./wardrobe'); // garde-robe : cosmétiques
 const daily = require('./daily'); // défis du jour (graine partagée, classement du jour)
@@ -779,6 +780,13 @@ app.get('/api/leaderboard', (req, res) => {
     .slice(0, 20)
     .map((u) => ({ pseudo: u.pseudo, title: ach.titleOf(u), cls: u.cls, level: u.level, bestWave: u.stats.bestWave, kills: u.stats.kills }));
   res.json({ top });
+});
+
+// fiche publique d'un joueur (clic sur un pseudo) : apparence, records, succès rares, familier
+app.get('/api/players/:pseudo', auth, (req, res) => {
+  const u = db.userByPseudo(String(req.params.pseudo || '').slice(0, 20));
+  if (!u || u.banned) return res.status(404).json({ error: 'Joueur introuvable.' });
+  res.json({ player: PCARD.profile(u, db.allUsers().filter((x) => !x.banned), { inRun: game.heroes.has(u.id), admin: isAdmin(u) }) });
 });
 
 app.get('/api/info', (req, res) => res.json({ publicUrl: config.PUBLIC_URL, twitch: twitch.settings.channel, subGrelons: twitch.settings.subGrelons, giftGrelons: twitch.settings.giftGrelons, run: game.publicRunInfo() }));

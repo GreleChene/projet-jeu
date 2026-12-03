@@ -52,6 +52,7 @@ En production, placez le serveur derrière un proxy HTTPS (Caddy ou Nginx) qui t
 - **Onglet Bataille** : **guide des débuts** (personnaliser son héros, faire fondre un glaçon, équiper un objet, terminer une bataille, choisir sa classe, terminer une expédition ; bouton « Y aller » pour chaque étape, vérifiées par le serveur) avec une récompense de **150 Grêlons + 1 glaçon** à la fin ; carte **Mon héros** avec niveau, puissance ⚜, emplacements remplis, titre, prochaine bataille et un grand bouton « Rejoindre ».
 - **Historique des morts** (défense de tour) : chaque héros qui tombe est annoncé dans la **salle du Conseil** (« 💀 Manche 12 · Pseudo tombe au combat — coup fatal : Golem de glace », message du jeu en rouge, gardé avec le tchat) et dans le fil du stream ; l'onglet Bataille liste les 10 derniers « Tombés au combat » de la partie (manche, coup fatal).
 - **Classement** (rubrique 👥 Communauté) : les meilleurs défenseurs de la défense de tour, puis les **meilleurs bastions** par zone (meilleure manche, puis victoires ; 10 premiers ; ce classement n'est plus sur l'accueil du Bastion) et les **meilleurs explorateurs des mini-jeux** (meilleure salle atteinte dans chaque mini-jeu, puis nombre d'expéditions).
+- **Fiche publique d'un joueur** : un **clic sur un pseudo** (classements, salle du Conseil, classements et podiums du jour) ouvre sa fiche : son héros animé (classe, apparence, équipement porté et cosmétiques de la garde-robe, monture), son **titre**, son niveau, « ⚔️ En bataille » s'il joue en ce moment, la liste de ses **cosmétiques portés**, ses **records** (défense de tour : meilleure manche, victoires, parties, éliminations, boss, combos ; meilleure salle de chaque mini-jeu ; meilleure manche du Bastion par zone ; succès, cosmétiques, collection), ses **6 succès les plus rares** (avec la part des joueurs qui les ont ; les succès secrets restent secrets) et son **familier** (le familier principal, sinon le plus rare). Seulement ce qui se voit déjà ailleurs : ni Grêlons, ni inventaire, ni compte Twitch. Fermer : ✖, Échap ou clic à côté.
 - **Compte** : **Mes dernières parties** (20 dernières batailles de défense de tour : victoire ou manche atteinte, mode, difficulté, éliminations, XP, Grêlons, glaçons, butin de boss).
 
 - **Lancement automatique toutes les 2 heures** (heure de Paris, quel que soit le fuseau du serveur), à partir de 23 h : 23 h, 1 h, 3 h… 21 h. C'est une **partie rapide** (difficulté normale) avec **5 minutes de préparation et d'inscriptions**, et **une sur deux reçoit un modificateur de partie** (brouillard, nuit, boss en double… voir « 🌀 Modificateurs de partie ») ; elle démarre seule si aucune partie n'est en cours (sinon elle est retentée pendant 30 min, une fois par horaire). Au début de la 1re manche :
@@ -484,6 +485,7 @@ server/             Node.js (Express + Socket.IO)
   wardrobe.js       garde-robe : cosmétiques (déblocages, boutique, portés, styles enregistrés, glaçons)
   equipment.js      équipement : tirage des objets, recyclage (éclats), forge, fusion, favoris, tenues
   chat.js           la salle du Conseil (tchat) : messages gardés, débit, modération
+  players.js        fiche publique d'un joueur (records, succès rares et leur rareté, familier)
   quests.js         quêtes du jour et de la semaine (tirage, progression, récompenses, changement)
   daily.js          défis du jour à graine partagée : essais, classement du jour, podium à minuit
   bastion.js        Bastion : parties, actions validées, vagues rejouées, récompenses, atelier, classement
@@ -505,6 +507,7 @@ public/
   js/mini.js        onglet Mini-jeux (jeu vu du dessus, commandes, panneaux)   js/minidecor.js  décors des salles
   js/bastion.js     onglet Bastion (carte, menus, vagues, atelier)   js/bastionart.js  sprites pixel art du Bastion
   js/conseil.js     onglet La salle du Conseil (tchat)
+  js/profile.js     fiche publique d'un joueur (clic sur un pseudo)
   js/wardrobe.js    onglet Garde-robe (catalogue, aperçu animé avec les effets du stream, styles)
   js/daily.js       onglet Du jour (quêtes, défis du jour, classements)
 test/               tests du moteur (npm test)

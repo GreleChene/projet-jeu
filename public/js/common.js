@@ -68,8 +68,10 @@
     const w = canvas.width, h = canvas.height;
     canvas.width = w * dpr; canvas.height = h * dpr;
     canvas.style.width = w + 'px'; canvas.style.height = h + 'px';
-    let t = Math.random() * 10;
+    let t = Math.random() * 10, seen = false;
     function frame() {
+      // canvas retiré de la page (fenêtre fermée) : on arrête la boucle
+      if (canvas.isConnected) seen = true; else if (seen) return;
       t += 1 / 60;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);

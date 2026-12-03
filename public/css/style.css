@@ -183,6 +183,38 @@ iframe.stream { width: 100%; aspect-ratio: 16 / 9; border: 2px solid var(--outli
 .game-dialog-text { white-space: pre-line; line-height: 1.45; }
 .game-dialog input { width: 100%; margin-top: 12px; }
 .game-dialog-actions { margin-top: 16px; gap: 8px; }
+/* pseudo cliquable → fiche publique du joueur (public/js/profile.js) */
+button.pl-link { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; box-shadow: none; min-height: 0; cursor: pointer; text-decoration: underline dotted rgba(127,127,127,.7); text-underline-offset: 3px; text-align: left; }
+button.pl-link:hover, button.pl-link:focus-visible { color: var(--gold); text-decoration-style: solid; transform: none; }
+.pc-dialog { width: min(560px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; position: relative; }
+.pcard h3 { margin: 14px 0 6px; font-size: 1rem; }
+.pc-close { position: absolute; top: 10px; right: 10px; }
+.pc-head { display: flex; gap: 14px; align-items: center; }
+.pc-hero { flex: none; background: var(--panel2); border: 2px solid var(--outline); border-radius: 10px; }
+.pc-hero canvas { display: block; }
+.pc-id { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.pc-id h2 { margin: 0; padding-right: 36px; overflow-wrap: anywhere; }
+.pc-title { font-size: 1rem; }
+.pc-live { color: #ff8a65; font-weight: 800; font-size: .9rem; }
+.pc-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.pc-chip { font-size: .75rem; padding: 2px 7px; border-radius: 999px; background: var(--panel2); border: 1px solid var(--border); }
+.pc-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.pc-stat { background: var(--panel2); border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; display: flex; flex-direction: column; }
+.pc-stat b { font-size: 1.05rem; }
+.pc-stat span { font-size: .75rem; color: var(--muted); }
+.pc-line { margin-top: 6px; }
+.pc-rare { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-bottom: 4px; }
+.pc-ach { display: flex; align-items: center; gap: 8px; background: var(--panel2); border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; }
+.pc-ach > div { flex: 1; min-width: 0; }
+.pc-ach-icon { font-size: 1.4rem; }
+.pc-pct { flex: none; color: var(--gold); font-weight: 800; }
+.pc-pet { display: flex; align-items: center; gap: 12px; }
+.pc-pet canvas { flex: none; background: var(--panel2); border: 2px solid var(--outline); border-radius: 10px; image-rendering: pixelated; }
+@media (max-width: 520px) {
+  .pc-head { flex-direction: column; align-items: flex-start; }
+  .pc-stats { grid-template-columns: repeat(2, 1fr); }
+  .pc-rare { grid-template-columns: 1fr; }
+}
 @keyframes dialogIn { from { transform: scale(.94); opacity: 0; } to { transform: none; opacity: 1; } }
 .modal { position: fixed; inset: 0; background: rgba(10,6,16,.86); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 100; padding: 16px; }
 /* le glaçon qui fond : dessiné en pixel art dans un canvas (public/js/icemelt.js) */

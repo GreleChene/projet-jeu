@@ -42,7 +42,7 @@
     return el('div', { class: 'cs-msg' + (m.a ? ' admin' : '') + (mine ? ' mine' : ''), 'data-id': m.id },
       el('span', { class: 'cs-time tiny muted' }, TIME.format(new Date(m.at))),
       el('span', { class: 'cs-who' },
-        el('b', { style: cls ? `color:${cls.color}` : '' }, (m.a ? '⭐ ' : '') + m.p),
+        el('b', { style: cls ? `color:${cls.color}` : '' }, m.a ? '⭐ ' : '', window.PlayerCard ? PlayerCard.link(m.p) : m.p),
         m.t ? el('span', { class: 'tiny ach-title' }, ` « ${m.t} »`) : ''),
       el('span', { class: 'cs-text' }, m.x),
       mod);
