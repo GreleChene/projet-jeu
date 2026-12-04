@@ -2,9 +2,17 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Tour des Viewers</title>
   <meta name="theme-color" content="#15111c">
+  <!-- site installable (public/manifest.webmanifest, public/sw.js, public/js/pwa.js) -->
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/img/favicon-32.png" type="image/png">
+  <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Tour Viewers">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/style.css">
@@ -398,6 +406,7 @@
   <script src="/js/sprites.js"></script>
   <script src="/js/art.js"></script>
   <script src="/js/audio.js"></script>
+  <script src="/js/pwa.js"></script>
   <script src="/js/common.js"></script>
   <script src="/js/profile.js"></script>
   <script src="/js/icemelt.js"></script>

@@ -95,7 +95,7 @@ function start(u, zone, opts = {}) {
   return S.run;
 }
 // défi du jour : score (manche survécue) enregistré au fil de la partie
-const dailyRecord = (u, run, done) => { if (run.daily) daily.record(u, 'bastion', run.daily, run.G.wave, run.G.st.kills, done); };
+const dailyRecord = (u, run, done, now = Date.now()) => { if (run.daily) daily.record(u, 'bastion', run.daily, run.G.wave, run.G.st.kills, done, now); };
 
 // Actions de construction (dans l'ordre) ; from = nombre d'actions déjà appliquées selon la page (renvoi sans doublon)
 function applyOps(u, from, list, now = Date.now()) {
@@ -163,7 +163,7 @@ function afterWave(u, S, run, opts = {}) {
   const w = G.wave, Z = B.ZONES[run.zone];
   run.xp += GD.bastionXp(run.zone, w);
   if (run.daily) { // défi du jour : seulement l'XP et le score
-    dailyRecord(u, run, false);
+    dailyRecord(u, run, false, now);
     if (G.phase === 'won') log(run, `Manche ${B.WIN_WAVE} survécue : défi réussi ! Continue en mode infini pour monter au classement.`);
     return;
   }
@@ -208,7 +208,7 @@ function finish(u, S, run, reason, opts = {}) {
   const levels = opts.grantXp ? opts.grantXp(u, run.xp) || 0 : 0;
   S.games++;
   ach.add(u, 'bastionGames'); ach.add(u, 'bastionBuilt', G.st.built); ach.add(u, 'bastionKills', G.st.kills); ach.setMax(u, 'bastionSynergy', G.st.syn || 0);
-  dailyRecord(u, run, true);
+  dailyRecord(u, run, true, opts.now || Date.now());
   run.over = {
     daily: run.daily || null, reason, zone: run.zone, wave: G.wave, lostAt: G.lostAt || null, won: G.wave >= B.WIN_WAVE, xp: run.xp, levels,
     found: run.found || [], eggs: run.eggs, refunded: run.refunded, kills: G.st.kills, built: G.st.built, syn: G.st.syn || 0, glacons: run.glacons || 0

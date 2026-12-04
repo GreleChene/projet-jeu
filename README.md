@@ -47,7 +47,9 @@ En production, placez le serveur derrière un proxy HTTPS (Caddy ou Nginx) qui t
 - **Accès rapide** : un bouton **« ⚔️ Rejoindre la bataille »** apparaît dans l'en-tête (il clignote doucement) dès que les inscriptions sont ouvertes, quel que soit l'onglet, et **« 📺 Stream »** ouvre la vue du stream depuis n'importe où (aussi sous la carte « Mon héros »).
 - **En-tête compact** : pseudo, niveau, Grêlons, ✨ éclats, 🧊 glaçons (cliquer mène aux glaçons), planning des batailles, 🔔 **notifications**, ⚙️ **affichage**, 🔊 son. « Déconnexion » est dans Compte.
   - 🔔 : les 40 dernières notifications (achats, dons, échanges, fin de partie, succès, Twitch…), **gardées même hors ligne**, avec une pastille pour les non lues.
-  - ⚙️ : **taille du texte** (petit, normal, grand, très grand) et **thème clair** (parchemin et ciel d'hiver) ou sombre, gardés dans le navigateur.
+  - ⚙️ : **taille du texte** (petit, normal, grand, très grand), **thème clair** (parchemin et ciel d'hiver) ou sombre, et **mode daltonien**, gardés dans le navigateur.
+  - **Mode daltonien** : la rareté n'est plus indiquée seulement par une couleur. Chaque objet porte une pastille avec **une forme et une lettre** : ● C commun, ▲ P peu commun, ◆ R rare, ■ É épique, ★ L légendaire, ✦ M mystique (sur les cartes de l'inventaire, l'équipement porté, la collection, l'Atelier, le glaçon qui fond, les familiers), et le nom de la rareté est précédé de sa forme partout où il est écrit.
+  - **Application installable** (menu ⚙️ → « 📲 Installer sur cet appareil », ou sur iPhone / iPad : Safari → Partager → « Sur l'écran d'accueil ») : le site s'ouvre en plein écran depuis une icône (une tour en pixel art), avec des raccourcis vers la Bataille, les Mini-jeux et le Bastion (appui long sur l'icône). Rien n'est gardé en cache : le jeu est toujours à jour après une mise à jour du serveur ; sans réseau, une page « Pas de connexion » propose de réessayer. Une adresse du type `/#mini` ouvre directement l'onglet.
 - **Bandeau des nouveaux succès** sur une seule ligne, refermable (✖) ; il revient au succès suivant.
 - **Onglet Bataille** : **guide des débuts** (personnaliser son héros, faire fondre un glaçon, équiper un objet, terminer une bataille, choisir sa classe, terminer une expédition ; bouton « Y aller » pour chaque étape, vérifiées par le serveur) avec une récompense de **150 Grêlons + 1 glaçon** à la fin ; carte **Mon héros** avec niveau, puissance ⚜, emplacements remplis, titre, prochaine bataille et un grand bouton « Rejoindre ».
 - **Historique des morts** (défense de tour) : chaque héros qui tombe est annoncé dans la **salle du Conseil** (« 💀 Manche 12 · Pseudo tombe au combat — coup fatal : Golem de glace », message du jeu en rouge, gardé avec le tchat) et dans le fil du stream ; l'onglet Bataille liste les 10 derniers « Tombés au combat » de la partie (manche, coup fatal).
@@ -508,10 +510,13 @@ public/
   js/bastion.js     onglet Bastion (carte, menus, vagues, atelier)   js/bastionart.js  sprites pixel art du Bastion
   js/conseil.js     onglet La salle du Conseil (tchat)
   js/profile.js     fiche publique d'un joueur (clic sur un pseudo)
+  js/pwa.js         site installable : service worker et bouton « Installer »   sw.js  service worker (page hors ligne seulement)
+  manifest.webmanifest, hors-ligne.html, img/icon-*.png   manifeste, page hors ligne, icônes (GÉNÉRÉES par tools/icons)
   js/wardrobe.js    onglet Garde-robe (catalogue, aperçu animé avec les effets du stream, styles)
   js/daily.js       onglet Du jour (quêtes, défis du jour, classements)
 test/               tests du moteur (npm test)
 tools/pixelart/     sources des sprites pixel art des monstres (Python + Pillow)
+tools/icons/        icônes de l'application installable (python3 tools/icons/icons.py)
 tools/sim/          simulations sans serveur (durée des parties, économie, équilibrage des classes, invocations)
 tools/captures.js   captures d'écran automatiques du stream et de la page joueur (Playwright)
 ```

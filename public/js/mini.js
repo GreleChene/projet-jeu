@@ -460,9 +460,9 @@
     const mine = P.list.map((p) => {
       const R = rarityOf(p.rarity), K = PT.KINDS[p.kind], on = P.active.includes(p.id), main = P.main === p.id;
       const hpPct = Math.max(0, Math.min(100, (100 * p.hp) / p.max));
-      return el('div', { class: 'pet-card' + (on ? ' on' : ''), style: `border-color:${R.color}` },
+      return el('div', { class: 'pet-card' + (on ? ' on' : ''), style: `border-color:${R.color};--rc:${R.color}`, 'data-rk': K && K.kennel ? null : GD.rarMark(p.rarity) },
         petThumb(p.kind, p.stage),
-        el('div', { class: 'pet-name' }, el('b', {}, GD.petName(p.kind)), K && K.kennel ? '' : el('span', { class: 'small', style: `color:${R.color}` }, ` ${R.name}`)),
+        el('div', { class: 'pet-name' }, el('b', {}, GD.petName(p.kind)), K && K.kennel ? '' : el('span', { class: 'small', style: `color:${R.color}` }, ` ${UI.rarText(p.rarity, R.name)}`)),
         el('div', { class: 'small muted' }, `Niv. ${p.level}${p.level < PT.MAX_LEVEL ? ` · ${p.xp}/${p.xpNext} XP` : ' (max)'}${p.stage ? ` · ${['', '✨ évolué', '👑 évolution finale'][p.stage]}` : ''}`),
         el('div', { class: 'bar pet-hp' }, el('span', { style: `width:${hpPct}%;background:${p.ko ? '#8a8494' : hpPct > 40 ? '#5cb84a' : '#e2504c'}` })),
         el('div', { class: 'small' }, p.ko ? `💤 Au repos : ${p.hp}/${p.max} PV · prêt dans ${fmtH(p.readyIn)}` : `❤️ ${p.hp}/${p.max} PV`),
@@ -521,7 +521,7 @@
     const txt = h.result === 'new' ? `${GD.petName(h.kind)} rejoint tes familiers !`
       : h.result === 'upgrade' ? `Ton ${GD.petName(h.kind)} devient ${R.name} !`
         : `Tu as déjà ce familier : il est converti en ${h.amount} ${GD.RESOURCES[h.res].icon} ${GD.RESOURCES[h.res].name.toLowerCase()}.`;
-    ask(el('div', { style: 'text-align:center' }, c, el('div', { style: `color:${R.color};font-weight:700` }, `${GD.petName(h.kind)} · ${R.name}`), el('div', {}, txt)),
+    ask(el('div', { style: 'text-align:center' }, c, el('div', { style: `color:${R.color};font-weight:700` }, `${GD.petName(h.kind)} · ${UI.rarText(h.rarity, R.name)}`), el('div', {}, txt)),
       { title: h.mystery ? '✨ L’œuf mystère éclot !' : '🥚 L’œuf éclot !', ok: 'Super !', noCancel: true });
   }
 

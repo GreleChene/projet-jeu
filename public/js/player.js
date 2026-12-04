@@ -5,8 +5,12 @@
   const { api, $, $$, el, toast, heroCanvas, ask } = window.UI;
   // Affichage choisi par le joueur (taille du texte, thème) : appliqué tout de suite, avant même la connexion
   const VIEW_SIZES = { s: '14px', m: '16px', l: '18px', xl: '20px' };
-  function readView() { try { return { size: 'm', theme: 'sombre', ...JSON.parse(localStorage.getItem('viewOpts') || '{}') }; } catch (e) { return { size: 'm', theme: 'sombre' }; } }
-  function applyView(v) { document.documentElement.style.fontSize = VIEW_SIZES[v.size] || '16px'; document.documentElement.dataset.theme = v.theme === 'clair' ? 'clair' : 'sombre'; }
+  function readView() { try { return { size: 'm', theme: 'sombre', cb: 'non', ...JSON.parse(localStorage.getItem('viewOpts') || '{}') }; } catch (e) { return { size: 'm', theme: 'sombre', cb: 'non' }; } }
+  function applyView(v) {
+    document.documentElement.style.fontSize = VIEW_SIZES[v.size] || '16px';
+    document.documentElement.dataset.theme = v.theme === 'clair' ? 'clair' : 'sombre';
+    document.documentElement.dataset.cb = v.cb === 'oui' ? '1' : '0'; // mode daltonien
+  }
   function saveView(v) { try { localStorage.setItem('viewOpts', JSON.stringify(v)); } catch (e) { /* stockage indisponible */ } applyView(v); }
   applyView(readView());
   // petites préférences gardées dans le navigateur (onglets, sections repliées, tri…)
@@ -78,6 +82,10 @@
     connect();
     renderAll();
     renderXp({ level: me.level, xp: me.xp, xpNext: me.xpNext, attrPoints: me.attrPoints });
+    // lien direct vers un onglet (raccourcis de l'application installée : /#mini, /#bastion…)
+    const want = decodeURIComponent(location.hash.slice(1));
+    const wantBtn = /^[a-z]+$/.test(want) && $(`#tabs [data-tab="${want}"]`);
+    if (wantBtn) { wantBtn.click(); history.replaceState(null, '', location.pathname + location.search); }
   }
 
   function setUser(u) { me = u; renderAll(); if (window.BastionGame && window.BastionGame.userChanged) window.BastionGame.userChanged(); }
@@ -264,14 +272,28 @@
     }
   });
   // affichage : taille du texte et thème (gardés dans le navigateur, appliqués dès le chargement par applyView)
-  const VIEW_OPTS = { size: { s: 'Petit', m: 'Normal', l: 'Grand', xl: 'Très grand' }, theme: { sombre: '🌙 Sombre', clair: '☀️ Clair' } };
+  const VIEW_OPTS = { size: { s: 'Petit', m: 'Normal', l: 'Grand', xl: 'Très grand' }, theme: { sombre: '🌙 Sombre', clair: '☀️ Clair' }, cb: { non: 'Non', oui: '👁️ Oui' } };
   function renderSettings() {
     const cur = readView();
     const group = (title, key, opts) => el('div', { class: 'set-group' }, el('div', { class: 'small muted' }, title),
-      el('div', { class: 'row', style: 'gap:6px' }, ...Object.entries(opts).map(([v, lab]) => el('button', { class: 'small' + (cur[key] === v ? ' primary' : ''), onclick: () => { saveView({ ...readView(), [key]: v }); renderSettings(); } }, lab))));
+      el('div', { class: 'row', style: 'gap:6px' }, ...Object.entries(opts).map(([v, lab]) => el('button', { class: 'small' + (cur[key] === v ? ' primary' : ''), onclick: () => { saveView({ ...readView(), [key]: v }); renderSettings(); if (key === 'cb' && me) renderAll(); } }, lab))));
     $('#settingsPop').replaceChildren(el('b', {}, '⚙️ Affichage'), group('Taille du texte', 'size', VIEW_OPTS.size), group('Thème', 'theme', VIEW_OPTS.theme),
+      group('Mode daltonien : rareté aussi indiquée par une forme et une lettre (● C, ▲ P, ◆ R, ■ É, ★ L, ✦ M)', 'cb', VIEW_OPTS.cb),
+      appGroup(),
       el('div', { class: 'tiny muted', style: 'margin-top:8px' }, 'Raccourcis : touches 1 à 5 pour les rubriques.'));
   }
+  // site installable (public/js/pwa.js) : bouton « Installer », ou la marche à suivre sur iPhone
+  function appGroup() {
+    const W = window.PWA;
+    if (!W) return '';
+    let body;
+    if (W.standalone()) body = el('div', { class: 'small' }, '✅ Tu joues depuis l’application installée.');
+    else if (W.canInstall()) body = el('button', { class: 'small primary', onclick: async () => { if (await W.install()) toast('📲 Application installée !'); renderSettings(); } }, '📲 Installer sur cet appareil');
+    else if (W.ios()) body = el('div', { class: 'small' }, 'Sur iPhone / iPad (Safari) : touche ', el('b', {}, 'Partager ⬆️'), ' puis ', el('b', {}, '« Sur l’écran d’accueil »'), '.');
+    else body = el('div', { class: 'tiny muted' }, 'Ton navigateur ne propose pas l’installation ici : ouvre le site dans Chrome, Edge ou Safari (menu ⋮ → « Installer l’application » / « Ajouter à l’écran d’accueil »).');
+    return el('div', { class: 'set-group' }, el('div', { class: 'small muted' }, 'Application (icône sur l’écran d’accueil, plein écran)'), body);
+  }
+  if (window.PWA) window.PWA.onChange(() => { if (!$('#settingsPop').classList.contains('hidden')) renderSettings(); });
   $('#hdrSettings').addEventListener('click', () => { const p = $('#settingsPop'); closePops(p); renderSettings(); p.classList.toggle('hidden'); });
   $('#hdrIce').addEventListener('click', () => { $('#tabs [data-tab="equip"]').click(); const g = $('.ice-panel'); if (g) g.scrollIntoView({ behavior: 'smooth' }); });
 
@@ -872,7 +894,10 @@
   let invFilter = 'all', invSet = 'all'; // filtre par emplacement, puis par set / favoris
   const R = (i) => GD.RARITIES[i] || GD.RARITIES[0];
   // La rareté secrète reste « ??? » tant que le joueur ne l'a pas trouvée
-  const rarName = (r) => (GD.RARITIES[r] && GD.RARITIES[r].hidden && !me.mysticFound ? '???' : R(r).name);
+  const rarHidden = (r) => !!(GD.RARITIES[r] && GD.RARITIES[r].hidden && !me.mysticFound);
+  const rarName = (r) => (rarHidden(r) ? '???' : UI.rarText(r, R(r).name));
+  // repère de la rareté (mode daltonien) : posé sur chaque objet (attribut data-rk), affiché par le CSS seulement si le mode est actif
+  const rarMark = (r) => (rarHidden(r) ? '?' : GD.rarMark(r));
   const rarColor = (r) => (GD.RARITIES[r] && GD.RARITIES[r].hidden && !me.mysticFound ? '#a596b8' : R(r).color);
   const LOCK_LABEL = { 'vente': '🏪 En vente', 'échange': '🔄 Proposé en échange' };
 
@@ -882,7 +907,7 @@
     const aff = GD.itemAffixes(it);
     const cv = itemCanvas(it);
     cv.title = itemTip(it, false);
-    return el('div', { class: 'inv-item' + (usable || t.consumable || opts.noLock ? '' : ' locked') + (opts.worn ? ' worn' : ''), style: `--rc:${rarColor(it.r)}` },
+    return el('div', { class: 'inv-item' + (usable || t.consumable || opts.noLock ? '' : ' locked') + (opts.worn ? ' worn' : ''), style: `--rc:${rarColor(it.r)}`, 'data-rk': rarMark(it.r) },
       cv,
       el('div', { class: 'meta' },
         el('span', { class: 'rtag' }, rarName(it.r)), it.fav ? el('span', { class: 'fav-tag', title: 'Favori : protégé du recyclage et de la fusion' }, ' ⭐') : '',
@@ -999,7 +1024,7 @@
     $('#slots').replaceChildren(...GD.SLOTS.map((s) => {
       const it = gear[s];
       if (!it) return el('div', { class: 'slot empty', title: 'Voir les objets pour cet emplacement', onclick: () => showSlot(s) }, el('span', { class: 'ic' }, SLOT_ICONS[s]), GD.SLOT_NAMES[s], el('div', { class: 'muted' }, 'vide'));
-      return el('div', { class: 'slot', style: `--rc:${rarColor(it.r)}`, title: `${itemTip(it, false)}\n(cliquer : voir les objets de cet emplacement)`, onclick: () => showSlot(s) },
+      return el('div', { class: 'slot', style: `--rc:${rarColor(it.r)}`, 'data-rk': rarMark(it.r), title: `${itemTip(it, false)}\n(cliquer : voir les objets de cet emplacement)`, onclick: () => showSlot(s) },
         el('span', { class: 'ic' }, itemIcon(it)), el('div', { class: 'rtag' }, rarName(it.r)), GD.itemName(it, me.cls), it.f ? el('span', { class: 'forge-tag' }, ` +${it.f}`) : '');
     }));
     // statistiques de chaque objet porté (et total)
@@ -1013,7 +1038,7 @@
       el('summary', {}, '📋 Statistiques des objets portés'),
       ...wornList.map((s) => {
         const it = gear[s], t = GD.TEMPLATES[it.t], aff = GD.itemAffixes(it);
-        return el('div', { class: 'worn-row', style: `--rc:${rarColor(it.r)}` },
+        return el('div', { class: 'worn-row', style: `--rc:${rarColor(it.r)}`, 'data-rk': rarMark(it.r) },
           el('span', { class: 'ic' }, itemIcon(it)),
           el('div', { class: 'wr-body' },
             el('div', {}, el('b', {}, GD.itemName(it, me.cls)), it.f ? el('span', { class: 'forge-tag' }, ` +${it.f}`) : '', ' ', el('span', { class: 'tiny', style: `color:${rarColor(it.r)}` }, rarName(it.r)), el('span', { class: 'power-tag' }, ` ⚜ ${GD.itemPower(it)}`)),
@@ -1156,7 +1181,7 @@
     const t = GD.TEMPLATES[it.t], aff = GD.itemAffixes(it);
     const d = opts.compare && !opts.worn ? gearDiff(it) : null;
     const gain = d && d.rows.filter((r) => r.v > 0).length, loss = d && d.rows.filter((r) => r.v < 0).length;
-    return el('div', { class: 'inv-row' + (opts.worn ? ' worn' : '') + (GD.canUse(it.t, me.cls) || t.consumable ? '' : ' locked'), style: `--rc:${rarColor(it.r)}`, title: itemTip(it) },
+    return el('div', { class: 'inv-row' + (opts.worn ? ' worn' : '') + (GD.canUse(it.t, me.cls) || t.consumable ? '' : ' locked'), style: `--rc:${rarColor(it.r)}`, 'data-rk': rarMark(it.r), title: itemTip(it) },
       el('span', { class: 'ic' }, itemIcon(it)),
       el('div', { class: 'ir-main' },
         el('div', {}, el('b', {}, GD.itemName(it, me.cls)), it.f ? el('span', { class: 'forge-tag' }, ` +${it.f}`) : '', it.fav ? ' ⭐' : '', ' ',
@@ -1178,7 +1203,7 @@
     const tot = list.reduce((s, x) => ({ g: s.g + x.gold, s: s.s + x.shards }), { g: 0, s: 0 });
     ask(el('div', {},
       el('p', { class: 'small muted' }, `Les objets recyclés restent ici ${GD.TRASH.MINUTES} minutes. Les restaurer rend les Grêlons et les éclats qu’ils ont rapportés.`),
-      el('div', { class: 'trash-list' }, ...list.map((x) => el('div', { class: 'inv-row', style: `--rc:${rarColor(x.r)}`, title: itemTip(x, false) },
+      el('div', { class: 'trash-list' }, ...list.map((x) => el('div', { class: 'inv-row', style: `--rc:${rarColor(x.r)}`, 'data-rk': rarMark(x.r), title: itemTip(x, false) },
         el('span', { class: 'ic' }, itemIcon(x)),
         el('div', { class: 'ir-main' }, el('b', {}, GD.itemName(x, me.cls)), ' ', el('span', { class: 'tiny', style: `color:${rarColor(x.r)}` }, rarName(x.r)),
           el('div', { class: 'tiny muted' }, `rendre ${x.gold} Grêlons et ${x.shards} éclats · encore ${left(x)} min`)),
@@ -1292,7 +1317,7 @@
     const slots = el('div', { class: 'fz-slots' }, ...[0, 1, 2].map((i) => {
       const it = sel[i];
       if (!it) return el('div', { class: 'fz-slot' }, el('span', { class: 'muted small' }, 'Emplacement vide'));
-      return el('div', { class: 'fz-slot filled', style: `--rc:${rarColor(it.r)}`, title: itemTip(it) + '\n(cliquer pour retirer)', onclick: () => { fzSel = fzSel.filter((x) => x !== it.uid); renderAtelier(); } },
+      return el('div', { class: 'fz-slot filled', style: `--rc:${rarColor(it.r)}`, 'data-rk': rarMark(it.r), title: itemTip(it) + '\n(cliquer pour retirer)', onclick: () => { fzSel = fzSel.filter((x) => x !== it.uid); renderAtelier(); } },
         itemCanvas(it, 44, 50), el('b', { class: 'tiny' }, GD.itemName(it, me.cls), it.f ? ` +${it.f}` : ''), el('span', { class: 'tiny', style: `color:${rarColor(it.r)}` }, rarName(it.r)));
     }));
     let info;
@@ -1321,7 +1346,7 @@
       el('label', { class: 'small fz-skip' }, el('input', { type: 'checkbox', checked: skipAnim(), onchange: (e) => { try { localStorage.setItem('atelierSkip', e.target.checked ? '1' : '0'); } catch (x) { /* stockage indisponible */ } } }), ' ⏩ Passer l’animation'),
       el('div', { class: 'chip-tabs' }, ...tabs),
       el('div', { class: 'chip-list' }, ...(shown.length ? shown.map((it) => el('button', {
-        class: 'item-chip' + (fzSel.includes(it.uid) ? ' sel' : ''), style: `--rc:${rarColor(it.r)}`,
+        class: 'item-chip' + (fzSel.includes(it.uid) ? ' sel' : ''), style: `--rc:${rarColor(it.r)}`, 'data-rk': rarMark(it.r),
         title: itemTip(it) + (inOutfit(it.uid) ? '\n👔 dans une tenue enregistrée' : ''), onclick: () => pickChip(it)
       }, `${itemIcon(it)} ${GD.itemName(it, me.cls)}${it.f ? ` +${it.f}` : ''}${inOutfit(it.uid) ? ' 👔' : ''}`))
         : [el('span', { class: 'muted small' }, 'Aucun objet à fusionner ici (les objets portés, favoris ou en vente n’apparaissent pas).')])));
@@ -1414,7 +1439,7 @@
     ask(el('div', {},
       el('p', {}, `${res.length} fusion${res.length > 1 ? 's' : ''} : `, el('b', { style: 'color:var(--ok)' }, `✅ ${ok.length} réussie${ok.length > 1 ? 's' : ''}`), ' · ',
         el('b', { style: 'color:var(--danger)' }, `💥 ${ko.length} échec${ko.length > 1 ? 's' : ''}`), lost ? ` (${lost} objet${lost > 1 ? 's' : ''} perdu${lost > 1 ? 's' : ''})` : ''),
-      ok.length ? el('div', { class: 'chip-list', style: 'max-height:220px' }, ...ok.map((x) => el('span', { class: 'item-chip sel', style: `--rc:${rarColor(x.item.r)}`, title: itemTip(x.item) }, `${itemIcon(x.item)} ${GD.itemName(x.item, me.cls)}`))) : '',
+      ok.length ? el('div', { class: 'chip-list', style: 'max-height:220px' }, ...ok.map((x) => el('span', { class: 'item-chip sel', style: `--rc:${rarColor(x.item.r)}`, 'data-rk': rarMark(x.item.r), title: itemTip(x.item) }, `${itemIcon(x.item)} ${GD.itemName(x.item, me.cls)}`))) : '',
       d.series.stop ? el('p', { class: 'small muted' }, d.series.stop === 'grelons' ? 'Série arrêtée : plus assez de Grêlons.' : 'Série arrêtée : plus assez d’objets de cette rareté.') : ''),
     { title: '⚡ Fusion en série', ok: 'Super !', noCancel: true });
   }
@@ -1446,7 +1471,7 @@
     };
     const lines = GD.forgeLines(it).map((k) => ({ k, label: GD.AFFIXES[k] && !STAT_ICON[k] ? `✦ ${GD.AFFIXES[k].name}` : `${STAT_ICON[k]} ${cap1(GD.STAT_NAMES[k])}`, n: (it.fs || {})[k] || 0 }));
     box.append(
-      el('div', { class: 'fg-head', style: `--rc:${rarColor(it.r)}` }, itemCanvas(it, 56, 64),
+      el('div', { class: 'fg-head', style: `--rc:${rarColor(it.r)}`, 'data-rk': rarMark(it.r) }, itemCanvas(it, 56, 64),
         el('div', {}, el('b', {}, GD.itemName(it, me.cls), f ? el('span', { class: 'forge-tag' }, ` +${f}`) : ''),
           el('div', { class: 'small' }, rarLabel(it.r), el('span', { class: 'power-tag' }, ` ⚜ ${GD.itemPower(it)}`), worn.has(it.uid) ? el('span', { class: 'muted' }, ' · porté') : '',
             t.set && GD.SETS[t.set] && Object.keys(GD.SETS[t.set].bonus).length ? el('span', { class: 'muted' }, ` · set ${GD.SETS[t.set].name}`) : ''),
@@ -1530,7 +1555,7 @@
     const piece = (k) => {
       const t = GD.TEMPLATES[k], r = found[k];
       if (r === undefined) return el('div', { class: 'col-piece missing', title: t.boss ? 'Butin de boss' : 'Pas encore trouvé' }, el('div', { class: 'col-q' }, t.boss ? '🎁' : '❔'), el('div', { class: 'tiny muted' }, GD.SLOT_NAMES[t.slot]));
-      return el('div', { class: 'col-piece', style: `--rc:${rarColor(r)}`, title: `${itemTip({ t: k, r, a: [] }, false)}\nMeilleure rareté trouvée : ${rarName(r)}` }, itemCanvas({ t: k, r, a: [] }, 44, 50), el('div', { class: 'tiny' }, t.jewel ? t.name : GD.itemName({ t: k }, me.cls)), el('div', { class: 'tiny', style: `color:${rarColor(r)}` }, rarName(r)));
+      return el('div', { class: 'col-piece', style: `--rc:${rarColor(r)}`, 'data-rk': rarMark(r), title: `${itemTip({ t: k, r, a: [] }, false)}\nMeilleure rareté trouvée : ${rarName(r)}` }, itemCanvas({ t: k, r, a: [] }, 44, 50), el('div', { class: 'tiny' }, t.jewel ? t.name : GD.itemName({ t: k }, me.cls)), el('div', { class: 'tiny', style: `color:${rarColor(r)}` }, rarName(r)));
     };
     root.replaceChildren(
       el('div', { class: 'panel' }, el('div', { class: 'row' }, el('h2', { style: 'margin:0' }, '📚 Collection'), el('span', { class: 'spacer' }), el('span', { class: 'chip' }, `${n} / ${all.length} pièces trouvées`)),
@@ -1601,8 +1626,9 @@
     const usableNow = GD.canUse(item.t, me.cls);
     reveal.className = 'reveal' + (item.r >= 5 ? ' mystic' : '');
     reveal.style.setProperty('--rc', rar.color);
+    reveal.dataset.rk = GD.rarMark(item.r);
     reveal.replaceChildren(
-      el('div', { class: 'rar' }, item.r >= 5 ? '✦ MYSTIQUE ✦' : rar.name.toUpperCase()),
+      el('div', { class: 'rar' }, item.r >= 5 ? '✦ MYSTIQUE ✦' : UI.rarText(item.r, rar.name.toUpperCase())),
       item.r >= 5 ? el('div', { class: 'small', style: 'color:#ff7ad9' }, 'Tu as découvert une rareté secrète !') : '',
       el('h3', { style: 'margin:.2em 0' }, GD.itemName(item, me.cls)),
       el('div', { class: 'small muted' }, t.consumable ? 'Objet à usage unique · à utiliser depuis l’inventaire' : `${GD.SLOT_NAMES[t.slot]} · Set ${GD.SETS[t.set].name}`),
@@ -1875,9 +1901,9 @@
         'Mets tes objets en vente au prix que tu veux en Grêlons, éventuellement réservés à un joueur précis.',
         'Offre un objet à un autre joueur, ou propose-lui un échange : ton objet (+ des Grêlons si tu veux) contre un des siens.',
         'Un objet en vente ou proposé en échange ne peut pas être porté ni recyclé. Tu peux annuler à tout moment.'])),
-      sec('💎 Raretés', el('p', {}, 'La rareté multiplie les bonus de l’objet et change son apparence.'),
+      sec('💎 Raretés', el('p', {}, 'La rareté multiplie les bonus de l’objet et change son apparence. En mode daltonien (⚙️ Affichage), chaque rareté a aussi sa forme et sa lettre.'),
         table(['Rareté', 'Probabilité', 'Bonus', 'Recyclage'], [
-          ...(me.mysticFound ? GD.RARITIES : visible).map((r) => [el('b', { style: `color:${r.color}` }, r.name), fmtPct(r.p), `×${r.mult}`, [hail(), String(GD.recycleValue(GD.RARITIES.indexOf(r)))]])])),
+          ...(me.mysticFound ? GD.RARITIES : visible).map((r) => [el('b', { style: `color:${r.color}` }, `${r.sym} ${r.letter} · ${r.name}`), fmtPct(r.p), `×${r.mult}`, [hail(), String(GD.recycleValue(GD.RARITIES.indexOf(r)))]])])),
       sec('🛡️ Sets d’équipement', el('p', {}, 'Il y a 6 emplacements : casque, torse, pantalon, chaussures, arme et bijou. Chaque famille de classes a son set (6 pièces : 4 pièces d’armure, l’arme et un bijou), et 3 sets universels (6 pièces) sont portables par toutes les classes : leur arme prend la forme de l’arme de ta classe. 4 sets de boss 🎁, plus puissants, ne s’obtiennent que sur les boss de la défense de tour. Le Paysan a aussi ses propres armes (Milicien, Pèlerin). Porter 2, 4 ou 6 pièces d’un même set donne des bonus, quelle que soit leur rareté, et les 6 pièces débloquent un effet spécial.'),
         table(['Set', 'Classes', 'Bonus'], Object.values(GD.SETS).map((s) => [el('b', {}, s.name), (s.families ? s.families.map((f) => GD.CLASSES[f].name).join(', ') : 'Toutes') + (s.boss ? ' (butin de boss)' : ''),
           el('div', {}, ...(Object.keys(s.bonus).length ? Object.entries(s.bonus).map(([n, b]) => el('div', {}, `${n} pièces : ${bonusLine(b)}`)) : [el('span', { class: 'muted' }, s.jewel ? 'Bijoux : pas de bonus de set' : 'Arme seule')]))]))),

@@ -268,7 +268,7 @@ test('défi du Bastion côté serveur : gratuit, toutes zones, score à chaque m
   assert.deepStrictEqual(u.bastion.best, {}, 'pas de record');
   assert.ok(run.xp > 0);
   // abandon : partie finie, ni plans ni Grêlons
-  bastion.act(u, 'abandon', { grantXp: () => 0 });
+  bastion.act(u, 'abandon', { grantXp: () => 0, now: T0 + 700e3 });
   assert.ok(run.over && run.over.daily === def.day);
   assert.deepStrictEqual(u.bastion.unlocked, []);
   assert.strictEqual(u.gold, 0);

@@ -56,7 +56,7 @@
     const pet = P.pet ? el('div', { class: 'pc-pet' }, petCanvas(P.pet),
       el('div', {},
         el('b', { style: `color:${(R0[P.pet.rarity] || R0[0]).color}` }, P.pet.name),
-        el('div', { class: 'tiny' }, `${(R0[P.pet.rarity] || R0[0]).name} · niveau ${P.pet.level}`),
+        el('div', { class: 'tiny' }, `${UI.rarText(P.pet.rarity, (R0[P.pet.rarity] || R0[0]).name)} · niveau ${P.pet.level}`),
         el('div', { class: 'tiny muted' }, P.pet.main ? '⭐ Familier principal (suit son héros sur le stream)' : `${P.pet.count} familier${P.pet.count > 1 ? 's' : ''} au chenil`)))
       : el('p', { class: 'small muted' }, 'Pas encore de familier.');
     const T = R.tour;

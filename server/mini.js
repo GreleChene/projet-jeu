@@ -76,7 +76,7 @@ const roomOf = (run) => X.genRoom(run.mode, run.seed, run.room, run.gen);
 const upOf = (u, run) => run.up || u.mini.up;
 const bagCapOf = (u, run) => X.bagCap(upOf(u, run), run.pets);
 // défi du jour : score (salle atteinte) enregistré au fil de l'expédition
-const dailyRecord = (u, run, done) => { if (run.daily) daily.record(u, 'mini', run.daily, run.room, run.kills, done); };
+const dailyRecord = (u, run, done, now = Date.now()) => { if (run.daily) daily.record(u, 'mini', run.daily, run.room, run.kills, done, now); };
 const cartHere = (run) => !run.cart.back;
 const cartName = (run, cap) => (run.cart.skin === 'seau' ? (cap ? 'Le seau' : 'le seau') : cap ? 'La charrette' : 'la charrette');
 const petLoot = (run) => (run.pets || []).reduce((a, p) => a + (GD.petPower(p.kind, p.rarity).loot || 0), 0);
@@ -98,7 +98,7 @@ function newRoom(run, now) {
   return R;
 }
 // newRoom + score du défi du jour (u : joueur)
-function enterRoom(u, run, now) { const R = newRoom(run, now); dailyRecord(u, run, false); return R; }
+function enterRoom(u, run, now) { const R = newRoom(run, now); dailyRecord(u, run, false, now); return R; }
 
 /* opts.daily : défi du jour (définition GD.dailyDef(jour).mini + jour) — zone, graine, arme et héros imposés, sans énergie */
 function start(u, mode, gear, opts = {}) {
@@ -284,7 +284,7 @@ function applyReport(u, run, rep, rnd = Math.random, now = Date.now()) {
 }
 
 // Fin de l'expédition : mort (tout le non-renvoyé est perdu, sauf 25 % des ressources du sac) ou retour à la base
-function finish(u, m, run, dead, grantXp) {
+function finish(u, m, run, dead, grantXp, now = Date.now()) {
   const banked = addTot({ res: {}, tro: {} }, run.sent), lost = { res: {}, tro: {} }; // déjà renvoyé : à l'abri
   if (dead) {
     const sp = X.deathSplit(run.bag, X.hasPocket(upOf(u, run)));
@@ -303,7 +303,7 @@ function finish(u, m, run, dead, grantXp) {
   const levels = grantXp ? grantXp(u, run.xp) || 0 : 0;
   if (!run.daily) m.best[run.mode] = Math.max(m.best[run.mode] || 0, run.room); // le défi du jour ne compte pas pour les records
   const petUps = pets.afterRun(u, run);
-  dailyRecord(u, run, true);
+  dailyRecord(u, run, true, now);
   run.state = 'over';
   run.over = { dead, room: run.room, kills: run.kills, xp: run.xp, grelons: run.grelons, levels, banked, lost, petUps };
   log(run, dead ? 'Ton héros est tombé…' : 'De retour à la base !');
@@ -345,7 +345,7 @@ function act(u, body, opts = {}) {
   if (run.state === 'over') fail('L’expédition est terminée');
   applyReport(u, run, body.report, opts.rnd, now);
   if (a === 'sync') return run;
-  if (a === 'die') { run.hp = 0; finish(u, m, run, true, opts.grantXp); return run; }
+  if (a === 'die') { run.hp = 0; finish(u, m, run, true, opts.grantXp, now); return run; }
   if (a === 'reward') {
     if (run.state !== 'reward' || !run.rewards.includes(body.id)) fail('Récompense inconnue');
     const k = body.id, RW = MINI.ELITE_REWARDS[k];
@@ -384,7 +384,7 @@ function act(u, body, opts = {}) {
     if (!cartHere(run)) fail(`Il faut ${cartName(run)} pour rentrer`);
     const left = roomOf(run).mobs.filter((x) => !run.cur.killed.includes(x.i)).length;
     if (left) fail(`Élimine d’abord les monstres de la salle pour rentrer (encore ${left})`);
-    finish(u, m, run, false, opts.grantXp);
+    finish(u, m, run, false, opts.grantXp, now);
     return run;
   }
   if (a === 'exit') {

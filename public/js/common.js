@@ -84,5 +84,12 @@
     }
     frame();
   }
-  window.UI = { api, $, $$, el, toast, heroCanvas, ask, askText };
+  // Mode daltonien (réglage ⚙️ Affichage de la page joueur, html[data-cb="1"]) : la rareté est aussi indiquée
+  // par une forme et une lettre (GameData.RARITIES : sym, letter), en plus de sa couleur.
+  const cb = () => document.documentElement.dataset.cb === '1';
+  const rarText = (r, name) => {
+    const R = window.GameData && window.GameData.RARITIES[r];
+    return cb() && R ? `${R.sym} ${name}` : name;
+  };
+  window.UI = { api, $, $$, el, toast, heroCanvas, ask, askText, cb, rarText };
 })();
