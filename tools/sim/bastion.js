@@ -3,7 +3,7 @@
  * Bastion : un bot joue des parties complètes (moteur shared/bastion.js) et mesure la manche atteinte, les victoires,
  * la durée des vagues et les ressources restantes. Chaque vague est aussi rejouée comme le fait le serveur
  * (même état de départ) pour vérifier que le résultat est identique.
- *   node tools/sim/bastion.js [--zone=champ|foret|mine|tous] [--n=20] [--plans=aucun|zone|tous|catapulte,archers/elite…] [--meta=aucun|tiers|moitie|max] [--infini=40] [--detail]
+ *   node tools/sim/bastion.js [--zone=champ|foret|mine|tous] [--n=20] [--plans=aucun|zone|tous|catapulte,archers/elite…] [--meta=aucun|tiers|moitie|max] [--dur=1] [--infini=40] [--detail]
  *   node tools/sim/bastion.js --defi[=AAAA-MM-JJ] [--n=20] [--infini=80] → défis du jour (N jours : zone, carte, arsenal imposé, contrainte, vagues)
  * Le bot (joueur moyen) : scieries et carrières près des arbres et des rochers, marchés collés à la production,
  * tours sur les cases qui couvrent le plus de chemin, améliorations régulières, tour principale aux manches 4, 9, 15 et 22,
@@ -18,7 +18,8 @@ const BS = require('../../shared/bastion');
 const { args } = require('./lib');
 const A = args();
 const B = GD.BASTION;
-if (A.hp) B.HP_MUL = Number(A.hp); // essai d'une autre difficulté (PV des monstres × hp)
+// essai d'une autre difficulté : --dur=x multiplie l'écart de chaque réglage de BASTION.HARD (0 = difficulté d'origine, 1 = actuelle)
+if (A.dur !== undefined) for (const H of Object.values(B.HARD)) for (const k of Object.keys(H)) H[k] = 1 + (H[k] - 1) * Number(A.dur);
 const ZONES = !A.zone || A.zone === 'tous' ? Object.keys(B.ZONES) : [A.zone];
 const N = Number(A.n || 20), UNTIL = Number(A.infini || 0);
 // plans : aucun · zone (ceux de la zone et des zones précédentes, une progression normale) · tous · liste (catapulte,archers/elite…)

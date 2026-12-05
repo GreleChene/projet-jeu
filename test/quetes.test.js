@@ -234,7 +234,7 @@ test('défi du Bastion : arsenal imposé (le même pour tous), contraintes et va
   const wv = (id) => GD.dailyBastionRules({ rule: 'maigre', wave: id }).rules;
   assert.ok(BS.waveSpec('champ', 12, 5, wv('nuee').wv).length > BS.waveSpec('champ', 12, 5).length);
   assert.ok(BS.waveSpec('champ', 12, 5, wv('geants').wv).length < BS.waveSpec('champ', 12, 5).length);
-  assert.ok(Math.abs(BS.hpMul(BS.newGame('champ', 3, plans, wv('geants')), 9) - BS.hpMul(Nm, 9) / GD.BASTION.HP_MUL * 1.5) < 1e-9); // défi du jour : difficulté d'origine (sans HP_MUL)
+  assert.strictEqual(BS.hpMul(BS.newGame('champ', 3, plans, wv('geants')), 9), BS.hpMul(Nm, 9) * 1.5);
   const C = BS.newGame('champ', 3, plans, wv('cuirasses'));
   BS.launch(C); BS.launch(Nm);
   for (let i = 0; i < 80; i++) { BS.step(C); BS.step(Nm); }

@@ -553,17 +553,24 @@
     }
     return out;
   }
-  function hpMul(G, w) { const S = B.SCALE, x = w - 1; return (1 + S.hpLin * x + S.hpQuad * x * x) * (B.ZONES[G.zone] || B.ZONES.mine).hp * (G.rules ? 1 : B.HP_MUL || 1) * wvOf(G, 'hp'); } // défi du jour : difficulté d'origine (sans méta)
+  function hpMul(G, w) { const S = B.SCALE, x = w - 1; return (1 + S.hpLin * x + S.hpQuad * x * x) * (B.ZONES[G.zone] || B.ZONES.mine).hp * wvOf(G, 'hp'); }
+  // Difficulté d'un type de monstre (BASTION.HARD : hp, spd, leak, atk), adoucie par la Forge (« calme ») ; défi du jour : 1
+  function hard(G, role, k) {
+    if (G.rules) return 1;
+    const H = (B.HARD || {})[role] || {};
+    return (H[k] || 1) * (1 - mv(G, 'calme'));
+  }
   function makeMob(G, k, role, o) {
     const W = G.W, S = B.SCALE, x = W.w - 1, opt = o || {};
     const R = role === 'boss' ? B.BOSSES[k] : B.ROLES[role];
-    const max = Math.max(1, Math.round(opt.child ? opt.parentMax * B.SPLIT.hp : R.hp * hpMul(G, W.w) * (role === 'boss' ? wvOf(G, 'bossHp') : 1)));
+    const hd = (q) => hard(G, role, q);
+    const max = Math.max(1, Math.round(opt.child ? opt.parentMax * B.SPLIT.hp : R.hp * hpMul(G, W.w) * hd('hp') * (role === 'boss' ? wvOf(G, 'bossHp') : 1)));
     const m = {
       id: W.mid++, k, role, boss: role === 'boss', child: !!opt.child, fly: !!(opt.fly !== undefined ? opt.fly : R.fly), stealth: !!R.stealth,
-      d: opt.d || 0, x: 0, y: 0, seg: 0, hp: max, max, spd: R.spd * (opt.child ? B.SPLIT.spd : 1) * wvOf(G, 'spd'), armor: wvOf(G, 'armor', 0) ? Math.min(0.75, (R.armor || 0) + wvOf(G, 'armor', 0)) : R.armor || 0,
-      leak: opt.child ? B.SPLIT.leak : Math.max(1, Math.round(R.leak * (1 + S.leak * x))),
+      d: opt.d || 0, x: 0, y: 0, seg: 0, hp: max, max, spd: R.spd * (opt.child ? B.SPLIT.spd : 1) * wvOf(G, 'spd') * hd('spd'), armor: wvOf(G, 'armor', 0) ? Math.min(0.75, (R.armor || 0) + wvOf(G, 'armor', 0)) : R.armor || 0,
+      leak: opt.child ? B.SPLIT.leak : Math.max(1, Math.round(R.leak * (1 + S.leak * x) * hd('leak'))),
       gold: opt.child || opt.minion ? B.SPLIT.gold : Math.max(1, Math.round(R.gold * (1 + S.gold * x) * wvOf(G, 'gold'))),
-      atk: R.atk * (1 + S.atk * x), split: opt.child ? 0 : R.split || 0, heal: (R.heal || 0) * ((B.HEAL_MUL || {})[k] || 1),
+      atk: R.atk * (1 + S.atk * x) * hd('atk'), split: opt.child ? 0 : R.split || 0, heal: (R.heal || 0) * ((B.HEAL_MUL || {})[k] || 1),
       cd: 0, slowT: 0, slowP: 0, stunT: 0, markT: 0, markP: 0, burnT: 0, burnD: 0, blk: '', aSlow: 0, vuln: 0, seen: !R.stealth, ab: {}, reborn: false
     };
     if (m.boss) for (const [a, v] of Object.entries(R.abil || {})) if (v && v.every) m.ab[a] = v.every;
@@ -961,6 +968,6 @@
     rand, hash, clone, genMap, geo, place, newGame, cellAt, bAt, byId, inside, inTerritory, castleDist, castleMax, banned, offArsenal, territory, bldgMax,
     isUnlocked, canPay, canBuild, upgradeError, specError, sellValue, castleUpError, act, continueInfinite,
     stats, castleStats, synergiesOf, synergiesGiven, synLinks, preview, rallyCell, neighbors,
-    waveSpec, wavePreview, hpMul, launch, step, useAbility, runWave, income, info
+    waveSpec, wavePreview, hpMul, hard, launch, step, useAbility, runWave, income, info
   };
 });

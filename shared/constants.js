@@ -2112,8 +2112,19 @@
     // au total, toutes parties confondues ; un œuf de familier remplace le plan de ce gardien-là
     PLANS: { boss: 1, final: 2, firstWin: 1, capShare: [0.3, 0.3, 0.4] },
     EGG_CHANCE: 0.15,
-    // Difficulté générale : PV de tous les monstres × HP_MUL (relevée avec la méta-progression, qui la compense)
-    HP_MUL: 1.6,
+    // Difficulté (relevée avec la méta-progression, qui la compense), selon le type de monstre : PV, vitesse, dégâts à la
+    // tour principale quand il l'atteint (leak) et aux soldats / barricades (atk). Pas au défi du jour (difficulté d'origine).
+    // La Forge peut l'adoucir un peu (amélioration « calme » : −x % sur tout).
+    HARD: {
+      normal: { hp: 1.3, spd: 1.08, leak: 1.5, atk: 1.25 },
+      rapide: { hp: 1.2, spd: 1.12, leak: 1.5, atk: 1.2 },
+      blinde: { hp: 1.4, spd: 1.04, leak: 1.5, atk: 1.4 },
+      volant: { hp: 1.25, spd: 1.12, leak: 1.5, atk: 1 },
+      separateur: { hp: 1.35, spd: 1.06, leak: 1.5, atk: 1.2 },
+      soigneur: { hp: 1.25, spd: 1.08, leak: 1.5, atk: 1.2 },
+      camoufle: { hp: 1.25, spd: 1.1, leak: 1.35, atk: 1.2 },
+      boss: { hp: 1.45, spd: 1.06, leak: 1.3, atk: 1.3 }
+    },
     /* Méta-progression : les Runes 🔷, monnaie propre au Bastion (jamais au défi du jour), gagnées à chaque manche survécue
      * (wave), à chaque gardien vaincu (boss) et à la victoire (win), × le multiplicateur de la zone. Elles achètent des
      * améliorations permanentes (META), figées au début de chaque partie (G.meta) : la page et le rejeu du serveur les lisent
@@ -2131,7 +2142,8 @@
       startGold: { name: 'Trésor de guerre', icon: '🪙', per: 25, max: 8, cost: [6, 1.3], desc: 'Or au début de la partie', fmt: 'num' },
       waveGold: { name: 'Butin de guerre', icon: '💰', per: 0.06, max: 10, cost: [8, 1.25], desc: 'Or de fin de manche', fmt: 'pct' },
       prod: { name: 'Corporations', icon: '🪚', per: 0.05, max: 10, cost: [8, 1.25], desc: 'Production des bâtiments (bois, pierre, or)', fmt: 'pct' },
-      abil: { name: 'Maîtrise des capacités', icon: '✨', per: 0.06, max: 5, cost: [10, 1.35], desc: 'Recharge des capacités de la tour principale (plus courte)', fmt: 'pct' }
+      abil: { name: 'Maîtrise des capacités', icon: '✨', per: 0.06, max: 5, cost: [10, 1.35], desc: 'Recharge des capacités de la tour principale (plus courte)', fmt: 'pct', neg: true },
+      calme: { name: 'Sceau d’apaisement', icon: '🕊️', per: 0.02, max: 5, cost: [20, 1.35], desc: 'Baisse un peu la difficulté : PV, vitesse et dégâts des monstres', fmt: 'pct', neg: true }
     }
   };
   // Méta-progression : coût du prochain niveau d'une amélioration (lvl = niveau actuel), valeur de son effet, Runes d'une manche
@@ -2139,7 +2151,7 @@
   const bastionMetaVal = (meta, key) => { const M = BASTION.META[key], l = Math.max(0, Math.min(M ? M.max : 0, Math.floor(Number((meta || {})[key]) || 0))); return M ? l * M.per : 0; };
   function bastionMetaText(key, lvl) {
     const M = BASTION.META[key], v = lvl * M.per;
-    return M.fmt === 'pct' ? `${key === 'abil' ? '−' : '+'}${Math.round(v * 100)} %` : M.fmt === 'cell' ? `+${String(Math.round(v * 10) / 10).replace('.', ',')} case` : `+${v}`;
+    return M.fmt === 'pct' ? `${M.neg ? '−' : '+'}${Math.round(v * 100)} %` : M.fmt === 'cell' ? `+${String(Math.round(v * 10) / 10).replace('.', ',')} case` : `+${v}`;
   }
   // Runes gagnées en survivant à la manche w (gardien toutes les 10 manches, victoire à la manche WIN_WAVE), selon la zone
   function bastionRunes(zone, w, infinite) {

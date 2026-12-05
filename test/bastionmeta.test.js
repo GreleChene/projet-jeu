@@ -33,7 +33,14 @@ test('méta : données (coûts croissants, effets, Runes par manche)', () => {
   assert.strictEqual(GD.bastionRunes('champ', 30), B.RUNES.wave + B.RUNES.boss + B.RUNES.win, 'victoire');
   assert.strictEqual(GD.bastionRunes('champ', 30, true), B.RUNES.wave + B.RUNES.boss, 'pas de prime de victoire en mode infini');
   assert.ok(GD.bastionRunes('mine', 10) > GD.bastionRunes('foret', 10) && GD.bastionRunes('foret', 10) > GD.bastionRunes('champ', 10), 'zones plus dures = plus de Runes');
-  assert.ok(B.HP_MUL > 1, 'les monstres sont plus coriaces (compensé par la méta-progression)');
+  for (const [r, H] of Object.entries(B.HARD)) {
+    assert.ok(r === 'boss' || B.ROLES[r], r);
+    for (const k of ['hp', 'spd', 'leak', 'atk']) assert.ok(H[k] >= 1 && H[k] <= 1.6, `${r}.${k} : monstres plus forts, pas démesurés`);
+    assert.ok(H.hp > 1 && H.spd > 1 && H.leak > 1, `${r} : PV, vitesse et dégâts à la tour relevés`);
+  }
+  for (const r of Object.keys(B.ROLES)) assert.ok(B.HARD[r], `${r} : difficulté réglée`);
+  assert.ok(B.META.calme.max * B.META.calme.per <= 0.15, 'le sceau d’apaisement ne baisse la difficulté que légèrement');
+  assert.strictEqual(GD.bastionMetaText('calme', 2), '−4 %');
 });
 
 test('méta : effets dans la partie (tour principale, tours d’attaque, or, production, capacités) ; défi du jour sans méta', () => {
@@ -57,7 +64,24 @@ test('méta : effets dans la partie (tour principale, tours d’attaque, or, pro
   const Gd = BS.newGame(D.zone, D.seed, DR.plans, DR.rules, meta);
   assert.ok(!Gd.meta, 'pas de méta au défi du jour');
   const gm = BS.newGame(D.zone, D.seed);
-  assert.ok(Math.abs(BS.hpMul(gm, 10) / BS.hpMul({ ...gm, rules: {} }, 10) - B.HP_MUL) < 1e-9, 'difficulté relevée hors défi du jour');
+  assert.strictEqual(BS.hard(gm, 'blinde', 'hp'), B.HARD.blinde.hp, 'difficulté relevée hors défi du jour');
+  assert.strictEqual(BS.hard(Gd, 'blinde', 'hp'), 1, 'défi du jour : difficulté d’origine');
+});
+
+test('difficulté : PV, vitesse, dégâts à la tour et aux soldats selon le type de monstre ; le sceau d’apaisement l’adoucit', () => {
+  const mob = (G, role) => { BS.launch(G); for (let i = 0; i < 400 && !G.W.mobs.some((m) => m.role === role); i++) BS.step(G); return G.W.mobs.find((m) => m.role === role); };
+  const D = GD.dailyDef('2026-12-05').bastion, DR = GD.dailyBastionRules(D);
+  const base = { ...DR.rules, wv: null, only: null, ban: null, castleHp: null, castleLvl: null, noClear: false, noAbil: false, noSell: false, waveGold: null }; // règles neutres = difficulté d'origine
+  const mk = (rules, meta) => { const G = BS.newGame('champ', 31, [], rules, meta); G.wave = 0; return G; };
+  const o = mob(mk(base), 'normal'), n = mob(mk(null), 'normal'), c = mob(mk(null, { calme: 5 }), 'normal');
+  const H = B.HARD.normal, k = 1 - 5 * B.META.calme.per;
+  assert.strictEqual(n.max, Math.round(o.max * H.hp), 'PV');
+  assert.ok(Math.abs(n.spd - o.spd * H.spd) < 1e-9, 'vitesse');
+  assert.strictEqual(n.leak, Math.round(o.leak * H.leak), 'dégâts à la tour principale');
+  assert.ok(Math.abs(n.atk - o.atk * H.atk) < 1e-9, 'dégâts aux soldats et barricades');
+  assert.strictEqual(c.max, Math.round(o.max * H.hp * k), 'sceau : PV');
+  assert.ok(Math.abs(c.spd - o.spd * H.spd * k) < 1e-9, 'sceau : vitesse');
+  assert.ok(c.max < n.max && c.max > o.max, 'adoucie, mais toujours plus dure qu’avant');
 });
 
 test('méta : la vague rejouée par le serveur (avec améliorations) donne exactement le même résultat', () => {
@@ -86,7 +110,7 @@ test('méta (serveur) : Runes à chaque manche, achat dans la Forge, figées au 
   run.G.castle.hp = 1e9;
   bastion.launch(u, T); bastion.endWave(u, { now: T + 600e3, rnd: () => 0.5 });
   assert.strictEqual(u.bastion.runes, GD.bastionRunes('champ', 1), 'Runes de la manche 1');
-  run.G.wave = 9; bastion.launch(u, T); bastion.endWave(u, { now: T + 1800e3, rnd: () => 0.5 });
+  run.G.wave = 9; run.G.castle.hp = 1e9; bastion.launch(u, T); bastion.endWave(u, { now: T + 1800e3, rnd: () => 0.5 });
   const got = GD.bastionRunes('champ', 1) + GD.bastionRunes('champ', 10);
   assert.strictEqual(u.bastion.runes, got, '+ gardien');
   assert.strictEqual(run.runes, got);
