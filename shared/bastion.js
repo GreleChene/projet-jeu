@@ -209,7 +209,7 @@
     const R = rules ? {
       id: rules.id || null, wave: rules.wave || null, ban: (rules.ban || []).slice(), only: rules.only ? rules.only.slice() : null,
       castleHp: rules.castleHp || 1, castleLvl: rules.castleLvl || 0, noClear: !!rules.noClear, noAbil: (rules.noAbil || []).slice(),
-      noSell: !!rules.noSell, waveGold: rules.waveGold || 1, wv: rules.wv ? { ...rules.wv } : null
+      noSell: !!rules.noSell, waveGold: rules.waveGold || 1, wv: rules.wv ? { ...rules.wv } : null, hard: !!rules.hard
     } : null;
     const G = {
       v: 1, zone, seed: seed >>> 0, wave: 0, phase: 'build', infinite: false,
@@ -220,7 +220,8 @@
       st: { kills: 0, built: 0, cleared: 0, leaked: 0, gold: 0, syn: 0 }, last: null
     };
     if (R) G.rules = R;
-    if (meta && !R) { // améliorations permanentes (niveaux entiers bornés)
+    if (R) meta = rules.meta || null; // défi du jour : la Forge du jour, la même pour tous (jamais celle du joueur)
+    if (meta) { // améliorations permanentes (niveaux entiers bornés)
       const M = {};
       for (const k of Object.keys(B.META)) { const l = Math.max(0, Math.min(B.META[k].max, Math.floor(Number(meta[k]) || 0))); if (l) M[k] = l; }
       if (Object.keys(M).length) { G.meta = M; G.res.or += mv(G, 'startGold'); }
@@ -556,7 +557,7 @@
   function hpMul(G, w) { const S = B.SCALE, x = w - 1; return (1 + S.hpLin * x + S.hpQuad * x * x) * (B.ZONES[G.zone] || B.ZONES.mine).hp * wvOf(G, 'hp'); }
   // Difficulté d'un type de monstre (BASTION.HARD : hp, spd, leak, atk), adoucie par la Forge (« calme ») ; défi du jour : 1
   function hard(G, role, k) {
-    if (G.rules) return 1;
+    if (G.rules && !G.rules.hard) return 1; // défi du jour sans Forge du jour : difficulté d'origine
     const H = (B.HARD || {})[role] || {};
     return (H[k] || 1) * (1 - mv(G, 'calme'));
   }

@@ -43,7 +43,7 @@ test('méta : données (coûts croissants, effets, Runes par manche)', () => {
   assert.strictEqual(GD.bastionMetaText('calme', 2), '−4 %');
 });
 
-test('méta : effets dans la partie (tour principale, tours d’attaque, or, production, capacités) ; défi du jour sans méta', () => {
+test('méta : effets dans la partie (tour principale, tours d’attaque, or, production, capacités) ', () => {
   const meta = { castleHp: 5, castleDmg: 4, archers: 3, rate: 2, range: 2, startGold: 2, waveGold: 5, prod: 4, abil: 2, inconnu: 9 };
   const G0 = BS.newGame('champ', 77), G = BS.newGame('champ', 77, [], null, meta);
   assert.ok(!G.meta.inconnu, 'clé inconnue ignorée');
@@ -59,19 +59,24 @@ test('méta : effets dans la partie (tour principale, tours d’attaque, or, pro
   assert.ok(Math.abs(s.range - s0.range - 2 * B.META.range.per) < 1e-9, 'portée');
   assert.ok(BS.income(G, 5).inc.or > BS.income(G0, 5).inc.or, 'or de fin de manche');
   assert.ok(Math.abs(BS.abilCd(G, 'pluie') - B.ABILITIES.pluie.cd * (1 - 2 * B.META.abil.per)) < 1e-9, 'recharge des capacités');
-  // défi du jour : les règles du jour passent avant, sans méta et à la difficulté d'origine
+  // défi du jour : la Forge du jour remplace celle du joueur
   const D = GD.dailyDef('2026-12-05').bastion, DR = GD.dailyBastionRules(D);
   const Gd = BS.newGame(D.zone, D.seed, DR.plans, DR.rules, meta);
-  assert.ok(!Gd.meta, 'pas de méta au défi du jour');
+  assert.deepStrictEqual(Gd.meta, D.forge, 'Forge du jour, pas celle du joueur');
   const gm = BS.newGame(D.zone, D.seed);
   assert.strictEqual(BS.hard(gm, 'blinde', 'hp'), B.HARD.blinde.hp, 'difficulté relevée hors défi du jour');
-  assert.strictEqual(BS.hard(Gd, 'blinde', 'hp'), 1, 'défi du jour : difficulté d’origine');
+  assert.strictEqual(BS.hard(Gd, 'blinde', 'hp'), B.HARD.blinde.hp * (1 - BS.mv(Gd, 'calme')), 'défi du jour : même difficulté');
+  // défi créé avant la Forge du jour (gardé dans la base) : ni Forge, ni difficulté relevée
+  const old = { ...D }; delete old.forge;
+  const OR = GD.dailyBastionRules(old), Go = BS.newGame(D.zone, D.seed, OR.plans, OR.rules, meta);
+  assert.ok(!Go.meta);
+  assert.strictEqual(BS.hard(Go, 'blinde', 'hp'), 1);
 });
 
 test('difficulté : PV, vitesse, dégâts à la tour et aux soldats selon le type de monstre ; le sceau d’apaisement l’adoucit', () => {
   const mob = (G, role) => { BS.launch(G); for (let i = 0; i < 400 && !G.W.mobs.some((m) => m.role === role); i++) BS.step(G); return G.W.mobs.find((m) => m.role === role); };
   const D = GD.dailyDef('2026-12-05').bastion, DR = GD.dailyBastionRules(D);
-  const base = { ...DR.rules, wv: null, only: null, ban: null, castleHp: null, castleLvl: null, noClear: false, noAbil: false, noSell: false, waveGold: null }; // règles neutres = difficulté d'origine
+  const base = { ...DR.rules, wv: null, only: null, ban: null, castleHp: null, castleLvl: null, noClear: false, noAbil: false, noSell: false, waveGold: null, meta: null, hard: false }; // règles neutres = difficulté d'origine
   const mk = (rules, meta) => { const G = BS.newGame('champ', 31, [], rules, meta); G.wave = 0; return G; };
   const o = mob(mk(base), 'normal'), n = mob(mk(null), 'normal'), c = mob(mk(null, { calme: 5 }), 'normal');
   const H = B.HARD.normal, k = 1 - 5 * B.META.calme.per;
@@ -82,6 +87,22 @@ test('difficulté : PV, vitesse, dégâts à la tour et aux soldats selon le typ
   assert.strictEqual(c.max, Math.round(o.max * H.hp * k), 'sceau : PV');
   assert.ok(Math.abs(c.spd - o.spd * H.spd * k) < 1e-9, 'sceau : vitesse');
   assert.ok(c.max < n.max && c.max > o.max, 'adoucie, mais toujours plus dure qu’avant');
+});
+
+test('défi du jour : Forge du jour tirée par la graine, la même pour tous, dans le budget, utile à l’arsenal', () => {
+  for (let i = 0; i < 40; i++) {
+    const day = GD.dayOfNum(GD.dayNum('2026-12-05') + i), D = GD.dailyDef(day).bastion;
+    assert.deepStrictEqual(GD.dailyDef(day).bastion.forge, D.forge, 'déterministe');
+    let spent = 0;
+    const types = D.arsenal.map((k) => k.split('/')[0]);
+    for (const [k, l] of Object.entries(D.forge)) {
+      const M = B.META[k];
+      assert.ok(M && l >= 1 && l <= M.max, `${day} : ${k}`);
+      if (M.dmg) assert.ok(types.includes(M.dmg), `${day} : ${k} seulement si la tour est dans l’arsenal`);
+      for (let j = 0; j < l; j++) spent += GD.bastionMetaCost(k, j);
+    }
+    assert.ok(spent <= GD.DAILY.BASTION_FORGE && spent > GD.DAILY.BASTION_FORGE - 80, `${day} : budget utilisé (${spent})`);
+  }
 });
 
 test('méta : la vague rejouée par le serveur (avec améliorations) donne exactement le même résultat', () => {
@@ -136,11 +157,12 @@ test('méta (serveur) : Runes à chaque manche, achat dans la Forge, figées au 
   for (let i = 1; i < B.META.castleHp.max; i++) bastion.buyMeta(u, 'castleHp');
   assert.throws(() => bastion.buyMeta(u, 'castleHp'), /maximum/);
   bastion.act(u, 'abandon', { grantXp: () => 0 }); bastion.act(u, 'close');
-  // défi du jour : ni méta ni Runes
+  // défi du jour : la Forge du jour (pas celle du joueur), pas de Runes
   const runes = u.bastion.runes, day = GD.parisDay(T + 9e6);
   const D = GD.dailyDef(day).bastion;
   const run3 = bastion.start(u, null, { now: T + 9e6, rnd: () => 0.5, daily: { ...D, day } });
-  assert.ok(!run3.G.meta, 'pas d’amélioration au défi du jour');
+  assert.deepStrictEqual(run3.G.meta, D.forge, 'Forge du jour, pas les améliorations du joueur');
+  assert.ok(run3.G.rules.hard, 'même difficulté que le Bastion');
   run3.G.castle.hp = 1e9; bastion.launch(u, T + 9e6); bastion.endWave(u, { now: T + 9e6 + 600e3 });
   assert.strictEqual(u.bastion.runes, runes, 'pas de Runes au défi du jour');
 });

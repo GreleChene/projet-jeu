@@ -137,6 +137,13 @@
           el('div', {}, el('div', { class: 'dj-arn' }, T.name), S ? el('div', { class: 'tiny muted' }, `${S.icon} ${S.name}`) : ''));
       })));
   }
+  // Forge du jour : améliorations de la Forge du bastion imposées, les mêmes pour tout le monde
+  function forgeList(forge) {
+    const keys = Object.keys(B.META).filter((k) => forge && forge[k]);
+    if (!keys.length) return '';
+    return el('div', { class: 'dj-arsenal' }, el('div', { class: 'small' }, el('b', {}, '⚒️ Forge du jour'), el('span', { class: 'muted' }, ' — les mêmes améliorations pour tout le monde (les tiennes ne comptent pas)')),
+      el('div', { class: 'dj-tags' }, ...keys.map((k) => { const M = B.META[k]; return el('span', { class: 'chip', title: `${M.name} — ${M.desc} (niveau ${forge[k]} / ${M.max})` }, `${M.icon} ${M.name} ${GD.bastionMetaText(k, forge[k])}`); })));
+  }
   function challengeCard(kind) {
     const def = D.def[kind], played = D.played[kind], running = D.running && D.running[kind], my = D.boards[kind].me;
     let head, lines;
@@ -155,7 +162,8 @@
         el('div', { class: 'dj-tags' }, el('span', { class: 'chip gold', title: R.desc }, `${R.icon} ${R.name}`), Wv ? el('span', { class: 'chip', title: Wv.desc }, `${Wv.icon} ${Wv.name}`) : ''),
         el('ul', { class: 'small dj-rules' }, el('li', {}, el('b', {}, 'Contrainte : '), R.desc), Wv ? el('li', {}, el('b', {}, 'Vagues : '), Wv.desc) : ''),
         arsenalList(def.arsenal || []),
-        el('p', { class: 'tiny muted' }, 'Même carte et même arsenal pour tout le monde, quels que soient tes plans. Récompense de la partie : l’XP des manches (ni plans, ni œufs). Le mode infini compte pour le classement.')
+        forgeList(def.forge),
+        el('p', { class: 'tiny muted' }, 'Même carte, même arsenal et même Forge pour tout le monde, quels que soient tes plans et tes améliorations. Récompense de la partie : l’XP des manches (ni plans, ni œufs). Le mode infini compte pour le classement.')
       ];
     }
     const status = running ? el('button', { class: 'primary', onclick: () => $(`#tabs [data-tab="${kind}"]`).click() }, '▶️ Reprendre le défi')

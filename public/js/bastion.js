@@ -255,7 +255,7 @@
           el('span', { class: 'chip bs-runes', title: `${B.RUNES.name} : méta-progression du Bastion (Forge du bastion)` }, `${B.RUNES.icon} ${S.runes || 0} ${B.RUNES.name}`),
           el('span', { class: 'chip' }, `📜 ${S.unlocked.length} / ${GD.bastionPlanKeys().length} plans`),
           el('span', { class: 'chip' }, `🎮 ${S.games} partie${S.games > 1 ? 's' : ''}`))),
-      el('div', { class: 'panel row bs-daily' }, el('span', {}, '📅 Chaque jour, un défi du Bastion : même carte et même arsenal (bâtiments imposés) pour tout le monde, avec une contrainte et des vagues du jour. Gratuit, un essai par jour.'),
+      el('div', { class: 'panel row bs-daily' }, el('span', {}, '📅 Chaque jour, un défi du Bastion : même carte, même arsenal (bâtiments imposés) et mêmes améliorations de la Forge pour tout le monde, avec une contrainte et des vagues du jour. Gratuit, un essai par jour.'),
         el('span', { class: 'spacer' }), el('button', { class: 'small', onclick: () => $('#tabs [data-tab="daily"]').click() }, 'Voir le défi du jour')),
       el('div', { class: 'grid three' }, ...cards),
       forgePanel(),
@@ -291,7 +291,7 @@
     return el('div', { class: 'panel', id: 'bsForge' },
       el('div', { class: 'row' }, el('h2', { style: 'margin:0' }, '⚒️ Forge du bastion'), el('span', { class: 'spacer' }),
         el('span', { class: 'chip' }, `⚒️ ${levels} / ${total} niveaux`), el('span', { class: 'chip bs-runes' }, `${R.icon} ${runes} ${R.name}`)),
-      el('p', { class: 'small muted' }, `Chaque manche survécue rapporte des ${R.name} ${R.icon} (${R.wave} par manche, +${R.boss} par gardien, +${R.win} pour la victoire ; ×${String(R.zone.foret).replace('.', ',')} dans la Forêt, ×${R.zone.mine} dans la Caverne), versées tout de suite, même si la partie est perdue ensuite. Elles achètent des améliorations permanentes pour toutes tes parties, à partir de la suivante. Le défi du jour n’en rapporte pas et ne les utilise pas (le même pour tout le monde).`),
+      el('p', { class: 'small muted' }, `Chaque manche survécue rapporte des ${R.name} ${R.icon} (${R.wave} par manche, +${R.boss} par gardien, +${R.win} pour la victoire ; ×${String(R.zone.foret).replace('.', ',')} dans la Forêt, ×${R.zone.mine} dans la Caverne), versées tout de suite, même si la partie est perdue ensuite. Elles achètent des améliorations permanentes pour toutes tes parties, à partir de la suivante. Le défi du jour n’en rapporte pas et impose sa propre « Forge du jour », la même pour tout le monde (tes améliorations n’y comptent pas).`),
       S.run && !S.run.over && !S.run.daily ? el('p', { class: 'small bs-lock' }, '⏳ Une partie est en cours : ce que tu achètes maintenant s’appliquera à la prochaine.') : '',
       el('div', { class: 'bs-forge' }, ...items));
   }
@@ -362,6 +362,8 @@
       el('p', { class: 'small muted' }, 'Le même pour tout le monde, quels que soient tes plans : seuls ces bâtiments, chacun avec une seule spécialisation.'),
       el('ul', { class: 'small' }, el('li', {}, el('b', {}, `${rule.icon} ${rule.name} : `), rule.desc), wv ? el('li', {}, el('b', {}, `${wv.icon} ${wv.name} : `), wv.desc) : ''),
       el('div', { class: 'bs-atelier' }, ...rows),
+      G.meta ? el('p', { class: 'small' }, el('b', {}, '⚒️ Forge du jour'), ' (la même pour tout le monde) : ',
+        Object.keys(B.META).filter((k) => G.meta[k]).map((k) => `${B.META[k].icon} ${B.META[k].name} ${GD.bastionMetaText(k, G.meta[k])}`).join(' · ')) : '',
       el('div', { class: 'mini-panel-btns' }, el('span', { class: 'spacer' }), el('button', { class: 'primary', onclick: closeOverlay }, 'Fermer'))], true);
   }
   // confirmation affichée dans la partie (elle suit la rotation du mode paysage)

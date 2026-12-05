@@ -976,6 +976,10 @@
      * imposés, quels que soient les plans du joueur —, plus une contrainte et des vagues du jour.
      * Arsenal (7 bâtiments) : scierie et carrière toujours, 2 bâtiments d'attaque (dont au moins une tour qui touche les
      * volants : archers ou mage), 2 de support et 1 « bonus » (ferme ou richesse) ; une seule spécialisation chacun. */
+    // Forge du jour : améliorations de la Forge du bastion imposées (les mêmes pour tous, celles du joueur ne comptent pas),
+    // achetées au hasard (graine du jour) avec ce budget de Runes ; les dégâts d'une tour seulement si elle est dans l'arsenal.
+    // Avec elle, le défi a la difficulté normale du Bastion (BASTION.HARD).
+    BASTION_FORGE: 320,
     BASTION_ARSENAL: { always: ['scierie', 'carriere'], air: ['archers', 'mage'], attaque: 2, support: 2, extra: ['ferme', 'marche', 'banque', 'taverne', 'mine_or'] },
     BASTION_RULES: [
       { id: 'maigre', icon: '🪙', name: 'Trésor maigre', desc: 'Moins d’or au départ : 140 au lieu de 200.', start: { or: 140 } },
@@ -1013,10 +1017,19 @@
     const ofCat = (cat) => Object.keys(Bd).filter((t) => Bd[t].cat === cat);
     take(A.air, 1); take(ofCat('attaque'), A.attaque - 1); take(ofCat('support'), A.support); take(A.extra, 1);
     const arsenal = types.map((t) => `${t}/${pick(Object.keys(Bd[t].specs), rb)}`);
+    // Forge du jour (tirage à part : ne change pas les autres graines)
+    const rf = seededRand('defi-forge:' + day), forge = {};
+    const keys = Object.keys(BASTION.META).filter((k) => !BASTION.META[k].dmg || types.includes(BASTION.META[k].dmg));
+    for (let budget = DAILY.BASTION_FORGE; ;) {
+      const ok = keys.filter((k) => { const c = bastionMetaCost(k, forge[k] || 0); return c !== null && c <= budget; });
+      if (!ok.length) break;
+      const k = ok[Math.floor(rf() * ok.length)];
+      budget -= bastionMetaCost(k, forge[k] || 0); forge[k] = (forge[k] || 0) + 1;
+    }
     return {
       day,
       mini: { mode: modes[((n % modes.length) + modes.length) % modes.length], weapon, mod: mod.id, seed: Math.floor(rnd() * 1e9) },
-      bastion: { zone: zones[(((n + 1) % zones.length) + zones.length) % zones.length], rule: rule.id, wave: wave.id, arsenal, seed: Math.floor(rnd() * 2147483647) >>> 0 }
+      bastion: { zone: zones[(((n + 1) % zones.length) + zones.length) % zones.length], rule: rule.id, wave: wave.id, arsenal, forge, seed: Math.floor(rnd() * 2147483647) >>> 0 }
     };
   }
   const dailyMod = (id) => DAILY.MINI_MODS.find((m) => m.id === id) || DAILY.MINI_MODS[0];
@@ -1031,6 +1044,7 @@
     if (Wv) { rules.wv = { ...Wv }; for (const k of ['id', 'icon', 'name', 'desc']) delete rules.wv[k]; }
     if (ars.length) rules.only = ars.map((k) => k.split('/')[0]);
     const plans = ars.flatMap((k) => { const t = k.split('/')[0]; return (BASTION.BUILDINGS[t] || {}).plan ? [t, k] : [k]; });
+    if (def.forge) { rules.meta = { ...def.forge }; rules.hard = true; } // Forge du jour + difficulté normale (défis créés avant : ni l'une ni l'autre)
     return { rules, plans };
   }
 
