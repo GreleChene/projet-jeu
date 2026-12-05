@@ -5,7 +5,7 @@
  *
  *   node tools/captures.js stream [--manche=3] [--bots=8] [--classes=chevalier,dompteur] [--niveau=20]
  *       → captures/stream-calme.png (préparation) puis captures/stream-vague.png (pendant la vague)
- *   node tools/captures.js joueur [--onglet=hero] [--niveau=35] [--classe=glace] [--mobile]
+ *   node tools/captures.js joueur [--onglet=hero] [--niveau=35] [--classe=glace] [--runes=300] [--mobile]
  *       → captures/joueur-<onglet>.png (page entière)
  *
  * Playwright doit être installé (npm i -D playwright puis npx playwright install chromium, si besoin).
@@ -66,6 +66,7 @@ function startServer() {
       const u = Object.values(data.users).find((x) => x.pseudo === 'Capture');
       u.level = Number(A.niveau || 35);
       if (A.classe) u.cls = A.classe;
+      if (A.runes) u.bastion = { ...(u.bastion || {}), runes: Number(A.runes), meta: { castleHp: 3, archers: 2, rate: 1, startGold: 1 } }; // Forge du bastion déjà entamée
       fs.writeFileSync(DB, JSON.stringify(data));
       srv = startServer(); await wait(1500);
       await ctx.request.post(U + '/api/login', { data: { pseudo: 'Capture', password: 'motdepasse1' } });

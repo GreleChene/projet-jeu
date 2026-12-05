@@ -2111,8 +2111,41 @@
     // capShare : part des plans de la zone que chaque gardien (manche 10, 20, 30 — puis à nouveau en mode infini) peut donner
     // au total, toutes parties confondues ; un œuf de familier remplace le plan de ce gardien-là
     PLANS: { boss: 1, final: 2, firstWin: 1, capShare: [0.3, 0.3, 0.4] },
-    EGG_CHANCE: 0.15
+    EGG_CHANCE: 0.15,
+    // Difficulté générale : PV de tous les monstres × HP_MUL (relevée avec la méta-progression, qui la compense)
+    HP_MUL: 1.6,
+    /* Méta-progression : les Runes 🔷, monnaie propre au Bastion (jamais au défi du jour), gagnées à chaque manche survécue
+     * (wave), à chaque gardien vaincu (boss) et à la victoire (win), × le multiplicateur de la zone. Elles achètent des
+     * améliorations permanentes (META), figées au début de chaque partie (G.meta) : la page et le rejeu du serveur les lisent
+     * dans l'état de la partie. per : effet par niveau ; cost : [base, croissance] → base × croissance^niveau actuel. */
+    RUNES: { name: 'Runes', icon: '🔷', wave: 1, boss: 5, win: 20, zone: { champ: 1, foret: 1.5, mine: 2 } },
+    META: {
+      castleHp: { name: 'Murailles', icon: '🏰', per: 0.08, max: 10, cost: [8, 1.25], desc: 'PV de la tour principale', fmt: 'pct' },
+      castleDmg: { name: 'Baliste royale', icon: '🎯', per: 0.1, max: 10, cost: [8, 1.25], desc: 'Dégâts de la tour principale et de ses capacités', fmt: 'pct' },
+      archers: { name: 'Flèches d’acier', icon: '🏹', per: 0.06, max: 10, cost: [6, 1.25], desc: 'Dégâts des tours d’archers', fmt: 'pct', dmg: 'archers' },
+      catapulte: { name: 'Boulets de fonte', icon: '☄️', per: 0.06, max: 10, cost: [6, 1.25], desc: 'Dégâts des catapultes', fmt: 'pct', dmg: 'catapulte' },
+      mage: { name: 'Grimoires anciens', icon: '🔮', per: 0.06, max: 10, cost: [6, 1.25], desc: 'Dégâts des tours de mage', fmt: 'pct', dmg: 'mage' },
+      caserne: { name: 'Entraînement', icon: '🛡️', per: 0.06, max: 10, cost: [6, 1.25], desc: 'Dégâts et PV des soldats de la caserne', fmt: 'pct', dmg: 'caserne' },
+      rate: { name: 'Cadence de tir', icon: '⚡', per: 0.03, max: 10, cost: [10, 1.25], desc: 'Vitesse d’attaque des bâtiments d’attaque', fmt: 'pct' },
+      range: { name: 'Longue-vue', icon: '🔭', per: 0.1, max: 5, cost: [12, 1.35], desc: 'Portée des bâtiments d’attaque (en cases)', fmt: 'cell' },
+      startGold: { name: 'Trésor de guerre', icon: '🪙', per: 25, max: 8, cost: [6, 1.3], desc: 'Or au début de la partie', fmt: 'num' },
+      waveGold: { name: 'Butin de guerre', icon: '💰', per: 0.06, max: 10, cost: [8, 1.25], desc: 'Or de fin de manche', fmt: 'pct' },
+      prod: { name: 'Corporations', icon: '🪚', per: 0.05, max: 10, cost: [8, 1.25], desc: 'Production des bâtiments (bois, pierre, or)', fmt: 'pct' },
+      abil: { name: 'Maîtrise des capacités', icon: '✨', per: 0.06, max: 5, cost: [10, 1.35], desc: 'Recharge des capacités de la tour principale (plus courte)', fmt: 'pct' }
+    }
   };
+  // Méta-progression : coût du prochain niveau d'une amélioration (lvl = niveau actuel), valeur de son effet, Runes d'une manche
+  const bastionMetaCost = (key, lvl) => { const M = BASTION.META[key]; return !M || lvl >= M.max ? null : Math.round(M.cost[0] * Math.pow(M.cost[1], lvl)); };
+  const bastionMetaVal = (meta, key) => { const M = BASTION.META[key], l = Math.max(0, Math.min(M ? M.max : 0, Math.floor(Number((meta || {})[key]) || 0))); return M ? l * M.per : 0; };
+  function bastionMetaText(key, lvl) {
+    const M = BASTION.META[key], v = lvl * M.per;
+    return M.fmt === 'pct' ? `${key === 'abil' ? '−' : '+'}${Math.round(v * 100)} %` : M.fmt === 'cell' ? `+${String(Math.round(v * 10) / 10).replace('.', ',')} case` : `+${v}`;
+  }
+  // Runes gagnées en survivant à la manche w (gardien toutes les 10 manches, victoire à la manche WIN_WAVE), selon la zone
+  function bastionRunes(zone, w, infinite) {
+    const R = BASTION.RUNES, z = R.zone[zone] || 1;
+    return Math.round((R.wave + (w % 10 === 0 ? R.boss : 0) + (w === BASTION.WIN_WAVE && !infinite ? R.win : 0)) * z);
+  }
   // prix d'une partie de Bastion dans une zone, et Grêlons rendus en atteignant la manche REFUND_WAVE (arrondi en faveur du joueur)
   const bastionPrice = (zone) => BASTION.PRICE[zone] || BASTION.PRICE.champ;
   const bastionRefund = (price) => Math.ceil(price * BASTION.REFUND_PART);
@@ -2431,6 +2464,9 @@
   achSeries('bastion', 'bastionBuilt', '🔨', (n) => `Construis ${nfmt(n)} bâtiments au Bastion`, [[100, 'Chantier', 'Maçon'], [1000, 'Grands travaux', 'Bâtisseur de cités']]);
   achSeries('bastion', 'bastionKills', '🏹', (n) => `Vaincs ${nfmt(n)} monstres au Bastion`, [[1000, 'Rempart', 'Briseur de vagues'], [10000, 'Muraille', 'Muraille vivante']]);
   achSeries('bastion', 'bastionPlans', '📜', (n) => `Gagne ${n} plans au Bastion`, [[10, 'Collection de plans', 'Ingénieur'], [40, 'Bibliothèque d’ingénieur', 'Grand ingénieur']]);
+  achSeries('bastion', 'bastionRunes', '🔷', (n) => `Gagne ${nfmt(n)} Runes au Bastion`, [[200, 'Graveur de runes', 'Graveur de runes'], [1000, 'Runes anciennes', 'Gardien des runes'], [3000, 'Pierre de rune', 'Maître runique']]);
+  const META_LEVELS = Object.values(BASTION.META).reduce((a, m) => a + m.max, 0); // tous les niveaux de toutes les améliorations
+  achSeries('bastion', 'bastionMeta', '⚒️', (n) => (n >= META_LEVELS ? 'Achète tous les niveaux de toutes les améliorations du Bastion' : `Achète ${n} niveaux d’améliorations du Bastion`), [[10, 'Premières fortifications', 'Fortificateur'], [40, 'Bastion aguerri', 'Architecte militaire'], [META_LEVELS, 'Citadelle imprenable', 'Seigneur de la citadelle']]);
   achSeries('bastion', 'bastionSynergy', '🔗', (n) => `Fais fonctionner ${n} synergies en même temps au Bastion`, [[12, 'Tout est lié', 'Urbaniste']]);
   // divers
   achSeries('divers', 'chatMsgs', '💬', (n) => (n === 1 ? 'Envoie un message dans la salle du Conseil' : `Envoie ${nfmt(n)} messages dans la salle du Conseil`),
@@ -2480,5 +2516,5 @@
     r.egg ? `${r.egg} œuf${r.egg > 1 ? 's' : ''} mystère` : '', r.petEgg ? `${r.petEgg} œuf${r.petEgg > 1 ? 's' : ''} de familier` : '',
     r.energy ? `${r.energy} énergie ⚡` : ''].filter(Boolean).join(' + ');
 
-  return { COMBO, COMBOS, COMBO_IDS, comboOf, combosFor, TWISTS, TWIST_IDS, isTwist, pickTwist, MVP, BETS, QUESTS, questDef, DAILY, dailyDef, dailyMod, dailyRule, dailyWave, dailyBastionRules, parisDay, parisWeek, dayNum, dayOfNum, msToParisMidnight, msToParisMonday, seededRand, BASTION, bastionPrice, bastionRefund, bastionCost, bastionCostText, bastionXp, bastionPlanZone, bastionPlanName, bastionPlanKeys, ACH_CATS, ACHIEVEMENTS, COLLECTION_SIZE, achRewardText, bastionBossCap, miniCostText, isTrophyCost, miniGrelons, WARDROBE, wardrobeItem, wardrobeSeason, wardrobeCount, wardrobeCos, miniRoomInfo, miniToolLvl, miniHarvestCap, miniWeapon, miniWeaponUnlocked, miniArmory, miniUnlockText, miniStockOf, miniCanPay, PETS, petPower, petMaxHp, petStage, petName, petSprite, petFxText, MINI, miniStats, miniUpgradeCost, miniUpgradeIds, miniJackpotMul, miniDecor, RESOURCES, RES_IDS, TOWER_RES, HARVEST, upgradeResCost, canPay, costText, TOWER_SPECS, WALLS, passiveLines, summonEffects, SUMMON_EVERY, SUMMON_RESPAWN, SUMMON_SECOND_RANK, POST_ULT, SUMMONS, SUMMON_CAP, SUMMON_CAP_MAX, SUMMON_RANK_POWER, requiredRank, summonRanks, summonText, ultUnlocked, SKILL_MODS, bonusText, isConsumable, setSize, BUILDING_VARIANTS, MODES, DIFFICULTIES, equivalentWave, eraFor, HOUSE_RESPEC_REFUND, houseSpent, HOUSE_UPGRADES, HOUSE_SPECIALS, houseCost, houseOf, houseHp, houseHeal, houseSpecial, placeBuilding, SKILLS, SKILL_TREE, INITIATION, startedBranch, SKILL_MAX_RANK, skillsOfFamily, skillPoints, skillBonus, BUILDINGS, buildingPos, BALANCE, NET, WORLD, PALETTE, CLASSES, BASE_CLASSES, CLASS_IDS, specsOf, PROGRESSION, ATTRIBUTES, ATTR_IDS, emptyAttrs, computeStats, familyOf, SLOTS, SLOT_NAMES, RARITIES, rarMark, rollRarity, GLACONS, recycleValue, SETS, TEMPLATES, STAT_NAMES, canUse, itemStats, itemName, gearFor, setBonuses, itemLook, WEAPON_METAL, SET_SLOTS, SET_JEWELS, SHARDS, TRASH, GUIDE, FORGE, forgeCost, forgeShardsSpent, recycleShards, FUSION, BOSS_LOOT, STAT_WEIGHT, SLOT_BUDGET, AFFIXES, AFFIX_COUNT, JEWEL_AFFIX_COUNT, JEWEL_AFFIX_MUL, rollAffixes, itemAffixes, lineMul, forgeLines, itemPower, setTemplates, rollBossItem, BOSS_PHASE, AI_OPTIONS, DEFAULT_AI, CONTROL, harvestPrio, sectorOf, AUTO_EVERY, autoSlots, nextAutoSlot, hhmm, CHAT, LOOK_OPTIONS, DEFAULT_LOOK, randomLook, sanitizeLook, MOBS, MOB_IDS, BOSS_WAVES, UPGRADES, ERAS, eraOfWave };
+  return { COMBO, COMBOS, COMBO_IDS, comboOf, combosFor, TWISTS, TWIST_IDS, isTwist, pickTwist, MVP, BETS, QUESTS, questDef, DAILY, dailyDef, dailyMod, dailyRule, dailyWave, dailyBastionRules, parisDay, parisWeek, dayNum, dayOfNum, msToParisMidnight, msToParisMonday, seededRand, BASTION, bastionPrice, bastionRefund, bastionMetaCost, bastionMetaVal, bastionMetaText, bastionRunes, bastionCost, bastionCostText, bastionXp, bastionPlanZone, bastionPlanName, bastionPlanKeys, ACH_CATS, ACHIEVEMENTS, COLLECTION_SIZE, achRewardText, bastionBossCap, miniCostText, isTrophyCost, miniGrelons, WARDROBE, wardrobeItem, wardrobeSeason, wardrobeCount, wardrobeCos, miniRoomInfo, miniToolLvl, miniHarvestCap, miniWeapon, miniWeaponUnlocked, miniArmory, miniUnlockText, miniStockOf, miniCanPay, PETS, petPower, petMaxHp, petStage, petName, petSprite, petFxText, MINI, miniStats, miniUpgradeCost, miniUpgradeIds, miniJackpotMul, miniDecor, RESOURCES, RES_IDS, TOWER_RES, HARVEST, upgradeResCost, canPay, costText, TOWER_SPECS, WALLS, passiveLines, summonEffects, SUMMON_EVERY, SUMMON_RESPAWN, SUMMON_SECOND_RANK, POST_ULT, SUMMONS, SUMMON_CAP, SUMMON_CAP_MAX, SUMMON_RANK_POWER, requiredRank, summonRanks, summonText, ultUnlocked, SKILL_MODS, bonusText, isConsumable, setSize, BUILDING_VARIANTS, MODES, DIFFICULTIES, equivalentWave, eraFor, HOUSE_RESPEC_REFUND, houseSpent, HOUSE_UPGRADES, HOUSE_SPECIALS, houseCost, houseOf, houseHp, houseHeal, houseSpecial, placeBuilding, SKILLS, SKILL_TREE, INITIATION, startedBranch, SKILL_MAX_RANK, skillsOfFamily, skillPoints, skillBonus, BUILDINGS, buildingPos, BALANCE, NET, WORLD, PALETTE, CLASSES, BASE_CLASSES, CLASS_IDS, specsOf, PROGRESSION, ATTRIBUTES, ATTR_IDS, emptyAttrs, computeStats, familyOf, SLOTS, SLOT_NAMES, RARITIES, rarMark, rollRarity, GLACONS, recycleValue, SETS, TEMPLATES, STAT_NAMES, canUse, itemStats, itemName, gearFor, setBonuses, itemLook, WEAPON_METAL, SET_SLOTS, SET_JEWELS, SHARDS, TRASH, GUIDE, FORGE, forgeCost, forgeShardsSpent, recycleShards, FUSION, BOSS_LOOT, STAT_WEIGHT, SLOT_BUDGET, AFFIXES, AFFIX_COUNT, JEWEL_AFFIX_COUNT, JEWEL_AFFIX_MUL, rollAffixes, itemAffixes, lineMul, forgeLines, itemPower, setTemplates, rollBossItem, BOSS_PHASE, AI_OPTIONS, DEFAULT_AI, CONTROL, harvestPrio, sectorOf, AUTO_EVERY, autoSlots, nextAutoSlot, hhmm, CHAT, LOOK_OPTIONS, DEFAULT_LOOK, randomLook, sanitizeLook, MOBS, MOB_IDS, BOSS_WAVES, UPGRADES, ERAS, eraOfWave };
 });

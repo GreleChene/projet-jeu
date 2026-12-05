@@ -184,6 +184,21 @@ function migrateUser(u) {
     for (const [wave, types] of Object.entries(require('../shared/constants').BOSS_WAVES)) if (best >= Number(wave)) for (const t of types) w.boss[t] = Math.max(w.boss[t] || 0, 1);
     u.wardrobeV1 = true;
   }
+  // Bastion : méta-progression (Runes). Les joueurs déjà avancés reçoivent les Runes d'une partie jusqu'à leur record dans
+  // chaque zone, et la prime de victoire pour leurs autres victoires (5 au plus par zone)
+  if (!u.bastionMetaV1) {
+    const S = u.bastion;
+    if (S && (S.best || S.wins)) {
+      const GD = require('../shared/constants'), B = GD.BASTION;
+      let n = 0;
+      for (const z of Object.keys(B.ZONES)) {
+        for (let w = 1; w <= Math.min(60, (S.best || {})[z] || 0); w++) n += GD.bastionRunes(z, w, w > B.WIN_WAVE);
+        n += Math.max(0, Math.min(5, ((S.wins || {})[z] || 0) - 1)) * Math.round(B.RUNES.win * (B.RUNES.zone[z] || 1));
+      }
+      if (n) { S.runes = (S.runes || 0) + n; S.runesTotal = (S.runesTotal || 0) + n; u.ach ||= {}; u.ach.c ||= {}; u.ach.c.bastionRunes = (u.ach.c.bastionRunes || 0) + n; }
+    }
+    u.bastionMetaV1 = true;
+  }
   return u;
 }
 

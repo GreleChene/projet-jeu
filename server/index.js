@@ -333,6 +333,8 @@ app.get('/api/mini/ladder', auth, (req, res) => {
     .slice(0, 10).map((u) => ({ pseudo: u.pseudo, title: ach.titleOf(u), room: u.mini.best[k], runs: ach.value(u, 'expeditions'), spec: ach.value(u, MINI_SPECIALTY[k]) }))])) });
 });
 app.post('/api/bastion/start', auth, (req, res) => bastionReply(res, req.user, () => { bastion.start(req.user, String((req.body || {}).zone)); }));
+// méta-progression : acheter le niveau suivant d'une amélioration avec des Runes
+app.post('/api/bastion/meta', auth, (req, res) => bastionReply(res, req.user, () => { bastion.buyMeta(req.user, String((req.body || {}).key)); }));
 app.post('/api/bastion/act', auth, (req, res) => {
   const u = req.user, b = req.body || {}, a = String(b.action || '');
   if (!AC.allow('bastion:' + u.id, 8, 30)) { AC.flag(u, 'debit', 'actions du Bastion'); return res.status(429).json({ error: 'Trop d’actions : ralentis un peu.' }); }
@@ -993,6 +995,13 @@ app.post('/api/admin/users/:id', admin, async (req, res) => {
     const n = wardrobe.giveAll(u);
     afterProfileChange(u);
     return res.json({ ok: true, text: n ? `${n} cosmétique(s) ajoutés à sa garde-robe` : 'il possède déjà tous les cosmétiques' });
+  }
+  // test : Runes du Bastion (méta-progression)
+  if (b.addRunes !== undefined) {
+    const n = Math.max(0, Math.min(100000, Math.floor(Number(b.addRunes) || 0)));
+    const total = bastion.giveRunes(u, n);
+    afterProfileChange(u);
+    return res.json({ ok: true, text: `+${n} ${GD.BASTION.RUNES.icon} Runes (solde : ${total})` });
   }
   // test : plans du Bastion au hasard (nombre), ou tous (« tous »)
   if (b.addPlans !== undefined) {

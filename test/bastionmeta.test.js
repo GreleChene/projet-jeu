@@ -1,0 +1,140 @@
+'use strict';
+// Bastion : méta-progression (Runes, Forge du bastion)
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+process.env.DATA_FILE = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'jeu-meta-')), 'db.json');
+const GD = require('../shared/constants');
+const BS = require('../shared/bastion');
+const bastion = require('../server/bastion');
+const B = GD.BASTION;
+
+const user = (gold = 1000) => ({ id: 'u1', pseudo: 'Testeur', cls: 'paladin', level: 5, xp: 0, gold, attrs: GD.emptyAttrs(), skills: {}, inventory: [], equip: {},
+  stats: { kills: 0, runs: 0, bestWave: 0, deaths: 0, bossKills: 0 }, mini: { res: { pierre: 0, bois: 0, baies: 0 }, up: {} } });
+// une case constructible au bord du chemin
+function spot(G, t) {
+  for (const [c, r] of G.path) for (const [dc, dr] of [[0, -1], [0, 1], [1, 0], [-1, 0]]) if (!BS.canBuild(G, t, c + dc, r + dr)) return [c + dc, r + dr];
+  return null;
+}
+
+test('méta : données (coûts croissants, effets, Runes par manche)', () => {
+  for (const [k, M] of Object.entries(B.META)) {
+    assert.ok(M.name && M.icon && M.desc && M.max > 0 && M.per > 0, k);
+    for (let l = 1; l < M.max; l++) assert.ok(GD.bastionMetaCost(k, l) >= GD.bastionMetaCost(k, l - 1), `${k} : coût croissant`);
+    assert.strictEqual(GD.bastionMetaCost(k, M.max), null, `${k} : rien après le maximum`);
+    assert.ok(GD.bastionMetaText(k, 1));
+  }
+  assert.strictEqual(GD.bastionMetaVal({ castleHp: 3 }, 'castleHp'), 3 * B.META.castleHp.per);
+  assert.strictEqual(GD.bastionMetaVal({ castleHp: 999 }, 'castleHp'), B.META.castleHp.max * B.META.castleHp.per, 'borné au maximum');
+  assert.strictEqual(GD.bastionRunes('champ', 1), B.RUNES.wave);
+  assert.strictEqual(GD.bastionRunes('champ', 10), B.RUNES.wave + B.RUNES.boss, 'gardien');
+  assert.strictEqual(GD.bastionRunes('champ', 30), B.RUNES.wave + B.RUNES.boss + B.RUNES.win, 'victoire');
+  assert.strictEqual(GD.bastionRunes('champ', 30, true), B.RUNES.wave + B.RUNES.boss, 'pas de prime de victoire en mode infini');
+  assert.ok(GD.bastionRunes('mine', 10) > GD.bastionRunes('foret', 10) && GD.bastionRunes('foret', 10) > GD.bastionRunes('champ', 10), 'zones plus dures = plus de Runes');
+  assert.ok(B.HP_MUL > 1, 'les monstres sont plus coriaces (compensé par la méta-progression)');
+});
+
+test('méta : effets dans la partie (tour principale, tours d’attaque, or, production, capacités) ; défi du jour sans méta', () => {
+  const meta = { castleHp: 5, castleDmg: 4, archers: 3, rate: 2, range: 2, startGold: 2, waveGold: 5, prod: 4, abil: 2, inconnu: 9 };
+  const G0 = BS.newGame('champ', 77), G = BS.newGame('champ', 77, [], null, meta);
+  assert.ok(!G.meta.inconnu, 'clé inconnue ignorée');
+  assert.strictEqual(BS.castleMax(G), Math.round(B.CASTLE.hp[0] * (1 + 5 * B.META.castleHp.per)));
+  assert.strictEqual(G.castle.hp, BS.castleMax(G), 'la tour principale commence pleine');
+  assert.strictEqual(G.res.or, G0.res.or + 2 * B.META.startGold.per, 'or de départ');
+  assert.ok(Math.abs(BS.castleStats(G).dmg - BS.castleStats(G0).dmg * (1 + 4 * B.META.castleDmg.per)) < 1e-9);
+  const [c, r] = spot(G, 'archers');
+  assert.ok(!BS.act(G, ['b', 'archers', c, r]) && !BS.act(G0, ['b', 'archers', c, r]));
+  const s = BS.stats(G, G.b[0]), s0 = BS.stats(G0, G0.b[0]);
+  assert.ok(Math.abs(s.dmg - s0.dmg * (1 + 3 * B.META.archers.per)) < 1e-9, 'dégâts des archers');
+  assert.ok(s.cd < s0.cd, 'vitesse d’attaque');
+  assert.ok(Math.abs(s.range - s0.range - 2 * B.META.range.per) < 1e-9, 'portée');
+  assert.ok(BS.income(G, 5).inc.or > BS.income(G0, 5).inc.or, 'or de fin de manche');
+  assert.ok(Math.abs(BS.abilCd(G, 'pluie') - B.ABILITIES.pluie.cd * (1 - 2 * B.META.abil.per)) < 1e-9, 'recharge des capacités');
+  // défi du jour : les règles du jour passent avant, sans méta et à la difficulté d'origine
+  const D = GD.dailyDef('2026-12-05').bastion, DR = GD.dailyBastionRules(D);
+  const Gd = BS.newGame(D.zone, D.seed, DR.plans, DR.rules, meta);
+  assert.ok(!Gd.meta, 'pas de méta au défi du jour');
+  const gm = BS.newGame(D.zone, D.seed);
+  assert.ok(Math.abs(BS.hpMul(gm, 10) / BS.hpMul({ ...gm, rules: {} }, 10) - B.HP_MUL) < 1e-9, 'difficulté relevée hors défi du jour');
+});
+
+test('méta : la vague rejouée par le serveur (avec améliorations) donne exactement le même résultat', () => {
+  const meta = Object.fromEntries(Object.entries(B.META).map(([k, M]) => [k, Math.ceil(M.max / 2)]));
+  const G = BS.newGame('foret', 4242, [], null, meta);
+  G.res = { or: 5000, bois: 2000, pierre: 2000 };
+  let n = 0;
+  for (const [c, r] of G.path.slice(2, 30)) for (const [dc, dr] of [[0, -1], [0, 1]]) if (n < 8 && !BS.act(G, ['b', n % 2 ? 'archers' : 'scierie', c + dc, r + dr])) n++;
+  for (let w = 0; w < 6; w++) {
+    BS.launch(G);
+    const pre = BS.clone(G), used = [];
+    while (G.phase === 'wave') {
+      if (G.W.tick === 40 && G.castle.lvl >= 1) { if (!BS.useAbility(G, 'soin', 0, 0)) used.push(['soin', 0, 0, G.W.tick]); }
+      BS.step(G);
+    }
+    BS.runWave(pre, used);
+    assert.deepStrictEqual(pre, G, `manche ${w + 1} identique`);
+    if (G.phase !== 'build') break;
+  }
+});
+
+test('méta (serveur) : Runes à chaque manche, achat dans la Forge, figées au début de la partie, rien au défi du jour', () => {
+  const u = user(), T = 1e12;
+  const run = bastion.start(u, 'champ', { now: T, rnd: () => 0.5 });
+  assert.ok(!run.G.meta, 'aucune amélioration au départ');
+  run.G.castle.hp = 1e9;
+  bastion.launch(u, T); bastion.endWave(u, { now: T + 600e3, rnd: () => 0.5 });
+  assert.strictEqual(u.bastion.runes, GD.bastionRunes('champ', 1), 'Runes de la manche 1');
+  run.G.wave = 9; bastion.launch(u, T); bastion.endWave(u, { now: T + 1800e3, rnd: () => 0.5 });
+  const got = GD.bastionRunes('champ', 1) + GD.bastionRunes('champ', 10);
+  assert.strictEqual(u.bastion.runes, got, '+ gardien');
+  assert.strictEqual(run.runes, got);
+  assert.strictEqual(u.ach.c.bastionRunes, got, 'compteur du succès');
+  // achat : trop cher, puis possible ; s'applique à la prochaine partie seulement
+  u.bastion.runes = 5;
+  assert.throws(() => bastion.buyMeta(u, 'castleHp'), /Il faut/);
+  assert.throws(() => bastion.buyMeta(u, 'nimporte'), /inconnue/);
+  u.bastion.runes = 1000;
+  const r = bastion.buyMeta(u, 'castleHp');
+  assert.deepStrictEqual([r.lvl, r.cost, r.live], [1, GD.bastionMetaCost('castleHp', 0), true]);
+  assert.strictEqual(u.bastion.runes, 1000 - r.cost);
+  assert.ok(!run.G.meta, 'la partie en cours ne change pas');
+  assert.strictEqual(u.ach.c.bastionMeta, 1);
+  bastion.act(u, 'abandon', { grantXp: () => 0 });
+  assert.strictEqual(run.over.runes, got, 'récapitulatif de fin');
+  bastion.act(u, 'close');
+  const run2 = bastion.start(u, 'champ', { now: T + 9e6, rnd: () => 0.5 });
+  assert.deepStrictEqual(run2.G.meta, { castleHp: 1 }, 'figées au début de la partie suivante');
+  assert.strictEqual(bastion.publicState(u).meta.castleHp, 1);
+  // jusqu'au maximum
+  u.bastion.runes = 1e6;
+  for (let i = 1; i < B.META.castleHp.max; i++) bastion.buyMeta(u, 'castleHp');
+  assert.throws(() => bastion.buyMeta(u, 'castleHp'), /maximum/);
+  bastion.act(u, 'abandon', { grantXp: () => 0 }); bastion.act(u, 'close');
+  // défi du jour : ni méta ni Runes
+  const runes = u.bastion.runes, day = GD.parisDay(T + 9e6);
+  const D = GD.dailyDef(day).bastion;
+  const run3 = bastion.start(u, null, { now: T + 9e6, rnd: () => 0.5, daily: { ...D, day } });
+  assert.ok(!run3.G.meta, 'pas d’amélioration au défi du jour');
+  run3.G.castle.hp = 1e9; bastion.launch(u, T + 9e6); bastion.endWave(u, { now: T + 9e6 + 600e3 });
+  assert.strictEqual(u.bastion.runes, runes, 'pas de Runes au défi du jour');
+});
+
+test('méta : migration — les joueurs déjà avancés reçoivent des Runes pour leurs records et victoires', () => {
+  const db = require('../server/db');
+  const id = 'ancien';
+  fs.writeFileSync(process.env.DATA_FILE, JSON.stringify({ users: { [id]: { id, pseudo: 'Ancien', pseudoLower: 'ancien', role: 'player',
+    bastion: { best: { champ: 30, foret: 12 }, wins: { champ: 3 }, unlocked: [], games: 6, run: null } } } }));
+  db.load();
+  const v = db.userById(id);
+  let want = 0;
+  for (let w = 1; w <= 30; w++) want += GD.bastionRunes('champ', w);
+  for (let w = 1; w <= 12; w++) want += GD.bastionRunes('foret', w);
+  want += 2 * B.RUNES.win; // 2 autres victoires dans la clairière
+  assert.strictEqual(v.bastion.runes, want);
+  assert.strictEqual(v.ach.c.bastionRunes, want);
+  assert.strictEqual(v.bastionMetaV1, true);
+  db.saveNow(); db.load(); // une seule fois
+  assert.strictEqual(db.userById(id).bastion.runes, want);
+});

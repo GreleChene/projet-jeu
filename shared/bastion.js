@@ -201,8 +201,9 @@
    * start (ressources de départ), castleHp (multiplicateur des PV de la tour principale), castleLvl (niveau max de la tour
    * principale), noClear (défrichage interdit), noAbil (capacités interdites), noSell (vente interdite, sauf un bâtiment
    * construit depuis la dernière vague), waveGold (multiplicateur de l'or de fin de vague), wv (vagues du jour : count, hp,
-   * spd, armor, bossHp, gold) */
-  function newGame(zone, seed, unlocked, rules) {
+   * spd, armor, bossHp, gold)
+   * meta (facultatif, jamais avec un défi du jour) : niveaux des améliorations de la méta-progression (B.META), figés dans G.meta */
+  function newGame(zone, seed, unlocked, rules, meta) {
     if (!B.ZONES[zone]) zone = 'mine';
     const map = genMap(zone, seed);
     const R = rules ? {
@@ -218,14 +219,24 @@
       unlocked: (unlocked || []).filter((k) => typeof k === 'string'),
       st: { kills: 0, built: 0, cleared: 0, leaked: 0, gold: 0, syn: 0 }, last: null
     };
-    if (R) { G.rules = R; G.castle.hp = castleMax(G); }
+    if (R) G.rules = R;
+    if (meta && !R) { // améliorations permanentes (niveaux entiers bornés)
+      const M = {};
+      for (const k of Object.keys(B.META)) { const l = Math.max(0, Math.min(B.META[k].max, Math.floor(Number(meta[k]) || 0))); if (l) M[k] = l; }
+      if (Object.keys(M).length) { G.meta = M; G.res.or += mv(G, 'startGold'); }
+    }
+    G.castle.hp = castleMax(G);
     return G;
   }
 
   const cellAt = (G, c, r) => (inside(c, r) ? G.cells[idx(c, r)] : -1);
   const bAt = (G, c, r) => G.b.find((b) => b.c === c && b.r === r) || null;
   const byId = (G, id) => G.b.find((b) => b.id === id) || null;
-  const castleMax = (G) => Math.round(B.CASTLE.hp[G.castle.lvl - 1] * ((G.rules && G.rules.castleHp) || 1));
+  // méta-progression : effet de l'amélioration k (0 sans G.meta)
+  const mv = (G, k) => (G.meta ? GD.bastionMetaVal(G.meta, k) : 0);
+  const castleMax = (G) => Math.round(B.CASTLE.hp[G.castle.lvl - 1] * ((G.rules && G.rules.castleHp) || 1) * (1 + mv(G, 'castleHp')));
+  // recharge d'une capacité de la tour principale (en secondes), plus courte avec la méta-progression
+  const abilCd = (G, id) => B.ABILITIES[id].cd * (1 - mv(G, 'abil'));
   // bâtiment interdit par le défi du jour (contrainte, ou hors de l'arsenal du jour)
   const banned = (G, t) => !!(G.rules && ((G.rules.ban && G.rules.ban.includes(t)) || (G.rules.only && !G.rules.only.includes(t))));
   const offArsenal = (G, t) => !!(G.rules && G.rules.only && !G.rules.only.includes(t));
@@ -309,9 +320,9 @@
     const sum = (k) => syn.reduce((a, s) => (s.fx === k ? a + s.v : a), 0);
     const s = { t: b.t, cat: T.cat, lvl: b.lvl, spec: b.spec, syn };
     if (T.cat === 'attaque' && !T.atk.soldiers) {
-      s.dmg = L.dmg * (fx.dmgMul || 1) * (1 + sum('dmg'));
-      s.cd = (L.cd * (fx.cdMul || 1)) / (1 + sum('rate'));
-      s.range = L.range + (fx.range || 0) + sum('range');
+      s.dmg = L.dmg * (fx.dmgMul || 1) * (1 + sum('dmg')) * (1 + mv(G, b.t));
+      s.cd = (L.cd * (fx.cdMul || 1)) / (1 + sum('rate') + mv(G, 'rate'));
+      s.range = L.range + (fx.range || 0) + sum('range') + mv(G, 'range');
       s.splash = L.splash || 0;
       s.air = !!T.atk.air; s.ground = !!T.atk.ground; s.magic = !!T.atk.magic; s.pierce = !!fx.pierce;
       s.crit = fx.crit || 0; s.critMul = fx.critMul || 1;
@@ -320,9 +331,9 @@
       s.proj = T.atk.proj; s.pspd = T.atk.speed;
     } else if (T.atk && T.atk.soldiers) {
       s.soldiers = L.soldiers + (fx.soldiers || 0);
-      s.shp = Math.round(L.hp * (fx.hpMul || 1) * (1 + sum('soldierHp')));
-      s.sdmg = L.dmg * (fx.dmgMul || 1) * (1 + sum('soldierDmg'));
-      s.sarmor = fx.armor || 0; s.range = L.range;
+      s.shp = Math.round(L.hp * (fx.hpMul || 1) * (1 + sum('soldierHp')) * (1 + mv(G, 'caserne')));
+      s.sdmg = L.dmg * (fx.dmgMul || 1) * (1 + sum('soldierDmg')) * (1 + mv(G, 'caserne'));
+      s.sarmor = fx.armor || 0; s.range = L.range + mv(G, 'range');
       s.respawn = T.atk.respawn * (1 - Math.min(0.7, sum('respawn'))); s.scd = T.atk.cd;
     }
     if (b.t === 'givre') { s.slow = Math.min(0.75, L.slow + (fx.slow || 0)); s.range = L.range; s.dps = fx.dps || 0; s.freezeEvery = fx.freezeEvery || 0; s.freeze = fx.freeze || 0; }
@@ -333,17 +344,17 @@
     if (b.t === 'taverne') { s.bounty = L.bounty + (fx.bounty || 0); s.range = L.range + (fx.range || 0); }
     if (b.t === 'banque') { s.rate = L.rate + (fx.rate || 0); s.cap = Math.round(L.cap * (fx.capMul || 1) * (1 + sum('cap'))); }
     if (L.prod) {
-      const mul = (fx.prodMul || 1) * (1 + sum('prod'));
+      const mul = (fx.prodMul || 1) * (1 + sum('prod') + mv(G, 'prod'));
       s.prod = {};
       for (const [k, n] of Object.entries(L.prod)) s.prod[k] = n * mul;
-      if (T.obstacle) { const k = Object.keys(L.prod)[0]; s.prod[k] += L.perObstacle * sum('obst') * (fx.prodMul || 1); }
+      if (T.obstacle) { const k = Object.keys(L.prod)[0]; s.prod[k] += L.perObstacle * sum('obst') * (fx.prodMul || 1) * (1 + mv(G, 'prod')); }
       if (fx.perAdj) s.prod.or = (s.prod.or || 0) + fx.perAdj * neighbors(G, b).filter((n) => n.b).length;
       for (const [k, n] of Object.entries(fx.prodAdd || {})) s.prod[k] = (s.prod[k] || 0) + n;
       for (const k of Object.keys(s.prod)) s.prod[k] = Math.round(s.prod[k]);
     }
     return s;
   }
-  const castleStats = (G) => ({ dmg: B.CASTLE.dmg[G.castle.lvl - 1], cd: B.CASTLE.cd, range: B.CASTLE.range[G.castle.lvl - 1] });
+  const castleStats = (G) => ({ dmg: B.CASTLE.dmg[G.castle.lvl - 1] * (1 + mv(G, 'castleDmg')), cd: B.CASTLE.cd, range: B.CASTLE.range[G.castle.lvl - 1] });
   // un bâtiment provisoire (aperçu avant construction)
   const ghost = (t, c, r, lvl, spec) => ({ id: -1, t, c, r, lvl: lvl || 1, spec: spec || null, spent: {}, fresh: {} });
   // statistiques d'un bâtiment t s'il était construit en (c, r) (synergies comprises), et ce qu'il donnerait à ses voisins
@@ -542,7 +553,7 @@
     }
     return out;
   }
-  function hpMul(G, w) { const S = B.SCALE, x = w - 1; return (1 + S.hpLin * x + S.hpQuad * x * x) * (B.ZONES[G.zone] || B.ZONES.mine).hp * wvOf(G, 'hp'); }
+  function hpMul(G, w) { const S = B.SCALE, x = w - 1; return (1 + S.hpLin * x + S.hpQuad * x * x) * (B.ZONES[G.zone] || B.ZONES.mine).hp * (G.rules ? 1 : B.HP_MUL || 1) * wvOf(G, 'hp'); } // défi du jour : difficulté d'origine (sans méta)
   function makeMob(G, k, role, o) {
     const W = G.W, S = B.SCALE, x = W.w - 1, opt = o || {};
     const R = role === 'boss' ? B.BOSSES[k] : B.ROLES[role];
@@ -610,9 +621,9 @@
       soin = soinCost(G);
       if ((G.res.or || 0) < soin) return `Il faut ${soin} or`;
     }
-    W.abil[id] = W.tick + Math.round(A.cd / DT);
+    W.abil[id] = W.tick + Math.round(abilCd(G, id) / DT);
     if (id === 'soin') { G.res.or -= soin; W.soins = (W.soins || 0) + 1; G.castle.hp = Math.min(castleMax(G), G.castle.hp + Math.round(castleMax(G) * A.heal)); }
-    const x = c + 0.5, y = r + 0.5, cd = B.CASTLE.dmg[G.castle.lvl - 1], rr = (A.radius || 0) * (A.radius || 0);
+    const x = c + 0.5, y = r + 0.5, cd = castleStats(G).dmg, rr = (A.radius || 0) * (A.radius || 0);
     if (id === 'pluie' || id === 'colere') { for (const m of W.mobs) if (d2(m, x, y) <= rr) hurt(m, cd * A.dmg, id === 'colere', false); }
     else if (id === 'gel') { for (const m of W.mobs) if (d2(m, x, y) <= rr) m.stunT = Math.max(m.stunT, m.boss ? A.freeze / 2 : A.freeze); }
     else if (id === 'reparation') G.castle.hp = Math.min(castleMax(G), G.castle.hp + Math.round(castleMax(G) * A.heal));
@@ -887,7 +898,7 @@
 
   // Revenus de fin de vague (or, production, intérêts) et soins de la tour : { inc, heal }
   function income(G, w) {
-    const inc = { or: Math.round((B.WAVE_GOLD[0] + B.WAVE_GOLD[1] * w) * ((G.rules && G.rules.waveGold) || 1)), bois: 0, pierre: 0 };
+    const inc = { or: Math.round((B.WAVE_GOLD[0] + B.WAVE_GOLD[1] * w) * ((G.rules && G.rules.waveGold) || 1) * (1 + mv(G, 'waveGold'))), bois: 0, pierre: 0 };
     let heal = 0, interest = 0;
     for (const b of G.b) {
       const s = stats(G, b);
@@ -946,7 +957,7 @@
   const info = (G) => ({ territory: territory(G), bldgMax: bldgMax(G), castleMax: castleMax(G), castle: castleStats(G), links: synLinks(G) });
 
   return {
-    HERBE, CHEMIN, ARBRE, ROCHER, FILON, TOUR, COLS, ROWS, DT, soinCost,
+    HERBE, CHEMIN, ARBRE, ROCHER, FILON, TOUR, COLS, ROWS, DT, soinCost, abilCd, mv,
     rand, hash, clone, genMap, geo, place, newGame, cellAt, bAt, byId, inside, inTerritory, castleDist, castleMax, banned, offArsenal, territory, bldgMax,
     isUnlocked, canPay, canBuild, upgradeError, specError, sellValue, castleUpError, act, continueInfinite,
     stats, castleStats, synergiesOf, synergiesGiven, synLinks, preview, rallyCell, neighbors,

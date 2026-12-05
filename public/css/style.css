@@ -500,6 +500,16 @@ body.bg-aurore .panel { background: rgba(26, 24, 46, .9); backdrop-filter: blur(
 .bs-card.locked .bs-thumb { filter: grayscale(.6) brightness(.85); }
 .bs-thumb { width: 100%; height: auto; border-radius: 8px; border: 2px solid var(--outline); display: block; image-rendering: pixelated; }
 .bs-lock { color: var(--muted); }
+/* Forge du bastion (méta-progression) */
+.bs-forge { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; margin-top: 10px; }
+.bs-forge-item { border: 2px solid var(--outline); border-radius: 10px; padding: 10px; background: rgba(255,255,255,.03); display: grid; gap: 8px; }
+.bs-forge-item.maxed { border-color: #6fcf7f; }
+.bs-forge-top { display: flex; align-items: center; gap: 10px; }
+.bs-forge-icon { font-size: 26px; width: 40px; height: 40px; display: grid; place-items: center; border: 2px solid var(--outline); border-radius: 8px; background: rgba(120,170,255,.15); flex: none; }
+.bs-forge-pips { display: flex; gap: 3px; }
+.bs-forge-pips span { flex: 1; height: 8px; border: 1px solid var(--outline); border-radius: 3px; background: rgba(0,0,0,.2); }
+.bs-forge-pips span.on { background: #5aa9ff; }
+.chip.bs-runes { background: #2d5fa8; color: #fff; }
 .bs-atelier { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; margin-top: 10px; }
 .bs-atelier-item { border: 2px solid var(--outline); border-radius: 10px; padding: 10px; background: rgba(255,255,255,.03); display: grid; gap: 6px; }
 .bs-atelier-item.locked { background: rgba(0,0,0,.15); }

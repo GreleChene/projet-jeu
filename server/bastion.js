@@ -13,8 +13,11 @@
  *     œufs de familier (15 % à chaque manche de gardien). Aucune ressource des mini-jeux.
  *   - défi du jour (server/daily.js) : gratuit, une fois par jour ; même zone, même carte et même arsenal (bâtiments et
  *     spécialisations imposés, GD.dailyBastionRules) pour tout le monde, avec une contrainte et des vagues du jour (→ G.rules) ;
- *     score = manche survécue (classement du jour) ; seulement de l'XP (ni plans, ni œufs, ni glaçons, ni remboursement) et ne compte ni pour les records ni pour les zones débloquées.
- * État : u.bastion = { run, best (meilleure manche survécue par zone), wins, unlocked (plans trouvés), games }.
+ *     score = manche survécue (classement du jour) ; seulement de l'XP (ni plans, ni œufs, ni glaçons, ni remboursement, ni Runes) et ne compte ni pour les records ni pour les zones débloquées.
+ *   - méta-progression : chaque manche survécue rapporte des Runes 🔷 (GD.bastionRunes : gardiens et victoire en plus, × la zone),
+ *     versées tout de suite ; elles achètent des améliorations permanentes (buyMeta, B.META), figées au début de chaque partie (G.meta).
+ * État : u.bastion = { run, best (meilleure manche survécue par zone), wins, unlocked (plans trouvés), games, runes (solde),
+ *   runesTotal (Runes gagnées depuis le début), meta (niveau de chaque amélioration) }.
  */
 const GD = require('../shared/constants');
 const BS = require('../shared/bastion');
@@ -35,6 +38,7 @@ function ensure(u) {
   if (!Array.isArray(S.unlocked)) S.unlocked = [];
   S.unlocked = S.unlocked.filter((k, i, a) => GD.bastionPlanZone(k) && a.indexOf(k) === i);
   S.games ||= 0;
+  S.runes ||= 0; S.runesTotal ||= 0; S.meta ||= {};
   // anciens plans « à dépenser » : convertis en plans trouvés (dans l'ordre des zones)
   if (S.plans > 0) { for (const z of Object.keys(B.ZONES)) S.plans -= dropPlans(S, z, S.plans, Math.random).length; S.plans = 0; }
   delete S.plans; delete S.plansTotal;
@@ -87,8 +91,9 @@ function start(u, zone, opts = {}) {
   const seed = D ? D.seed : Math.floor(rnd() * 2147483647) >>> 0, rule = D ? GD.dailyRule(D.rule) : null, wv = D ? GD.dailyWave(D.wave) : null;
   // défi du jour : l'arsenal du jour (mêmes bâtiments et spécialisations pour tous) remplace les plans du joueur
   const DR = D ? GD.dailyBastionRules(D) : null;
-  const G = D ? BS.newGame(zone, seed, DR.plans, DR.rules) : BS.newGame(zone, seed, S.unlocked);
-  S.run = { v: 2, zone, price, G, nops: 0, abil: [], launchAt: 0, startedAt: now, xp: 0, found: [], eggs: 0, refunded: false, log: [], over: null, next: null };
+  // améliorations de la méta-progression : figées pour toute la partie (jamais au défi du jour, le même pour tous)
+  const G = D ? BS.newGame(zone, seed, DR.plans, DR.rules) : BS.newGame(zone, seed, S.unlocked, null, S.meta);
+  S.run = { v: 2, zone, price, G, nops: 0, abil: [], launchAt: 0, startedAt: now, xp: 0, runes: 0, found: [], eggs: 0, refunded: false, log: [], over: null, next: null };
   if (D) {
     S.run.daily = D.day; S.run.refunded = true; // rien à rembourser
     daily.started(u, 'bastion', D.day, now);
@@ -173,6 +178,11 @@ function afterWave(u, S, run, opts = {}) {
     return;
   }
   S.best[run.zone] = Math.max(S.best[run.zone] || 0, w);
+  // Runes de la manche (versées tout de suite : gardées même si la partie est perdue ensuite)
+  const runes = GD.bastionRunes(run.zone, w, G.infinite);
+  S.runes += runes; S.runesTotal += runes; run.runes = (run.runes || 0) + runes;
+  ach.add(u, 'bastionRunes', runes);
+  if (runes > B.RUNES.wave * (B.RUNES.zone[run.zone] || 1) + 0.5) log(run, `Manche ${w} : +${runes} ${B.RUNES.icon} Runes`);
   if (w % 10 === 0) { // gardien vaincu : un œuf de familier (15 %) OU des plans de la zone (jamais en double, plafond par gardien)
     const idx = (w / 10 - 1) % Z.bosses.length, gk = `${run.zone}:${idx}`, gname = (GD.MOBS[Z.bosses[idx]] || {}).name || 'Le gardien';
     if (rnd() < B.EGG_CHANCE) {
@@ -217,7 +227,7 @@ function finish(u, S, run, reason, opts = {}) {
   dailyRecord(u, run, true, opts.now || Date.now());
   run.over = {
     daily: run.daily || null, reason, zone: run.zone, wave: G.wave, lostAt: G.lostAt || null, won: G.wave >= B.WIN_WAVE, xp: run.xp, levels,
-    found: run.found || [], eggs: run.eggs, refunded: run.refunded, refund: refundOf(run), kills: G.st.kills, built: G.st.built, syn: G.st.syn || 0, glacons: run.glacons || 0
+    found: run.found || [], eggs: run.eggs, runes: run.runes || 0, refunded: run.refunded, refund: refundOf(run), kills: G.st.kills, built: G.st.built, syn: G.st.syn || 0, glacons: run.glacons || 0
   };
   run.next = null;
 }
@@ -253,6 +263,21 @@ function act(u, action, opts = {}) {
   fail('Action inconnue');
 }
 
+// Méta-progression : achète le niveau suivant d'une amélioration (s'applique à partir de la partie suivante)
+function buyMeta(u, key) {
+  const S = ensure(u), M = B.META[key];
+  if (!M) fail('Amélioration inconnue');
+  const lvl = S.meta[key] || 0, cost = GD.bastionMetaCost(key, lvl);
+  if (cost === null) fail('Cette amélioration est déjà au maximum');
+  if (S.runes < cost) fail(`Il faut ${cost} ${B.RUNES.name} ${B.RUNES.icon}`);
+  S.runes -= cost; S.meta[key] = lvl + 1;
+  ach.setMax(u, 'bastionMeta', metaLevels(S));
+  return { key, lvl: lvl + 1, cost, live: !!live(S) };
+}
+const metaLevels = (S) => Object.entries(S.meta || {}).reduce((a, [k, l]) => a + (B.META[k] ? Math.min(B.META[k].max, l) : 0), 0);
+// Admin (tests) : donner des Runes
+function giveRunes(u, n) { const S = ensure(u); S.runes += n; S.runesTotal += n; return S.runes; }
+
 // Admin (tests) : donner des plans au hasard (n), ou tous ; renvoie les clés données
 function givePlans(u, n) {
   const S = ensure(u);
@@ -268,8 +293,9 @@ function publicState(u, now = Date.now()) {
   const S = ensure(u), run = S.run;
   return {
     price: Object.fromEntries(Object.keys(B.ZONES).map((z) => [z, GD.bastionPrice(z)])), gold: u.gold || 0, unlocked: S.unlocked, best: S.best, wins: S.wins, games: S.games, bossPlans: S.bossPlans,
+    runes: S.runes, runesTotal: S.runesTotal, meta: S.meta,
     open: Object.fromEntries(Object.keys(B.ZONES).map((z) => [z, zoneOpen(S, z)])),
-    run: run ? { daily: run.daily || null, zone: run.zone, G: run.G, nops: run.nops, abil: run.abil, elapsed: run.launchAt ? now - run.launchAt : 0, xp: run.xp, found: run.found || [], eggs: run.eggs, refunded: run.refunded, log: run.log, over: run.over } : null
+    run: run ? { daily: run.daily || null, zone: run.zone, G: run.G, nops: run.nops, abil: run.abil, elapsed: run.launchAt ? now - run.launchAt : 0, xp: run.xp, runes: run.runes || 0, found: run.found || [], eggs: run.eggs, refunded: run.refunded, log: run.log, over: run.over } : null
   };
 }
 
@@ -280,4 +306,4 @@ function ladder(users) {
     .slice(0, 10).map((u) => ({ pseudo: u.pseudo, title: ach.titleOf(u), wave: u.bastion.best[z], wins: (u.bastion.wins || {})[z] || 0 }))]));
 }
 
-module.exports = { BastionError, legacyCheck, ensure, start, applyOps, launch, ability, endWave, act, givePlans, dropPlans, planCandidates, publicState, ladder, zoneOpen };
+module.exports = { BastionError, legacyCheck, ensure, start, applyOps, launch, ability, endWave, act, buyMeta, giveRunes, metaLevels, givePlans, dropPlans, planCandidates, publicState, ladder, zoneOpen };

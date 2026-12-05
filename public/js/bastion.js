@@ -252,11 +252,13 @@
         el('div', {}, el('h2', { style: 'margin:0' }, '🏰 Bastion'), el('p', { class: 'small muted', style: 'margin:4px 0 0' }, 'Défense de tour solo : une carte différente à chaque partie, des bâtiments à placer, améliorer et combiner entre les vagues.')),
         el('div', { class: 'mini-res' },
           el('span', { class: 'chip gold' }, `${hail} ${gold} Grêlons`),
+          el('span', { class: 'chip bs-runes', title: `${B.RUNES.name} : méta-progression du Bastion (Forge du bastion)` }, `${B.RUNES.icon} ${S.runes || 0} ${B.RUNES.name}`),
           el('span', { class: 'chip' }, `📜 ${S.unlocked.length} / ${GD.bastionPlanKeys().length} plans`),
           el('span', { class: 'chip' }, `🎮 ${S.games} partie${S.games > 1 ? 's' : ''}`))),
       el('div', { class: 'panel row bs-daily' }, el('span', {}, '📅 Chaque jour, un défi du Bastion : même carte et même arsenal (bâtiments imposés) pour tout le monde, avec une contrainte et des vagues du jour. Gratuit, un essai par jour.'),
         el('span', { class: 'spacer' }), el('button', { class: 'small', onclick: () => $('#tabs [data-tab="daily"]').click() }, 'Voir le défi du jour')),
       el('div', { class: 'grid three' }, ...cards),
+      forgePanel(),
       plansPanel(),
       el('p', { class: 'small muted' }, '🏆 Le classement des meilleurs bastions est dans l’onglet Classement (rubrique 👥 Communauté).'),
       rulesPanel());
@@ -266,6 +268,44 @@
     if (!(await ask(`Une partie dans la zone « ${B.ZONES[zone].name} » coûte ${GD.bastionPrice(zone)} Grêlons (${GD.bastionRefund(GD.bastionPrice(zone))} rendus si tu atteins la manche ${B.REFUND_WAVE}). La lancer ?`, { title: '🏰 Nouvelle partie', ok: 'C’est parti !' }))) return;
     Sound.play('wave');
     send('/api/bastion/start', { zone });
+  }
+
+  /* Forge du bastion : méta-progression. Les Runes gagnées à chaque manche achètent des améliorations permanentes,
+   * appliquées à partir de la partie suivante (jamais au défi du jour). */
+  function forgePanel() {
+    const R = B.RUNES, meta = S.meta || {}, runes = S.runes || 0;
+    const items = Object.entries(B.META).map(([k, M]) => {
+      const lvl = meta[k] || 0, cost = GD.bastionMetaCost(k, lvl), maxed = cost === null;
+      return el('div', { class: 'bs-forge-item' + (maxed ? ' maxed' : '') },
+        el('div', { class: 'bs-forge-top' }, el('span', { class: 'bs-forge-icon' }, M.icon),
+          el('div', {}, el('b', {}, M.name), el('div', { class: 'small muted' }, M.desc))),
+        el('div', { class: 'bs-forge-pips', title: `Niveau ${lvl} / ${M.max}` }, ...Array.from({ length: M.max }, (_, i) => el('span', { class: i < lvl ? 'on' : '' }))),
+        el('div', { class: 'row small', style: 'gap:6px' },
+          el('span', {}, lvl ? el('b', {}, GD.bastionMetaText(k, lvl)) : el('span', { class: 'muted' }, 'aucun bonus')),
+          maxed ? '' : el('span', { class: 'muted' }, `→ ${GD.bastionMetaText(k, lvl + 1)}`),
+          el('span', { class: 'spacer' }),
+          maxed ? el('span', { class: 'chip ok small' }, '✓ Maximum')
+            : el('button', { class: 'small' + (runes >= cost ? ' primary' : ''), disabled: busy || runes < cost, title: runes < cost ? `Il te manque ${cost - runes} ${R.name}` : '', onclick: () => buyMeta(k) }, `Niv. ${lvl + 1} · ${cost} ${R.icon}`)));
+    });
+    const levels = Object.entries(B.META).reduce((a, [k, M]) => a + Math.min(M.max, meta[k] || 0), 0), total = Object.values(B.META).reduce((a, M) => a + M.max, 0);
+    return el('div', { class: 'panel', id: 'bsForge' },
+      el('div', { class: 'row' }, el('h2', { style: 'margin:0' }, '⚒️ Forge du bastion'), el('span', { class: 'spacer' }),
+        el('span', { class: 'chip' }, `⚒️ ${levels} / ${total} niveaux`), el('span', { class: 'chip bs-runes' }, `${R.icon} ${runes} ${R.name}`)),
+      el('p', { class: 'small muted' }, `Chaque manche survécue rapporte des ${R.name} ${R.icon} (${R.wave} par manche, +${R.boss} par gardien, +${R.win} pour la victoire ; ×${String(R.zone.foret).replace('.', ',')} dans la Forêt, ×${R.zone.mine} dans la Caverne), versées tout de suite, même si la partie est perdue ensuite. Elles achètent des améliorations permanentes pour toutes tes parties, à partir de la suivante. Le défi du jour n’en rapporte pas et ne les utilise pas (le même pour tout le monde).`),
+      S.run && !S.run.over && !S.run.daily ? el('p', { class: 'small bs-lock' }, '⏳ Une partie est en cours : ce que tu achètes maintenant s’appliquera à la prochaine.') : '',
+      el('div', { class: 'bs-forge' }, ...items));
+  }
+  async function buyMeta(key) {
+    if (busy) return;
+    busy = true;
+    try {
+      const d = await api('/api/bastion/meta', { body: { key } });
+      S = d.bastion; if (d.user && window.PlayerApp) window.PlayerApp.setUser(d.user);
+      Sound.play('upgrade');
+      toast(`${B.META[key].icon} ${B.META[key].name} : niveau ${(S.meta || {})[key] || 0} (${GD.bastionMetaText(key, (S.meta || {})[key] || 0)})`);
+    } catch (e) { toast(e.message); if (e.data && e.data.bastion) S = e.data.bastion; }
+    busy = false;
+    render();
   }
 
   // Plans : collection par zone (les gardiens de chaque zone lâchent les plans de cette zone, jamais en double)
@@ -343,6 +383,7 @@
     return el('div', { class: 'panel small' }, el('h2', {}, 'Comment ça marche'),
       el('ul', {},
         el('li', {}, `Une partie coûte ${Object.keys(B.ZONES).map((z) => `${GD.bastionPrice(z)} Grêlons (${B.ZONES[z].icon} ${B.ZONES[z].name})`).join(', ')} ; atteindre la manche ${B.REFUND_WAVE} (survivre aux ${B.REFUND_WAVE - 1} premières) en rend la moitié. Survivre à la manche ${B.WIN_WAVE}, c’est la victoire : la zone suivante se débloque, et tu peux continuer en mode infini (1 glaçon 🧊 à la manche ${B.GLACON_FROM}, puis toutes les ${B.GLACON_EVERY} manches).`),
+        el('li', {}, `${B.RUNES.icon} Chaque manche survécue rapporte des ${B.RUNES.name}, à dépenser dans la ⚒️ Forge du bastion (plus haut) : des améliorations permanentes pour tes prochaines parties. Les monstres sont coriaces : sans améliorations, la victoire est rare.`),
         el('li', {}, `Zones, de plus en plus difficiles : ${zones}. La carte (${B.COLS} × ${B.ROWS} cases) est tirée au hasard à chaque partie : ta tour principale est au milieu, et un chemin sinueux y mène depuis un bord, entouré d’herbe, d’arbres, de rochers et de filons d’or.`),
         el('li', {}, 'Entre deux vagues, prends tout ton temps : construis, améliore (3 niveaux, puis une spécialisation au choix), vends (remboursé en entier tant que la vague suivante n’a pas commencé, 70 % ensuite), défriche un arbre ou un rocher (contre de l’or) et améliore la tour principale : plus de PV, un tir plus fort, un territoire plus grand, des bâtiments de plus haut niveau et des capacités à lancer pendant les vagues.'),
         el('li', {}, 'La tour principale tire sur une grande zone, presque tout le territoire de départ. Les bâtiments d’attaque frappent dans leur zone d’attaque (affichée quand tu les choisis). Les bâtiments de support ralentissent, révèlent les camouflés, bloquent le chemin ou soignent ; la production donne du bois et de la pierre, la richesse de l’or, après chaque vague.'),
@@ -388,6 +429,7 @@
       el('b', { class: 'bs-zone' }, `${Z.icon} ${Z.name}`),
       rule ? el('span', { class: 'chip gold', title: `Défi du jour (un seul essai, score = manche survécue) : ${rule.desc}${wv ? ` · Vagues : ${wv.desc}` : ''}` }, `📅 Défi · ${rule.icon} ${rule.name}${wv ? ` · ${wv.icon} ${wv.name}` : ''}`) : '',
       el('span', { class: 'chip', id: 'bsWave' }), el('span', { class: 'chip gold', id: 'bsOr' }), el('span', { class: 'chip', id: 'bsBois' }), el('span', { class: 'chip', id: 'bsPierre' }),
+      S.run && !S.run.daily ? el('span', { class: 'chip bs-runes', id: 'bsRunes', title: `${B.RUNES.name} gagnées pendant cette partie (méta-progression : Forge du bastion, à l’accueil)` }) : '',
       el('div', { class: 'bs-hp' }, el('span', { class: 'small' }, '🏰'), el('div', { class: 'bar' }, el('span', { id: 'bsHpBar' }), el('div', { class: 'label', id: 'bsHpLabel' }))),
       el('span', { class: 'spacer' }),
       el('button', { class: 'small', title: 'Afficher toutes les zones d’attaque (Z)', onclick: () => { V.zones = !V.zones; renderBars(); }, id: 'bsZonesBtn' }, '👁️'),
@@ -922,6 +964,8 @@
 
   /* ------------------------------ barres (haut et bas) ------------------------------ */
   let hudCache = '';
+  // Runes gagnées depuis le début de la partie (les mêmes que celles versées par le serveur à chaque manche)
+  function runesOf(G) { let n = 0; for (let w = 1; w <= G.wave; w++) n += GD.bastionRunes(G.zone, w, w > B.WIN_WAVE); return n; }
   function hud() {
     if (!V) return;
     const G = V.G, max = BS.castleMax(G);
@@ -936,6 +980,7 @@
     const set = (id, txt) => { const e = $('#' + id); if (e && e.textContent !== txt) e.textContent = txt; };
     set('bsWave', G.phase === 'wave' ? `⚔️ Manche ${G.W.w}${G.infinite ? '' : ` / ${B.WIN_WAVE}`} · ${G.W.mobs.length + (G.W.q.length - G.W.qi)} monstres` : `🏁 Manche ${G.wave}${G.infinite ? ' (infini)' : ` / ${B.WIN_WAVE}`}`);
     set('bsOr', `${resIcon('or')} ${Math.floor(G.res.or)}`); set('bsBois', `${resIcon('bois')} ${G.res.bois}`); set('bsPierre', `${resIcon('pierre')} ${G.res.pierre}`);
+    set('bsRunes', `${B.RUNES.icon} +${runesOf(G)}`);
     const bar = $('#bsHpBar'); if (bar) bar.style.width = `${Math.max(0, (G.castle.hp / max) * 100)}%`;
     set('bsHpLabel', `${Math.max(0, Math.ceil(G.castle.hp))} / ${max} PV`);
     renderBars();
@@ -1194,6 +1239,7 @@
       el('p', {}, `Ton bastion a tenu ${o.wave} manche${o.wave > 1 ? 's' : ''}${o.reason === 'lost' ? ` (tombé à la manche ${o.lostAt}${o.won ? ', en mode infini' : ''})` : ''}.`),
       el('div', { class: 'reward-list' },
         line('✨', 'Expérience', `+${o.xp} XP`), o.levels ? line('⬆️', 'Niveaux gagnés', `+${o.levels}`) : '',
+        o.daily ? '' : line(B.RUNES.icon, B.RUNES.name, `+${o.runes || 0} (Forge du bastion, à l’accueil)`),
         o.daily ? line('📅', 'Défi du jour', `manche ${o.wave} au classement`) : line('📜', 'Plans trouvés', o.found && o.found.length ? o.found.map((k) => GD.bastionPlanName(k)).join(', ') : 'aucun'), o.eggs ? line('🥚', 'Œufs de familier', `+${o.eggs}`) : '',
         o.daily ? '' : line('🌨️', 'Grêlons', o.refunded ? `${o.refund || 0} remboursés (la moitié du prix)` : 'non remboursés'), o.glacons ? line('🧊', 'Glaçons (mode infini)', `+${o.glacons}`) : '',
         line('💀', 'Monstres vaincus', String(o.kills)), line('🔨', 'Bâtiments construits', String(o.built)), line('🔗', 'Synergies (au plus)', String(o.syn))),

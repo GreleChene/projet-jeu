@@ -3,23 +3,34 @@
  * Bastion : un bot joue des parties complètes (moteur shared/bastion.js) et mesure la manche atteinte, les victoires,
  * la durée des vagues et les ressources restantes. Chaque vague est aussi rejouée comme le fait le serveur
  * (même état de départ) pour vérifier que le résultat est identique.
- *   node tools/sim/bastion.js [--zone=champ|foret|mine|tous] [--n=20] [--plans=aucun|zone|tous|catapulte,archers/elite…] [--infini=40] [--detail]
+ *   node tools/sim/bastion.js [--zone=champ|foret|mine|tous] [--n=20] [--plans=aucun|zone|tous|catapulte,archers/elite…] [--meta=aucun|tiers|moitie|max] [--infini=40] [--detail]
  *   node tools/sim/bastion.js --defi[=AAAA-MM-JJ] [--n=20] [--infini=80] → défis du jour (N jours : zone, carte, arsenal imposé, contrainte, vagues)
  * Le bot (joueur moyen) : scieries et carrières près des arbres et des rochers, marchés collés à la production,
  * tours sur les cases qui couvrent le plus de chemin, améliorations régulières, tour principale aux manches 4, 9, 15 et 22,
  * phare dès que les camouflés arrivent, quelques barricades, spécialisations dès que possible.
- * Repères : sans plan, la clairière (1re zone) ne se gagne pas ; avec les plans des zones déjà jouées (--plans=zone), chaque
- * zone se gagne parfois, la suivante étant plus difficile que la précédente.
+ * --meta : niveaux des améliorations de la méta-progression (Runes) : aucun (nouveau joueur), tiers, moitie, max (chacune à
+ *   ce niveau), ou une liste castleHp:5,archers:3…
+ * Repères : sans plan ni amélioration, la clairière (1re zone) ne se gagne pas ; avec les plans des zones déjà jouées
+ * (--plans=zone), chaque zone se gagne parfois sans amélioration, souvent avec la moitié, presque toujours au maximum.
  */
 const GD = require('../../shared/constants');
 const BS = require('../../shared/bastion');
 const { args } = require('./lib');
 const A = args();
 const B = GD.BASTION;
+if (A.hp) B.HP_MUL = Number(A.hp); // essai d'une autre difficulté (PV des monstres × hp)
 const ZONES = !A.zone || A.zone === 'tous' ? Object.keys(B.ZONES) : [A.zone];
 const N = Number(A.n || 20), UNTIL = Number(A.infini || 0);
 // plans : aucun · zone (ceux de la zone et des zones précédentes, une progression normale) · tous · liste (catapulte,archers/elite…)
 const ZORDER = Object.keys(B.ZONES);
+const META = (() => {
+  const M = {}, m = String(A.meta || 'aucun');
+  for (const [k, D] of Object.entries(B.META)) {
+    if (m === 'max') M[k] = D.max; else if (m === 'moitie') M[k] = Math.floor(D.max / 2); else if (m === 'tiers') M[k] = Math.floor(D.max / 3);
+  }
+  if (!['aucun', 'max', 'moitie', 'tiers'].includes(m)) for (const p of m.split(',')) { const [k, l] = p.split(':'); if (B.META[k]) M[k] = Number(l) || 0; }
+  return M;
+})();
 const unlockedFor = (zone) => (A.plans === 'tous' ? GD.bastionPlanKeys() : A.plans === 'zone' ? ZORDER.slice(0, ZORDER.indexOf(zone) + 1).flatMap((z) => GD.bastionPlanKeys(z)) : A.plans && A.plans !== 'aucun' ? String(A.plans).split(',') : []);
 
 const act = (G, op) => !BS.act(G, op);
@@ -114,7 +125,7 @@ function abilities(G, used) {
 
 // DR : défi du jour (GD.dailyBastionRules : arsenal → plans, contrainte et vagues → rules)
 function play(zone, seed, DR) {
-  const G = DR ? BS.newGame(zone, seed, DR.plans, DR.rules) : BS.newGame(zone, seed, unlockedFor(zone));
+  const G = DR ? BS.newGame(zone, seed, DR.plans, DR.rules) : BS.newGame(zone, seed, unlockedFor(zone), null, META);
   let simTime = 0, diverged = 0;
   const per = [];
   for (;;) {
@@ -157,7 +168,9 @@ for (const zone of ZONES) {
   const reached = res.map((r) => (r.G.phase === 'over' ? r.G.lostAt : r.G.wave + (r.G.phase === 'won' ? 0 : 1)));
   const wins = res.filter((r) => r.G.wave >= B.WIN_WAVE).length;
   const left = res.map((r) => r.G.res.or);
-  console.log(`\n${B.ZONES[zone].icon} ${B.ZONES[zone].name} (${N} parties, plans : ${A.plans === 'tous' ? 'tous' : A.plans === 'zone' ? `ceux des zones jusqu’ici (${unlockedFor(zone).length})` : unlockedFor(zone).length ? unlockedFor(zone).join(', ') : 'aucun'})`);
+  const runes = res.map((r) => { let n = 0; for (let w = 1; w <= r.G.wave; w++) n += GD.bastionRunes(zone, w, w > B.WIN_WAVE); return n; });
+  console.log(`\n${B.ZONES[zone].icon} ${B.ZONES[zone].name} (${N} parties, plans : ${A.plans === 'tous' ? 'tous' : A.plans === 'zone' ? `ceux des zones jusqu’ici (${unlockedFor(zone).length})` : unlockedFor(zone).length ? unlockedFor(zone).join(', ') : 'aucun'} · améliorations : ${A.meta || 'aucun'})`);
+  console.log(`  Runes gagnées par partie : médiane ${med(runes)} (moyenne ${Math.round(runes.reduce((a, b) => a + b, 0) / N)})`);
   console.log(`  manche atteinte : min ${Math.min(...reached)} · médiane ${med(reached)} · max ${Math.max(...reached)} · victoires ${wins}/${N} · tombés au 1er gardien (manche 10) : ${reached.filter((w) => w === 10).length}/${N}`);
   console.log(`  durée des vagues (×1) : ${(res.reduce((a, r) => a + r.simTime, 0) / N / 60).toFixed(1)} min en moyenne (×2 : ${(res.reduce((a, r) => a + r.simTime, 0) / N / 120).toFixed(1)} min)`);
   console.log(`  or restant à la fin : médiane ${med(left)} · bâtiments : médiane ${med(res.map((r) => r.G.b.length))} · tour principale niv. ${med(res.map((r) => r.G.castle.lvl))}`);
