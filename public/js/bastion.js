@@ -252,27 +252,18 @@
       el('span', { class: 'ms-ic' }, X.icon), el('span', { class: 'ms-txt' }, el('b', {}, X.name), el('span', { class: 'small' }, info[k][0])),
       info[k][1] ? el('span', { class: 'badge', title: 'Améliorations que tes Runes peuvent acheter' }, String(info[k][1])) : '')));
   }
-  // carte d'une zone : image au centre, l'essentiel en puces, le reste replié
+  // carte d'une zone (trois côte à côte) : image, description, monstres, record, lancement
   function zoneCard(k, Z, gold) {
     const open = S.open[k], best = S.best[k] || 0, wins = S.wins[k] || 0, price = GD.bastionPrice(k);
     const roles = Object.keys(Z.roster).map((r) => B.ROLES[r].icon + ' ' + B.ROLES[r].name.toLowerCase()).join(', ');
-    const bosses = Z.bosses.map((m, i) => `${(GD.MOBS[m] || {}).name || m} (manche ${(i + 1) * 10})`).join(', ');
-    return el('div', { class: 'panel mini-card bs-card' + (open ? '' : ' locked') },
-      el('div', { class: 'mini-card-pic' }, thumbCanvas(k)),
-      el('div', { class: 'mini-card-main' },
-        el('h3', {}, `${Z.icon} ${Z.name}`),
-        el('p', { class: 'small' }, Z.desc),
-        el('div', { class: 'mini-card-tags' },
-          el('span', { class: 'chip' }, `🏆 ${best ? `Manche ${best}` : 'Aucun record'}`),
-          el('span', { class: 'chip' + (wins ? ' ok' : '') }, `👑 ${wins} victoire${wins > 1 ? 's' : ''}`),
-          el('span', { class: 'chip', title: 'Plans de cette zone trouvés' }, `📜 ${planCount(k)}`),
-          Z.xp > 1 ? el('span', { class: 'chip', title: 'XP gagnée multipliée' }, `✨ XP ×${String(Z.xp).replace('.', ',')}`) : ''),
-        open ? el('button', { class: 'primary', disabled: busy || gold < price, title: gold < price ? `Il faut ${price} Grêlons (les mêmes que pour acheter des glaçons)` : '', onclick: () => startGame(k) }, `Lancer une partie (${price} 🌨️)`)
-          : el('p', { class: 'small bs-lock' }, `🔒 Gagne une partie dans la zone « ${B.ZONES[Z.unlock].name} » pour la débloquer.`),
-        el('details', { class: 'mini-more small' }, el('summary', {}, 'Ce qui t’attend'),
-          el('p', { class: 'muted' }, `Monstres : ${roles}.`),
-          el('p', { class: 'muted' }, `👑 Gardiens : ${bosses}.`),
-          el('p', { class: 'muted' }, `La moitié du prix (${GD.bastionRefund(price)} Grêlons) est rendue à la manche ${B.REFUND_WAVE} ; victoire à la manche ${B.WIN_WAVE}.`))));
+    return el('div', { class: 'panel bs-card' + (open ? '' : ' locked') },
+      thumbCanvas(k),
+      el('h3', {}, `${Z.icon} ${Z.name}`),
+      el('p', { class: 'small' }, Z.desc),
+      el('p', { class: 'small muted' }, `Monstres : ${roles}. Gardiens aux manches 10, 20 et 30.`),
+      el('p', { class: 'small' }, `🏆 Record : ${best ? `${best} manche${best > 1 ? 's' : ''}` : '—'} · victoires : ${wins}${Z.xp > 1 ? ` · XP ×${String(Z.xp).replace('.', ',')}` : ''} · 📜 plans : ${planCount(k)}`),
+      open ? el('button', { class: 'primary', disabled: busy || gold < price, title: gold < price ? `Il faut ${price} Grêlons (les mêmes que pour acheter des glaçons)` : '', onclick: () => startGame(k) }, `Lancer une partie (${price} 🌨️)`)
+        : el('p', { class: 'small bs-lock' }, `🔒 Gagne une partie dans la zone « ${B.ZONES[Z.unlock].name} » pour débloquer cette zone.`));
   }
   function lobby() {
     const gold = myGold();
@@ -285,7 +276,7 @@
     const body = section === 'forge' ? [forgePanel()] : section === 'plans' ? [plansPanel()] : [
       el('div', { class: 'panel row bs-daily' }, el('span', {}, '📅 Défi du Bastion du jour : même carte, mêmes bâtiments et même Forge pour tout le monde. Gratuit, un essai.'),
         el('span', { class: 'spacer' }), el('button', { class: 'small', onclick: () => $('#tabs [data-tab="daily"]').click() }, 'Voir le défi du jour')),
-      el('div', { class: 'mini-cards' }, ...Object.entries(B.ZONES).map(([k, Z]) => zoneCard(k, Z, gold))),
+      el('div', { class: 'grid three' }, ...Object.entries(B.ZONES).map(([k, Z]) => zoneCard(k, Z, gold))),
       el('p', { class: 'small muted' }, '🏆 Le classement des meilleurs bastions est dans l’onglet Classement (rubrique 👥 Communauté).'),
       rulesPanel()];
     return el('div', {}, head, sectionNav(), ...body);

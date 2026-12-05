@@ -517,7 +517,7 @@ nav.bs-sections { grid-template-columns: repeat(3, 1fr); }
 
 /* Bastion (défense de tour solo) */
 .bs-head { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; }
-.bs-card h3 { margin: 0; color: var(--gold); font-family: var(--font-title); }
+.bs-card h3 { margin: 8px 0 4px; color: var(--gold); font-family: var(--font-title); }
 .bs-card.locked { opacity: .72; }
 .bs-card.locked .bs-thumb { filter: grayscale(.6) brightness(.85); }
 .bs-thumb { width: 100%; height: auto; border-radius: 8px; border: 2px solid var(--outline); display: block; image-rendering: pixelated; }
