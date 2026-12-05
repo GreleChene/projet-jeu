@@ -182,7 +182,7 @@ function afterWave(u, S, run, opts = {}) {
   const runes = GD.bastionRunes(run.zone, w, G.infinite);
   S.runes += runes; S.runesTotal += runes; run.runes = (run.runes || 0) + runes;
   ach.add(u, 'bastionRunes', runes);
-  if (runes > B.RUNES.wave * (B.RUNES.zone[run.zone] || 1) + 0.5) log(run, `Manche ${w} : +${runes} ${B.RUNES.icon} Runes`);
+  if (w % 10 === 0) log(run, `Manche ${w} : +${runes} ${B.RUNES.icon} Runes`);
   if (w % 10 === 0) { // gardien vaincu : un œuf de familier (15 %) OU des plans de la zone (jamais en double, plafond par gardien)
     const idx = (w / 10 - 1) % Z.bosses.length, gk = `${run.zone}:${idx}`, gname = (GD.MOBS[Z.bosses[idx]] || {}).name || 'Le gardien';
     if (rnd() < B.EGG_CHANCE) {

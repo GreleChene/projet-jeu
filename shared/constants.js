@@ -2142,7 +2142,7 @@
      * (wave), à chaque gardien vaincu (boss) et à la victoire (win), × le multiplicateur de la zone. Elles achètent des
      * améliorations permanentes (META), figées au début de chaque partie (G.meta) : la page et le rejeu du serveur les lisent
      * dans l'état de la partie. per : effet par niveau ; cost : [base, croissance] → base × croissance^niveau actuel. */
-    RUNES: { name: 'Runes', icon: '🔷', wave: 1, boss: 5, win: 20, zone: { champ: 1, foret: 1.5, mine: 2 } },
+    RUNES: { name: 'Runes', icon: '🔷', wave: 1, boss: 5, win: 20, zone: { champ: 1, foret: 1.25, mine: 1.5 } },
     META_COST_MUL: 2, // tous les coûts de la Forge multipliés (coût affiché = MUL × arrondi(départ × mult^niveau))
     META: {
       castleHp: { name: 'Murailles', icon: '🏰', per: 0.08, max: 10, cost: [8, 1.25], desc: 'PV de la tour principale', fmt: 'pct' },
@@ -2168,9 +2168,12 @@
     return M.fmt === 'pct' ? `${M.neg ? '−' : '+'}${Math.round(v * 100)} %` : M.fmt === 'cell' ? `+${String(Math.round(v * 10) / 10).replace('.', ',')} case` : `+${v}`;
   }
   // Runes gagnées en survivant à la manche w (gardien toutes les 10 manches, victoire à la manche WIN_WAVE), selon la zone
+  // L'arrondi porte sur le total cumulé de la partie (pas sur chaque manche) : ×1,25 donne bien 1 ou 2 Runes selon la manche,
+  // et le total d'une partie vaut exactement (Runes de la Clairière) × bonus de la zone, arrondi.
   function bastionRunes(zone, w, infinite) {
-    const R = BASTION.RUNES, z = R.zone[zone] || 1;
-    return Math.round((R.wave + (w % 10 === 0 ? R.boss : 0) + (w === BASTION.WIN_WAVE && !infinite ? R.win : 0)) * z);
+    const R = BASTION.RUNES, z = R.zone[zone] || 1, W = BASTION.WIN_WAVE;
+    const cum = (n, win) => (n <= 0 ? 0 : n * R.wave + Math.floor(n / 10) * R.boss + (n >= W && win ? R.win : 0));
+    return Math.round(z * cum(w, !(infinite && w === W))) - Math.round(z * cum(w - 1, true));
   }
   // prix d'une partie de Bastion dans une zone, et Grêlons rendus en atteignant la manche REFUND_WAVE (arrondi en faveur du joueur)
   const bastionPrice = (zone) => BASTION.PRICE[zone] || BASTION.PRICE.champ;
