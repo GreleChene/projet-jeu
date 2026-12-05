@@ -79,6 +79,19 @@ const bagCapOf = (u, run) => X.bagCap(upOf(u, run), run.pets);
 const dailyRecord = (u, run, done, now = Date.now()) => { if (run.daily) daily.record(u, 'mini', run.daily, run.room, run.kills, done, now); };
 const cartHere = (run) => !run.cart.back;
 const cartName = (run, cap) => (run.cart.skin === 'seau' ? (cap ? 'Le seau' : 'le seau') : cap ? 'La charrette' : 'la charrette');
+// Réserve de soins des familiers (« seau à jetons ») : chaque familier soigneur rend max(1, PV max × soin) d'un coup
+// toutes les 4 s. La réserve contient au plus un soin de chacun (+ marge) entre deux rapports et se remplit à ce rythme
+// (×1,25 de marge) : soins disponibles pour ce rapport = réserve + remplissage depuis le dernier rapport ; ce qui reste
+// après usage est gardé (plafonné) par petHealKeep.
+function petHealPer(run) {
+  return (run.pets || []).reduce((a, p) => { const h = GD.petPower(p.kind, p.rarity).heal || 0; return a + (h > 0 ? Math.max(1, Math.round(run.max * h)) : 0); }, 0);
+}
+function petHealBank(run, sinceRep) {
+  const per = petHealPer(run);
+  if (!per) return 0;
+  return (run.healBank === undefined ? per + 2 : run.healBank) + (per / 4) * 1.25 * sinceRep;
+}
+const petHealKeep = (run, left) => { const per = petHealPer(run); run.healBank = per ? Math.max(0, Math.min(per + 2, left)) : 0; };
 const petLoot = (run) => (run.pets || []).reduce((a, p) => a + (GD.petPower(p.kind, p.rarity).loot || 0), 0);
 // ce qu'un point de récolte peut donner au plus (tout parfait, outil de la zone, familiers « butin »), avec une petite marge d'arrondi
 const nodeCap = (run, node) => Math.ceil(node.amt * MINI.HV.MAX * (1 + MINI.HV.TOOL * (run.tool || 0)) * (1 + Math.min(0.5, petLoot(run)))) + 2;
@@ -260,14 +273,24 @@ function applyReport(u, run, rep, rnd = Math.random, now = Date.now()) {
   // --- PV : ils ne remontent qu'avec les potions, la fontaine, les baies dorées et les soins des familiers ---
   if (typeof rep.hp === 'number' && isFinite(rep.hp)) {
     let hp = Math.max(0, Math.min(run.max, Math.round(rep.hp)));
-    let allowed = run.hp + pots * Math.round(run.max * MINI.POTION_HEAL) + heal + L.healRate * run.max * sinceRep + 2;
+    let allowed = run.hp + pots * Math.round(run.max * MINI.POTION_HEAL) + heal + 2;
     const fountain = R.type === 'repos' ? MINI.FOUNTAIN.hps * MINI.FOUNTAIN.time - (cur.fountain || 0) : 0;
     if (hp > allowed && fountain > 0) { const use = Math.min(fountain, hp - allowed); cur.fountain = (cur.fountain || 0) + use; allowed += use; }
+    // soins des familiers : d'un coup toutes les 4 s (pas en continu) → réserve qui se remplit avec le temps
+    const bank = petHealBank(run, sinceRep);
+    const use = hp > allowed ? Math.min(bank, hp - allowed) : 0;
+    petHealKeep(run, bank - use); allowed += use;
     if (hp > allowed) {
       if (hp - allowed > Math.max(5, run.max * 0.05)) AC.flag(u, 'pv', `${Math.round(allowed)} → ${hp} PV sans soin (salle ${run.room})`, now);
       hp = Math.floor(allowed);
+      // la page reprend ces PV (sinon le même écart reviendrait à chaque rapport)
+      cur.hpFix = hp; cur.hpFixN = (cur.hpFixN || 0) + 1;
     }
     if (hp < run.hp) run.dmgTaken = (run.dmgTaken || 0) + (run.hp - hp);
+    // dégâts subis dans la salle selon la page (tk) : seulement avec un familier soigneur, dont les soins peuvent effacer
+    // les coups entre deux rapports ; ne sert qu'à l'alerte « aucun dégât subi » (borné, ne rend jamais de PV)
+    const tk = Number(rep.tk);
+    if (petHealPer(run) > 0 && isFinite(tk) && tk > (cur.tk || 0)) { const v = Math.min(tk, (cur.tk || 0) + run.max * 20); run.dmgTaken = (run.dmgTaken || 0) + v - (cur.tk || 0); cur.tk = v; }
     run.hp = Math.max(0, Math.min(run.max, hp));
   }
   // héros qui ne prend jamais le moindre coup, même en profondeur : très improbable

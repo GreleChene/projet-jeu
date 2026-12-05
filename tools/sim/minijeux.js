@@ -51,7 +51,7 @@ function expedition(mode, tier, D) {
   const run = D ? mini.start(u, null, {}, { now, daily: { ...D.mini, day: D.day } }) : mini.start(u, mode, {}, { now });
   const st = { deposits: 0, sends: 0, parries: 0, hurt: 0, roomTime: 0, games: 0, quality: 0, felled: 0, wrath: 0, events: 0, trades: 0, rabbits: 0, rocks: 0 };
   let s = null, roomNo = 0;
-  const report = () => ({ k: [...s.killed], ops: s.ops.splice(0), hp: Math.round(s.hero.hp), pets: s.pets.map((p) => Math.max(0, Math.round(p.hp))), zc: { ...s.zc } });
+  const report = () => ({ k: [...s.killed], ops: s.ops.splice(0), hp: Math.round(s.hero.hp), tk: Math.round(s.taken || 0), pets: s.pets.map((p) => Math.max(0, Math.round(p.hp))), zc: { ...s.zc } });
   const act = (action, extra) => mini.act(u, { action, report: report(), ...(extra || {}) }, { now, grantXp: () => 0 });
   // salle simulée à partir de l'état du serveur (comme la page)
   function build() {
@@ -73,6 +73,7 @@ function expedition(mode, tier, D) {
     s.bag.splice(0, s.bag.length, ...clone(run.bag));
     s.cart.items = clone(run.cart.items); s.cart.here = !run.cart.back;
     s.potions = run.potions; s.hero.buff = { dmg: run.buff.dmg, crit: run.buff.crit };
+    if (run.cur.hpFixN && run.cur.hpFixN !== s.hpFixN) { s.hpFixN = run.cur.hpFixN; s.hero.hp = Math.min(s.hero.hp, run.cur.hpFix); st.hpFix = (st.hpFix || 0) + 1; } // comme la page
     for (const x of run.cur.extra) if (!s.drops.some((d) => d.id === x.id) && !(run.cur.picked[x.id] >= x.n)) s.drops.push({ id: x.id, r: x.res, n: x.n - (run.cur.picked[x.id] || 0), x: x.x, y: x.y });
   }
   build();

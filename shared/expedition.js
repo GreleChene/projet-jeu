@@ -320,7 +320,7 @@
     const R = o.room, W = GD.miniWeapon(o.weapon || weaponFromClass(o.cls));
     const killed = new Set(o.killed || []), picked = o.picked || {}, harv = o.harv || {};
     const s = {
-      t: 0, room: R, mode: R.mode, weapon: W, style: W.style, proj: W.proj || null, timeScale: 1, tool: o.tool || 0, hvSkip: !!o.hvSkip, hv: null, prevAtk: false,
+      t: 0, taken: 0, room: R, mode: R.mode, weapon: W, style: W.style, proj: W.proj || null, timeScale: 1, tool: o.tool || 0, hvSkip: !!o.hvSkip, hv: null, prevAtk: false,
       hero: { x: R.entry.x, y: R.entry.y, r: H.radius, hp: o.hp, max: o.max, dmg: o.dmg, crit: o.crit, armor: o.armor, buff: o.buff || { dmg: 0, crit: 0 },
         speed: o.speed || MINI.BASE.speed, haste: o.haste || 0, staminaMax: o.stamina || MINI.BASE.stamina, stamina: o.stamina || MINI.BASE.stamina, sprinting: false, restT: 9, rollT: 0, invT: 0, rollDx: 1, rollDy: 0, shieldMax: o.shield, shield: o.shield, shieldUp: false, shieldAt: -9, broken: 0, idle: 9, atkCd: 0.3, skillCd: 0, face: 0, aimX: R.entry.x + 1, aimY: R.entry.y,
         iframes: 0, swing: 0, hurt: 0, moving: false, dead: false, guardUsed: false, lootFrac: 0, rootT: 0, lastAtk: -9 },
@@ -418,7 +418,7 @@
       if (g > 0) { h.guardUsed = true; const a = Math.round(d * g); d -= a; ev(s, 'guard', { x: h.x, y: h.y, n: a }); }
     }
     if (d <= 0) return 'guard';
-    h.hp -= d; h.iframes = 0.25; h.hurt = 0.25;
+    h.hp -= d; s.taken += d; h.iframes = 0.25; h.hurt = 0.25; // taken : dégâts subis dans la salle (rapport)
     ev(s, 'hurt', { x: h.x, y: h.y, n: d });
     if (src.mob && src.mob.dot && Math.random() < 0.5) h.dot = { k: src.mob.dot, dps: Math.max(1, src.mob.dmg * 0.15), t: 2 };
     if (s.hv) finishHarvest(s, true, true); // un coup interrompt la récolte
@@ -432,7 +432,7 @@
     o = o || {};
     if (h.dead || h.invT > 0) return false;
     const d = Math.max(1, Math.round(raw * (o.raw ? 1 : 1 - h.armor * 0.5)));
-    h.hp -= d; h.hurt = 0.25;
+    h.hp -= d; s.taken += d; h.hurt = 0.25;
     ev(s, 'hurt', { x: h.x, y: h.y, n: d, env: o.kind || 'env' });
     if (s.hv && !o.keep) finishHarvest(s, true, true);
     if (h.hp <= 0) { h.hp = 0; h.dead = true; s.dead = true; ev(s, 'death', { x: h.x, y: h.y }); }
@@ -523,7 +523,7 @@
     h.iframes = Math.max(0, h.iframes - dt); h.hurt = Math.max(0, h.hurt - dt); h.swing = Math.max(0, h.swing - dt);
     h.atkCd -= dt; h.skillCd -= dt; h.broken = Math.max(0, h.broken - dt);
     h.rollT = Math.max(0, h.rollT - dt); h.invT = Math.max(0, h.invT - dt); h.rootT = Math.max(0, h.rootT - dt);
-    if (h.dot) { h.dot.t -= dt; if (h.invT <= 0) h.hp -= h.dot.dps * dt; if (h.dot.t <= 0) h.dot = null; if (h.hp <= 0) { h.hp = 0; h.dead = true; s.dead = true; ev(s, 'death', { x: h.x, y: h.y }); return; } }
+    if (h.dot) { h.dot.t -= dt; if (h.invT <= 0) { h.hp -= h.dot.dps * dt; s.taken += h.dot.dps * dt; } if (h.dot.t <= 0) h.dot = null; if (h.hp <= 0) { h.hp = 0; h.dead = true; s.dead = true; ev(s, 'death', { x: h.x, y: h.y }); return; } }
     // déplacement demandé (piège de chasseur : immobilisé un instant)
     let mx = inp.mx || 0, my = inp.my || 0;
     if (h.rootT > 0) { mx = 0; my = 0; }

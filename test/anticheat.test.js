@@ -144,3 +144,46 @@ test('anti-triche : limitation du débit et comptes liés (adresses hachées)', 
   for (const m of many) AC.seen(m, '192.0.2.50');
   assert.deepStrictEqual(AC.linked(many[0], many), []);
 });
+
+test('anti-triche : les soins des familiers (d’un coup toutes les 4 s) ne déclenchent pas d’alerte, même juste après un rapport', () => {
+  const u = user();
+  const run = mini.start(u, 'champ', {}, { now: T0, rnd: () => 0.3 });
+  run.pets = [{ id: 'a', kind: 'k_lapin', rarity: 0, hp: 50 }, { id: 'b', kind: 'lievre', rarity: 3, hp: 60 }];
+  const t = T0 + 1e9;
+  goTo(u, 2, t);
+  const per = run.pets.reduce((a, p) => a + Math.max(1, Math.round(run.max * GD.petPower(p.kind, p.rarity).heal)), 0);
+  mini.act(u, { action: 'sync', report: { hp: 40, tk: run.max - 40 } }, { now: t + 10e3 });
+  // les deux familiers soignent au même instant, 0,2 s après le rapport
+  mini.act(u, { action: 'sync', report: { hp: 40 + per, tk: run.max - 40 } }, { now: t + 10.2e3 });
+  assert.strictEqual(run.hp, 40 + per, 'soin accepté');
+  // puis un soin de chacun toutes les 4 s pendant 20 s
+  mini.act(u, { action: 'sync', report: { hp: 40 + 6 * per, tk: run.max - 40 } }, { now: t + 30.2e3 });
+  assert.strictEqual(run.hp, 40 + 6 * per, 'soins réguliers acceptés');
+  assert.ok(!kinds(u).includes('pv'), 'aucune alerte');
+  // mais pas plus que ce que les familiers peuvent soigner : 20 → 100 PV en 1 s
+  mini.act(u, { action: 'sync', report: { hp: 20 } }, { now: t + 40e3 });
+  mini.act(u, { action: 'sync', report: { hp: run.max } }, { now: t + 41e3 });
+  assert.ok(run.hp < run.max, 'soin impossible refusé');
+  assert.ok(kinds(u).includes('pv'));
+  // la page reprend les PV du serveur : le même écart n'est pas signalé à chaque rapport
+  assert.strictEqual(run.cur.hpFix, run.hp);
+  assert.strictEqual(run.cur.hpFixN, 1);
+  const n = kinds(u).length;
+  mini.act(u, { action: 'sync', report: { hp: run.cur.hpFix } }, { now: t + 45e3 });
+  assert.strictEqual(kinds(u).length, n, 'pas de nouvelle alerte');
+});
+
+test('anti-triche : avec un familier soigneur, les coups reçus (effacés par ses soins) comptent pour « aucun dégât subi »', () => {
+  const u = user();
+  const run = mini.start(u, 'mine', {}, { now: T0, rnd: () => 0.3 });
+  run.pets = [{ id: 'a', kind: 'k_lapin', rarity: 0, hp: 50 }];
+  goTo(u, 3, T0 + 1e9);
+  mini.act(u, { action: 'sync', report: { hp: run.max, tk: 25 } }, { now: T0 + 1e9 + 20e3 });
+  assert.strictEqual(run.dmgTaken, 25);
+  // sans familier soigneur, le compteur de la page n'est pas pris en compte
+  const v = user('u2', 'Autre');
+  const run2 = mini.start(v, 'mine', {}, { now: T0, rnd: () => 0.3 });
+  goTo(v, 3, T0 + 1e9);
+  mini.act(v, { action: 'sync', report: { hp: run2.max, tk: 25 } }, { now: T0 + 1e9 + 20e3 });
+  assert.ok(!(run2.dmgTaken > 0));
+});

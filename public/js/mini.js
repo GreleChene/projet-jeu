@@ -190,7 +190,7 @@
     let ops = [];
     if (s && action !== 'close') {
       ops = s.ops.splice(0);
-      body.report = { k: [...s.killed], ops, hp: Math.round(s.hero.hp), pets: s.pets.map((p) => Math.max(0, Math.round(p.hp))), pa: g.parries || 0, ro: g.rolls || 0 };
+      body.report = { k: [...s.killed], ops, hp: Math.round(s.hero.hp), tk: Math.round(s.taken || 0), pets: s.pets.map((p) => Math.max(0, Math.round(p.hp))), pa: g.parries || 0, ro: g.rolls || 0 };
       g.parries = 0; g.rolls = 0;
       g.sentKills = s.killed.size;
     }
@@ -229,6 +229,8 @@
     if (run.state === 'over') { updateLog(); openOver(); return; }
     if (run.room !== G.roomNo) { startRoom(run); updateLog(); return; }
     const s = G.sim, pend = s.ops;
+    // PV corrigés par le serveur (soin qu'il n'a pas pu vérifier) : on les reprend une fois
+    if (run.cur && run.cur.hpFixN && run.cur.hpFixN !== G.hpFixN) { G.hpFixN = run.cur.hpFixN; s.hero.hp = Math.min(s.hero.hp, run.cur.hpFix); }
     s.bag.splice(0, s.bag.length, ...clone(run.bag));
     replayOps(s.bag, run.bagCap, pend, G.room, run);
     s.bagCap = run.bagCap;

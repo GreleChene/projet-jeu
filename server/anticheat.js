@@ -140,9 +140,8 @@ function miniLimits(run, R) {
   const nodeMax = R && R.nodes && R.nodes.length ? Math.max(...R.nodes.map((n) => n.amt)) : 6;
   const perGame = (nodeMax * capMul) / (HV.MIN_TIME[run.mode] || 2);
   const harvestRate = (Math.max(perHit, perGame) + sniff) * 1.5;
-  const healRate = Math.min(0.08 * 2, fx.heal || 0) / 4; // part des PV max par seconde (soins des familiers)
   // contact : les monstres et les points de récolte sont loin de l'entrée ; il faut au moins s'approcher ou que le tir arrive
-  return { dps, harvestRate, healRate, aoe: 4, contact: 0.4 };
+  return { dps, harvestRate, aoe: 4, contact: 0.4 };
 }
 // Moment le plus tôt (en secondes depuis l'entrée dans la salle) où un renfort numéro j peut exister
 function reinfEarliest(room, j, X) {
