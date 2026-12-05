@@ -1,7 +1,8 @@
 'use strict';
 /*
  * Bastion (onglet « Bastion ») : défense de tour solo sur une carte en cases générée au hasard (shared/bastion.js).
- *   - une partie coûte BASTION.PRICE Grêlons (50) ; atteindre la manche 30 (survivre aux 29 premières) en rend BASTION.REFUND (25) ;
+ *   - une partie coûte GD.bastionPrice(zone) Grêlons (75 / 100 / 125 selon la zone, gardé dans run.price) ; atteindre la
+ *     manche 30 (survivre aux 29 premières) en rend la moitié (GD.bastionRefund) ;
  *     survivre à la manche 30 = victoire (la zone suivante se débloque), puis mode infini au choix ;
  *   - la page joue : elle envoie ses actions de construction au fil de l'eau (le serveur applique les mêmes, dans le même
  *     ordre), lance la vague, envoie les capacités utilisées (avec leur instant) puis demande la fin de la vague :
@@ -80,13 +81,14 @@ function start(u, zone, opts = {}) {
   if (!B.ZONES[zone]) fail('Zone inconnue');
   if (!D && !zoneOpen(S, zone)) fail(`Gagne d’abord une partie dans la zone « ${B.ZONES[B.ZONES[zone].unlock].name} »`);
   if (live(S)) fail(D ? 'Termine ou abandonne d’abord ta partie de Bastion en cours' : 'Une partie est déjà en cours : reprends-la ou abandonne-la');
-  if (!D && (u.gold || 0) < B.PRICE) fail(`Il faut ${B.PRICE} Grêlons pour lancer une partie`);
-  if (!D) u.gold -= B.PRICE;
+  const price = D ? 0 : GD.bastionPrice(zone);
+  if ((u.gold || 0) < price) fail(`Il faut ${price} Grêlons pour lancer une partie dans la zone « ${B.ZONES[zone].name} »`);
+  u.gold -= price;
   const seed = D ? D.seed : Math.floor(rnd() * 2147483647) >>> 0, rule = D ? GD.dailyRule(D.rule) : null, wv = D ? GD.dailyWave(D.wave) : null;
   // défi du jour : l'arsenal du jour (mêmes bâtiments et spécialisations pour tous) remplace les plans du joueur
   const DR = D ? GD.dailyBastionRules(D) : null;
   const G = D ? BS.newGame(zone, seed, DR.plans, DR.rules) : BS.newGame(zone, seed, S.unlocked);
-  S.run = { v: 2, zone, G, nops: 0, abil: [], launchAt: 0, startedAt: now, xp: 0, found: [], eggs: 0, refunded: false, log: [], over: null, next: null };
+  S.run = { v: 2, zone, price, G, nops: 0, abil: [], launchAt: 0, startedAt: now, xp: 0, found: [], eggs: 0, refunded: false, log: [], over: null, next: null };
   if (D) {
     S.run.daily = D.day; S.run.refunded = true; // rien à rembourser
     daily.started(u, 'bastion', D.day, now);
@@ -95,6 +97,9 @@ function start(u, zone, opts = {}) {
   return S.run;
 }
 // défi du jour : score (manche survécue) enregistré au fil de la partie
+// prix payé pour la partie (les parties lancées avant les prix par zone coûtaient 50) et Grêlons rendus à la manche 30
+const priceOf = (run) => (run.price === undefined ? 50 : run.price);
+const refundOf = (run) => GD.bastionRefund(priceOf(run));
 const dailyRecord = (u, run, done, now = Date.now()) => { if (run.daily) daily.record(u, 'bastion', run.daily, run.G.wave, run.G.st.kills, done, now); };
 
 // Actions de construction (dans l'ordre) ; from = nombre d'actions déjà appliquées selon la page (renvoi sans doublon)
@@ -189,8 +194,9 @@ function afterWave(u, S, run, opts = {}) {
     log(run, `Manche ${w} : +1 glaçon 🧊 (mode infini)`);
   }
   if (!run.refunded && w >= B.REFUND_WAVE - 1) {
-    u.gold = (u.gold || 0) + B.REFUND; run.refunded = true;
-    log(run, `Manche ${B.REFUND_WAVE} atteinte : ${B.REFUND} Grêlons remboursés 🌨️`);
+    const back = refundOf(run);
+    u.gold = (u.gold || 0) + back; run.refunded = true;
+    log(run, `Manche ${B.REFUND_WAVE} atteinte : ${back} Grêlons remboursés 🌨️ (la moitié du prix)`);
   }
   if (G.phase === 'won') {
     const first = !(S.wins[run.zone] > 0);
@@ -211,7 +217,7 @@ function finish(u, S, run, reason, opts = {}) {
   dailyRecord(u, run, true, opts.now || Date.now());
   run.over = {
     daily: run.daily || null, reason, zone: run.zone, wave: G.wave, lostAt: G.lostAt || null, won: G.wave >= B.WIN_WAVE, xp: run.xp, levels,
-    found: run.found || [], eggs: run.eggs, refunded: run.refunded, kills: G.st.kills, built: G.st.built, syn: G.st.syn || 0, glacons: run.glacons || 0
+    found: run.found || [], eggs: run.eggs, refunded: run.refunded, refund: refundOf(run), kills: G.st.kills, built: G.st.built, syn: G.st.syn || 0, glacons: run.glacons || 0
   };
   run.next = null;
 }
@@ -223,7 +229,7 @@ function legacyCheck(u, grantXp) {
   if (!run || !run.G || !Array.isArray(run.G.cells) || run.G.cells.length === B.COLS * B.ROWS) return null;
   S.run = null;
   if (run.over) return null; // partie déjà finie : seul le récapitulatif disparaît
-  const xp = run.xp || 0, back = run.refunded || run.daily ? 0 : B.PRICE;
+  const xp = run.xp || 0, back = run.refunded || run.daily ? 0 : priceOf(run);
   if (xp && grantXp) grantXp(u, xp);
   u.gold = (u.gold || 0) + back;
   S.games = (S.games || 0) + 1;
@@ -261,7 +267,7 @@ function givePlans(u, n) {
 function publicState(u, now = Date.now()) {
   const S = ensure(u), run = S.run;
   return {
-    price: B.PRICE, gold: u.gold || 0, unlocked: S.unlocked, best: S.best, wins: S.wins, games: S.games, bossPlans: S.bossPlans,
+    price: Object.fromEntries(Object.keys(B.ZONES).map((z) => [z, GD.bastionPrice(z)])), gold: u.gold || 0, unlocked: S.unlocked, best: S.best, wins: S.wins, games: S.games, bossPlans: S.bossPlans,
     open: Object.fromEntries(Object.keys(B.ZONES).map((z) => [z, zoneOpen(S, z)])),
     run: run ? { daily: run.daily || null, zone: run.zone, G: run.G, nops: run.nops, abil: run.abil, elapsed: run.launchAt ? now - run.launchAt : 0, xp: run.xp, found: run.found || [], eggs: run.eggs, refunded: run.refunded, log: run.log, over: run.over } : null
   };

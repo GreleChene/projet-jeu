@@ -105,19 +105,25 @@ function claim(u, id) {
   const A = ensure(u);
   const ids = id === 'tous' ? Object.keys(A.done).filter((k) => BY_ID[k] && !A.got[k]) : [id];
   if (!ids.length) throw new AchError('Aucune récompense à récupérer');
-  const total = { gold: 0, glacons: 0, egg: 0, n: 0 };
+  const total = { gold: 0, glacons: 0, egg: 0, petEgg: 0, energy: 0, n: 0 };
   for (const k of ids) {
     const a = BY_ID[k];
     if (!a) throw new AchError('Succès inconnu');
     if (!A.done[k]) throw new AchError('Ce succès n’est pas encore débloqué');
     if (A.got[k]) throw new AchError('Récompense déjà récupérée');
     A.got[k] = Date.now();
-    total.gold += a.reward.gold || 0; total.glacons += a.reward.glacons || 0; total.egg += a.reward.egg || 0; total.n++;
+    total.gold += a.reward.gold || 0; total.glacons += a.reward.glacons || 0; total.egg += a.reward.egg || 0;
+    total.petEgg += a.reward.petEgg || 0; total.energy += a.reward.energy || 0; total.n++;
   }
   u.gold = (u.gold || 0) + total.gold;
   u.glacons = (u.glacons || 0) + total.glacons;
   // œufs mystère : dans les familiers (onglet Mini-jeux), prêts à éclore (require ici : pets.js utilise ce module)
   for (let i = 0; i < total.egg; i++) require('./pets').addMysteryEgg(u);
+  // œufs de familier ordinaires : zone (mini-jeu) au hasard, prêts à éclore
+  const zones = Object.keys(GD.MINI.MODES);
+  for (let i = 0; i < total.petEgg; i++) require('./pets').addEgg(u, zones[Math.floor(Math.random() * zones.length)], 0, Date.now(), 0);
+  // énergie des mini-jeux : ajoutée même au-delà du maximum (comme le don de l'admin)
+  if (total.energy) { const m = require('./mini').ensure(u); m.energy = Math.min(99, m.energy + total.energy); }
   return total;
 }
 

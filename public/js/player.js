@@ -1862,7 +1862,7 @@
         'Statistiques propres aux mini-jeux (PV, dégâts, armure, critique, bouclier ; vitesse et vitesse d’attaque avec les butins des monstres), améliorées avec les ressources ; le sac et le seau / la charrette s’agrandissent avec les butins des monstres. Une amélioration « Récolteur » par ressource augmente aussi ta récolte en défense de tour.',
         `🐾 Familiers : jusqu’à ${GD.PETS.ACTIVE_MAX} te suivent et se battent seuls. Adopte-les au chenil (${GD.PETS.KENNEL_PRICE} Grêlons) ou trouve un œuf (${Math.round(GD.PETS.EGG_CHANCE * 100)} % des récompenses d’élite et de gardien) : un monstre de la zone, avec une rareté. Leurs PV remontent avec le temps ; K.-O., ils se reposent jusqu’à ${Math.round(GD.PETS.REST_PCT * 100)} %. Niveau ${GD.PETS.MAIN_LEVEL} : ton familier principal te suit sur le stream.`])),
       sec('🏰 Bastion', ul([
-        `Tower defense solo : une carte en cases générée au hasard à chaque partie (ta tour principale au milieu, un chemin toujours différent depuis un bord), des vagues de monstres, et entre deux vagues tout le temps qu’il faut pour construire. Une partie coûte ${GD.BASTION.PRICE} Grêlons, remboursés si tu atteins la manche ${GD.BASTION.REFUND_WAVE} ; survivre à la manche ${GD.BASTION.WIN_WAVE} = victoire (zone suivante débloquée, puis mode infini au choix).`,
+        `Tower defense solo : une carte en cases générée au hasard à chaque partie (ta tour principale au milieu, un chemin toujours différent depuis un bord), des vagues de monstres, et entre deux vagues tout le temps qu’il faut pour construire. Une partie coûte ${Object.keys(GD.BASTION.ZONES).map((z) => `${GD.bastionPrice(z)} Grêlons (${GD.BASTION.ZONES[z].name})`).join(', ')}, dont la moitié est rendue si tu atteins la manche ${GD.BASTION.REFUND_WAVE} ; survivre à la manche ${GD.BASTION.WIN_WAVE} = victoire (zone suivante débloquée, puis mode infini au choix).`,
         `Zones, de plus en plus difficiles : ${Object.values(GD.BASTION.ZONES).map((z) => `${z.icon} ${z.name}`).join(', puis ')} (chacune débloquée par une victoire dans la précédente), un gardien toutes les 10 manches.`,
         'Bâtiments d’attaque (avec leur zone d’attaque), de support, de production (bois, pierre) et de richesse (or) : 3 niveaux, puis une spécialisation au choix. Défricher un arbre ou un rocher coûte de l’or. La tour principale tire sur une grande zone et s’améliore : PV, tir, territoire constructible, niveau des bâtiments et capacités à lancer pendant les vagues.',
         'Synergies : deux bâtiments qui partagent un côté se renforcent (bannière ou phare et tours, scierie et arbres, carrière et rochers, marché entouré de commerces…).',
@@ -2062,7 +2062,7 @@
     try {
       const d = await api('/api/me/ach/claim', { body: { id } });
       if (window.GameAudio) window.GameAudio.sfx('open');
-      toast(`🎁 ${d.reward.n > 1 ? `${d.reward.n} récompenses récupérées` : 'Récompense récupérée'} : +${GD.achRewardText(d.reward)} !${d.reward.egg ? ' L’œuf mystère t’attend dans les familiers (onglet Mini-jeux) : il peut éclore tout de suite.' : ''}`);
+      toast(`🎁 ${d.reward.n > 1 ? `${d.reward.n} récompenses récupérées` : 'Récompense récupérée'} : +${GD.achRewardText(d.reward)} !${d.reward.egg || d.reward.petEgg ? ` ${d.reward.egg ? 'L’œuf mystère' : 'L’œuf'} t’attend dans les familiers (onglet Mini-jeux) : il peut éclore tout de suite.` : ''}`);
       setUser(d.user);
     } catch (e) { toast(e.message); } finally { claiming = false; }
   }

@@ -166,7 +166,7 @@
     $('#users').replaceChildren(
       el('tr', {}, el('th', {}, 'Pseudo'), el('th', {}, 'Rôle'), el('th', {}, 'Classe'), el('th', {}, 'Niv.'), el('th', {}, 'Grêlons'), el('th', {}, 'Glaçons'), el('th', {}, 'Énergie'), el('th', {}, 'Record'), el('th', {}, '🛡️'), el('th', {}, 'Actions')),
       ...list.map((u) => el('tr', {},
-        el('td', {}, u.pseudo, u.online ? ' 🟢' : '', u.banned ? ' 🚫' : '', u.twitch ? el('div', { class: 'small muted' }, '🟣 ' + u.twitch) : ''),
+        el('td', {}, u.pseudo, u.online ? ' 🟢' : '', u.banned ? ' 🚫' : '', u.beta ? el('span', { title: 'Bêta-testeur' }, ' 🧪') : '', u.twitch ? el('div', { class: 'small muted' }, '🟣 ' + u.twitch) : ''),
         el('td', {}, u.role === 'admin' ? '⭐ admin' : 'joueur'),
         el('td', { style: `color:${GD.CLASSES[u.cls].color}` }, GD.CLASSES[u.cls].name),
         el('td', {}, u.level), el('td', {}, u.gold), el('td', {}, u.glacons || 0), el('td', {}, '⚡ ' + (u.energy ?? 0)), el('td', {}, u.stats.bestWave),
@@ -183,6 +183,8 @@
           el('button', { class: 'small', onclick: async () => { const l = await askText(`Niveau de ${u.pseudo} :`, u.level, { title: 'Niveau', type: 'number' }); if (l !== null) editUser(u, { level: Number(l) }); } }, 'Niveau'),
           el('button', { class: 'small', onclick: async () => { if (await ask(`Remettre la classe de ${u.pseudo} à « Paysan » ?`, { title: 'Reset de classe', ok: 'Remettre', danger: true })) editUser(u, { resetClass: true }); } }, 'Reset classe'),
           el('button', { class: 'small', onclick: async () => { const p = await askText(`Nouveau mot de passe de ${u.pseudo} (6 caractères min.) :`, '', { title: 'Mot de passe', type: 'password' }); if (p) editUser(u, { password: p }); } }, 'Mot de passe'),
+          el('button', { class: 'small', disabled: u.beta, title: u.beta ? 'Déjà bêta-testeur' : 'Donne le succès « Bêta Testeur » (récompense à récupérer par le joueur)', onclick: () => giveBeta(u) }, u.beta ? '🧪 Bêta-testeur ✓' : '🧪 Bêta-testeur'),
+          el('button', { class: 'small danger', onclick: () => resetUser(u) }, '🔄 Réinitialiser'),
           el('button', { class: 'small danger', onclick: () => editUser(u, { banned: !u.banned }) }, u.banned ? 'Débannir' : 'Bannir'),
           el('button', { class: 'small danger', onclick: () => deleteUser(u) }, 'Supprimer'))))
     );
@@ -251,6 +253,22 @@
   }
   async function editUser(u, body) {
     try { await api('/api/admin/users/' + u.id, { body }); toast('Modifié ✓'); loadUsers(); }
+    catch (e) { toast(e.message); }
+  }
+  // succès « Bêta Testeur » : 1000 Grêlons, 5 glaçons, un œuf de familier et 2 énergie, que le joueur récupère dans l'onglet Succès
+  async function giveBeta(u) {
+    const a = GD.ACHIEVEMENTS.find((x) => x.id === 'betaTester_1');
+    if (!(await ask(`Donner le succès « ${a.name} » à ${u.pseudo} ?\nRécompense (à récupérer par le joueur dans son onglet Succès) : ${GD.achRewardText(a.reward)} — l’énergie peut dépasser le maximum.`, { title: '🧪 Bêta-testeur', ok: 'Donner' }))) return;
+    try { const r = await api('/api/admin/users/' + u.id, { body: { beta: true } }); toast('🧪 ' + r.text); loadUsers(); }
+    catch (e) { toast(e.message); }
+  }
+  // remise à zéro de toutes les données du compte (le compte reste)
+  async function resetUser(u) {
+    if (!(await ask(`Toutes les données de « ${u.pseudo} » seront effacées : niveau, classe, compétences, Grêlons, glaçons, objets, succès et titres, records et classements, mini-jeux, Bastion, familiers, garde-robe, quêtes, annonces de la place marchande…\n\nLe compte reste : même pseudo, même mot de passe, même apparence, liaison Twitch gardée. C’est définitif.`, { title: '🔄 Réinitialiser le compte ?', ok: 'Tout effacer', danger: true }))) return;
+    const typed = await askText(`Pour confirmer, écris le pseudo « ${u.pseudo} » :`, '', { title: '🔄 Confirmation' });
+    if (typed === null) return;
+    if (typed.trim().toLowerCase() !== u.pseudo.toLowerCase()) { toast('Pseudo différent : rien n’a été effacé.'); return; }
+    try { const r = await api('/api/admin/users/' + u.id, { body: { reset: true } }); toast('🔄 ' + r.text); loadUsers(); }
     catch (e) { toast(e.message); }
   }
   async function deleteUser(u) {

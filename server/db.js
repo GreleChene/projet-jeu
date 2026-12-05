@@ -235,8 +235,32 @@ function newUser(pseudo, passHash, role) {
   return u;
 }
 
+/*
+ * Réinitialisation d'un compte par l'admin : le compte reste (pseudo, mot de passe, rôle, date de création, apparence,
+ * liaison Twitch et palier d'abonnement, anti-triche, sanctions) ; tout le reste repart de zéro, comme un nouveau compte :
+ * niveau, classe, Grêlons, glaçons, objets, succès, records et classements, mini-jeux, Bastion, familiers, garde-robe,
+ * quêtes… Ses annonces de la place marchande, ses échanges et ses entrées des défis du jour disparaissent aussi.
+ * L'objet est vidé sur place (les autres modules gardent la même référence).
+ */
+const KEEP_ON_RESET = ['id', 'pseudo', 'pseudoLower', 'passHash', 'role', 'createdAt', 'banned', 'look', 'cheat', 'iph', 'linkOk', 'chatMute'];
+function resetUser(u) {
+  const keep = {};
+  for (const k of Object.keys(u)) if (KEEP_ON_RESET.includes(k) || k.startsWith('twitch')) keep[k] = u[k];
+  const sub = u.wardrobe && u.wardrobe.sub; // abonnement Twitch : ses cosmétiques reviennent tout seuls
+  for (const k of Object.keys(u)) delete u[k];
+  Object.assign(u, migrateUser(keep));
+  if (sub) u.wardrobe = { sub };
+  const id = u.id;
+  data.market = (data.market || []).filter((l) => l.sellerId !== id && l.reservedFor !== id);
+  data.trades = (data.trades || []).filter((t) => t.fromId !== id && t.toId !== id);
+  if (data.daily) for (const k of ['mini', 'bastion']) if (data.daily[k]) delete data.daily[k][id];
+  if (data.bets && data.bets.m) for (const M of Object.values(data.bets.m)) delete M[id];
+  markDirty();
+  return u;
+}
+
 const db = {
-  load, saveNow, markDirty, newUser, syncAttrPoints, gearOf, giveItem, noteFound,
+  load, saveNow, markDirty, newUser, resetUser, syncAttrPoints, gearOf, giveItem, noteFound,
   get data() { return data; },
   userById: (id) => data.users[id] || null,
   userByPseudo: (p) => Object.values(data.users).find((u) => u.pseudoLower === String(p).toLowerCase()) || null,

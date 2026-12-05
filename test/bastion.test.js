@@ -188,9 +188,10 @@ test('bastion (serveur) : prix en Grêlons, zones dans l’ordre, actions renvoy
   assert.throws(() => bastion.start(u, 'foret', { now: T }), /Clairière/, 'forêt verrouillée');
   assert.throws(() => bastion.start(u, 'mine', { now: T }), /Forêt/, 'caverne verrouillée');
   const run = bastion.start(u, 'champ', { now: T, rnd: () => 0.25 });
-  assert.strictEqual(u.gold, 120 - B.PRICE, 'prix payé au lancement');
-  assert.strictEqual(B.PRICE, 50);
-  assert.strictEqual(B.REFUND, 25);
+  assert.strictEqual(u.gold, 120 - 75, 'prix payé au lancement (Clairière : 75)');
+  assert.deepStrictEqual(Object.keys(B.ZONES).map((z) => GD.bastionPrice(z)), [75, 100, 125], 'Clairière 75, Forêt 100, Caverne 125');
+  assert.deepStrictEqual([75, 100, 125].map(GD.bastionRefund), [38, 50, 63], 'la moitié rendue à la manche 30 (arrondie pour le joueur)');
+  assert.strictEqual(run.price, 75);
   assert.throws(() => bastion.start(u, 'champ', { now: T }), /déjà en cours/);
   const page = BS.clone(run.G);
   const ops = spotsNearPath(page).slice(0, 2).map(([c, r]) => ['b', 'archers', c, r]);
@@ -237,7 +238,7 @@ test('bastion (serveur) : remboursement à la manche 30, plans de la zone et œu
   run.G.wave = 28; run.G.castle.hp = 1e9;
   const gold = u.gold;
   bastion.launch(u, T); bastion.endWave(u, { now: T + 7200e3, rnd: () => 0.9 });
-  assert.strictEqual(u.gold, gold + B.REFUND);
+  assert.strictEqual(u.gold, gold + 38);
   assert.ok(run.refunded);
   // manche 30 : victoire (gardien final : 2 plans, première victoire : 1 de plus)
   run.G.castle.hp = 1e9;
@@ -249,7 +250,7 @@ test('bastion (serveur) : remboursement à la manche 30, plans de la zone et œu
   assert.strictEqual(new Set(u.bastion.unlocked).size, u.bastion.unlocked.length, 'aucun doublon');
   assert.ok(u.bastion.unlocked.every((k) => pool.includes(k)));
   assert.deepStrictEqual(run.found, u.bastion.unlocked);
-  assert.strictEqual(u.gold, gold + B.REFUND, 'remboursé une seule fois');
+  assert.strictEqual(u.gold, gold + 38, 'remboursé une seule fois');
   // mode infini puis fin : XP versée, record, succès
   bastion.act(u, 'continue');
   assert.strictEqual(run.G.phase, 'build');
@@ -364,10 +365,11 @@ test('bastion : soin d’urgence (or, coût croissant), glaçons du mode infini,
   assert.strictEqual((u.glacons || 0) - before, 1);
   // partie commencée sur l'ancienne carte : arrêtée, XP versée, prix rendu
   const v = user(0), w = bastion.start(user(200), 'champ', { now: T });
-  v.bastion = { run: { ...w, G: { ...w.G, cells: new Array(24 * 14).fill(0), wave: 12 }, xp: 300, refunded: false } };
+  // (partie d'avant les prix par zone : pas de run.price, elle avait coûté 50)
+  v.bastion = { run: { ...w, price: undefined, G: { ...w.G, cells: new Array(24 * 14).fill(0), wave: 12 }, xp: 300, refunded: false } };
   let xp = 0;
   const msg = bastion.legacyCheck(v, (pu, n) => { xp += n; });
   assert.match(msg, /arrêtée/);
-  assert.strictEqual(xp, 300); assert.strictEqual(v.gold, B.PRICE); assert.strictEqual(v.bastion.run, null);
+  assert.strictEqual(xp, 300); assert.strictEqual(v.gold, 50); assert.strictEqual(v.bastion.run, null);
   assert.strictEqual(bastion.legacyCheck(u, () => {}), null, 'une partie sur la nouvelle carte continue');
 });

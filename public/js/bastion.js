@@ -244,7 +244,7 @@
         el('p', { class: 'small' }, Z.desc),
         el('p', { class: 'small muted' }, `Monstres : ${roles}. Gardiens aux manches 10, 20 et 30.`),
         el('p', { class: 'small' }, `🏆 Record : ${best ? `${best} manche${best > 1 ? 's' : ''}` : '—'} · victoires : ${wins}${Z.xp > 1 ? ` · XP ×${String(Z.xp).replace('.', ',')}` : ''} · 📜 plans : ${planCount(k)}`),
-        open ? el('button', { class: 'primary', disabled: busy || gold < B.PRICE, title: gold < B.PRICE ? `Il faut ${B.PRICE} Grêlons (les mêmes que pour acheter des glaçons)` : '', onclick: () => startGame(k) }, `Lancer une partie (${B.PRICE} ${hail})`)
+        open ? el('button', { class: 'primary', disabled: busy || gold < GD.bastionPrice(k), title: gold < GD.bastionPrice(k) ? `Il faut ${GD.bastionPrice(k)} Grêlons (les mêmes que pour acheter des glaçons)` : '', onclick: () => startGame(k) }, `Lancer une partie (${GD.bastionPrice(k)} ${hail})`)
           : el('p', { class: 'small bs-lock' }, `🔒 Gagne une partie dans la zone « ${B.ZONES[Z.unlock].name} » pour débloquer cette zone.`));
     });
     return el('div', {},
@@ -263,7 +263,7 @@
   }
   async function startGame(zone) {
     if (busy) return;
-    if (!(await ask(`Une partie coûte ${B.PRICE} Grêlons (${B.REFUND} rendus si tu atteins la manche ${B.REFUND_WAVE}). Lancer une partie dans la zone « ${B.ZONES[zone].name} » ?`, { title: '🏰 Nouvelle partie', ok: 'C’est parti !' }))) return;
+    if (!(await ask(`Une partie dans la zone « ${B.ZONES[zone].name} » coûte ${GD.bastionPrice(zone)} Grêlons (${GD.bastionRefund(GD.bastionPrice(zone))} rendus si tu atteins la manche ${B.REFUND_WAVE}). La lancer ?`, { title: '🏰 Nouvelle partie', ok: 'C’est parti !' }))) return;
     Sound.play('wave');
     send('/api/bastion/start', { zone });
   }
@@ -342,7 +342,7 @@
     const zones = Object.values(B.ZONES).map((z) => `${z.icon} ${z.name}`).join(', puis ');
     return el('div', { class: 'panel small' }, el('h2', {}, 'Comment ça marche'),
       el('ul', {},
-        el('li', {}, `Une partie coûte ${B.PRICE} Grêlons ; atteindre la manche ${B.REFUND_WAVE} (survivre aux ${B.REFUND_WAVE - 1} premières) en rend ${B.REFUND}. Survivre à la manche ${B.WIN_WAVE}, c’est la victoire : la zone suivante se débloque, et tu peux continuer en mode infini (1 glaçon 🧊 à la manche ${B.GLACON_FROM}, puis toutes les ${B.GLACON_EVERY} manches).`),
+        el('li', {}, `Une partie coûte ${Object.keys(B.ZONES).map((z) => `${GD.bastionPrice(z)} Grêlons (${B.ZONES[z].icon} ${B.ZONES[z].name})`).join(', ')} ; atteindre la manche ${B.REFUND_WAVE} (survivre aux ${B.REFUND_WAVE - 1} premières) en rend la moitié. Survivre à la manche ${B.WIN_WAVE}, c’est la victoire : la zone suivante se débloque, et tu peux continuer en mode infini (1 glaçon 🧊 à la manche ${B.GLACON_FROM}, puis toutes les ${B.GLACON_EVERY} manches).`),
         el('li', {}, `Zones, de plus en plus difficiles : ${zones}. La carte (${B.COLS} × ${B.ROWS} cases) est tirée au hasard à chaque partie : ta tour principale est au milieu, et un chemin sinueux y mène depuis un bord, entouré d’herbe, d’arbres, de rochers et de filons d’or.`),
         el('li', {}, 'Entre deux vagues, prends tout ton temps : construis, améliore (3 niveaux, puis une spécialisation au choix), vends (remboursé en entier tant que la vague suivante n’a pas commencé, 70 % ensuite), défriche un arbre ou un rocher (contre de l’or) et améliore la tour principale : plus de PV, un tir plus fort, un territoire plus grand, des bâtiments de plus haut niveau et des capacités à lancer pendant les vagues.'),
         el('li', {}, 'La tour principale tire sur une grande zone, presque tout le territoire de départ. Les bâtiments d’attaque frappent dans leur zone d’attaque (affichée quand tu les choisis). Les bâtiments de support ralentissent, révèlent les camouflés, bloquent le chemin ou soignent ; la production donne du bois et de la pierre, la richesse de l’or, après chaque vague.'),
@@ -1195,7 +1195,7 @@
       el('div', { class: 'reward-list' },
         line('✨', 'Expérience', `+${o.xp} XP`), o.levels ? line('⬆️', 'Niveaux gagnés', `+${o.levels}`) : '',
         o.daily ? line('📅', 'Défi du jour', `manche ${o.wave} au classement`) : line('📜', 'Plans trouvés', o.found && o.found.length ? o.found.map((k) => GD.bastionPlanName(k)).join(', ') : 'aucun'), o.eggs ? line('🥚', 'Œufs de familier', `+${o.eggs}`) : '',
-        o.daily ? '' : line('🌨️', 'Grêlons', o.refunded ? `${B.REFUND} remboursés` : 'non remboursés'), o.glacons ? line('🧊', 'Glaçons (mode infini)', `+${o.glacons}`) : '',
+        o.daily ? '' : line('🌨️', 'Grêlons', o.refunded ? `${o.refund || 0} remboursés (la moitié du prix)` : 'non remboursés'), o.glacons ? line('🧊', 'Glaçons (mode infini)', `+${o.glacons}`) : '',
         line('💀', 'Monstres vaincus', String(o.kills)), line('🔨', 'Bâtiments construits', String(o.built)), line('🔗', 'Synergies (au plus)', String(o.syn))),
       el('div', { class: 'mini-panel-btns' }, el('span', { class: 'spacer' }),
         o.daily ? el('button', { onclick: async () => { V = null; await send('/api/bastion/act', { action: 'close' }); $('#tabs [data-tab="daily"]').click(); } }, '📅 Classement du jour') : '',

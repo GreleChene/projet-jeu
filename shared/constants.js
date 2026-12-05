@@ -1807,9 +1807,9 @@
   /* Unités : distances en cases, durées en secondes.                                                */
   /* ------------------------------------------------------------------ */
   const BASTION = {
-    PRICE: 50,              // Grêlons pour lancer une partie
-    REFUND: 25,             // Grêlons rendus en atteignant la manche REFUND_WAVE
-    REFUND_WAVE: 30,        // atteindre la manche 30 (survivre aux 29 premières) rend REFUND Grêlons
+    PRICE: { champ: 75, foret: 100, mine: 125 }, // Grêlons pour lancer une partie, selon la zone (bastionPrice)
+    REFUND_PART: 0.5,       // part du prix rendue en atteignant la manche REFUND_WAVE (bastionRefund)
+    REFUND_WAVE: 30,        // atteindre la manche 30 (survivre aux 29 premières) rend la moitié du prix
     WIN_WAVE: 30,           // survivre à la manche 30 : victoire (zone suivante débloquée), puis mode infini au choix
     PATH: { grow: [34, 50], min: 44, max: 80 }, // longueur du chemin (en cases) : tracé sinueux, puis le plus court vers une porte de la tour
     COLS: 30, ROWS: 18,     // carte : 30 × 18 cases ; la tour principale occupe les 2 × 2 cases du milieu
@@ -2113,6 +2113,9 @@
     PLANS: { boss: 1, final: 2, firstWin: 1, capShare: [0.3, 0.3, 0.4] },
     EGG_CHANCE: 0.15
   };
+  // prix d'une partie de Bastion dans une zone, et Grêlons rendus en atteignant la manche REFUND_WAVE (arrondi en faveur du joueur)
+  const bastionPrice = (zone) => BASTION.PRICE[zone] || BASTION.PRICE.champ;
+  const bastionRefund = (price) => Math.ceil(price * BASTION.REFUND_PART);
   // Coût d'un bâtiment au niveau lvl (1 à 3), ou de sa spécialisation (lvl 4)
   const bastionCost = (type, lvl) => { const T = BASTION.BUILDINGS[type]; return !T ? null : lvl >= 4 ? { ...T.specCost } : T.cost[lvl - 1] ? { ...T.cost[lvl - 1] } : null; };
   const bastionCostText = (cost) => Object.entries(cost || {}).filter(([, n]) => n > 0).map(([k, n]) => `${BASTION.RES[k].icon} ${n}`).join(' ');
@@ -2451,6 +2454,9 @@
   achSeries('divers', 'dailyWins', '🥇', (n) => (n === 1 ? 'Finis premier d’un défi du jour' : `Finis premier de ${n} défis du jour`),
     [[1, 'Meilleur du jour', 'Numéro un'], [10, 'Intouchable', 'Intouchable']]);
 
+  // bêta-testeurs : offert par l'admin (bouton « 🧪 Bêta-testeur » de la page d'administration, compteur betaTester)
+  achSeries('divers', 'betaTester', '🧪', () => 'Offert par l’admin aux joueurs qui ont testé le jeu avant sa sortie', [[1, 'Bêta Testeur', 'Bêta Testeur']]);
+
   // Récompenses des succès (à récupérer dans l'onglet 🏅) : selon le palier de la série…
   // (egg : œuf mystère — un familier de n'importe quelle zone, Légendaire ou Mystique, voir PETS.MYSTERY_EGG)
   const ACH_REWARD_TIERS = [{ gold: 75 }, { gold: 300, glacons: 1 }, { gold: 600, glacons: 2 }, { gold: 2400, egg: 1 }];
@@ -2458,7 +2464,9 @@
   const ACH_REWARD_OVERRIDE = {
     wins_1: 1, winsHard_1: 2, winsQuick_5: 1, bestWave_30: 1, mystic_1: 1, fullSet_1: 1, goldMax_10000: 1,
     best_mine_20: 1, best_foret_20: 1, best_champ_20: 1, petRarity_4: 1, bastionWins_1: 1, bastionZones_3: 2, bastionSynergy_12: 1,
-    achCount_10: 1, achCount_50: 3
+    achCount_10: 1, achCount_50: 3,
+    // petEgg : œuf de familier ordinaire (zone au hasard, prêt à éclore) ; energy : énergie des mini-jeux, au-delà du maximum s'il le faut
+    betaTester_1: { gold: 1000, glacons: 5, petEgg: 1, energy: 2 }
   };
   // collections des sets de boss : bien plus dures (le Chaos ne tombe qu'en toute fin de partie)
   for (const sid of Object.keys(SETS)) if (SETS[sid].boss) ACH_REWARD_OVERRIDE[`col_${sid}_${setSize(sid)}`] = sid === 'chaos' ? 3 : 2;
@@ -2469,7 +2477,8 @@
     a.reward = typeof o === 'object' ? o : ACH_REWARD_TIERS[Math.min(ACH_REWARD_TIERS.length - 1, o !== undefined ? o : a.tier)];
   }
   const achRewardText = (r) => [r.gold ? `${r.gold} Grêlons` : '', r.glacons ? `${r.glacons} glaçon${r.glacons > 1 ? 's' : ''}` : '',
-    r.egg ? `${r.egg} œuf${r.egg > 1 ? 's' : ''} mystère` : ''].filter(Boolean).join(' + ');
+    r.egg ? `${r.egg} œuf${r.egg > 1 ? 's' : ''} mystère` : '', r.petEgg ? `${r.petEgg} œuf${r.petEgg > 1 ? 's' : ''} de familier` : '',
+    r.energy ? `${r.energy} énergie ⚡` : ''].filter(Boolean).join(' + ');
 
-  return { COMBO, COMBOS, COMBO_IDS, comboOf, combosFor, TWISTS, TWIST_IDS, isTwist, pickTwist, MVP, BETS, QUESTS, questDef, DAILY, dailyDef, dailyMod, dailyRule, dailyWave, dailyBastionRules, parisDay, parisWeek, dayNum, dayOfNum, msToParisMidnight, msToParisMonday, seededRand, BASTION, bastionCost, bastionCostText, bastionXp, bastionPlanZone, bastionPlanName, bastionPlanKeys, ACH_CATS, ACHIEVEMENTS, COLLECTION_SIZE, achRewardText, bastionBossCap, miniCostText, isTrophyCost, miniGrelons, WARDROBE, wardrobeItem, wardrobeSeason, wardrobeCount, wardrobeCos, miniRoomInfo, miniToolLvl, miniHarvestCap, miniWeapon, miniWeaponUnlocked, miniArmory, miniUnlockText, miniStockOf, miniCanPay, PETS, petPower, petMaxHp, petStage, petName, petSprite, petFxText, MINI, miniStats, miniUpgradeCost, miniUpgradeIds, miniJackpotMul, miniDecor, RESOURCES, RES_IDS, TOWER_RES, HARVEST, upgradeResCost, canPay, costText, TOWER_SPECS, WALLS, passiveLines, summonEffects, SUMMON_EVERY, SUMMON_RESPAWN, SUMMON_SECOND_RANK, POST_ULT, SUMMONS, SUMMON_CAP, SUMMON_CAP_MAX, SUMMON_RANK_POWER, requiredRank, summonRanks, summonText, ultUnlocked, SKILL_MODS, bonusText, isConsumable, setSize, BUILDING_VARIANTS, MODES, DIFFICULTIES, equivalentWave, eraFor, HOUSE_RESPEC_REFUND, houseSpent, HOUSE_UPGRADES, HOUSE_SPECIALS, houseCost, houseOf, houseHp, houseHeal, houseSpecial, placeBuilding, SKILLS, SKILL_TREE, INITIATION, startedBranch, SKILL_MAX_RANK, skillsOfFamily, skillPoints, skillBonus, BUILDINGS, buildingPos, BALANCE, NET, WORLD, PALETTE, CLASSES, BASE_CLASSES, CLASS_IDS, specsOf, PROGRESSION, ATTRIBUTES, ATTR_IDS, emptyAttrs, computeStats, familyOf, SLOTS, SLOT_NAMES, RARITIES, rarMark, rollRarity, GLACONS, recycleValue, SETS, TEMPLATES, STAT_NAMES, canUse, itemStats, itemName, gearFor, setBonuses, itemLook, WEAPON_METAL, SET_SLOTS, SET_JEWELS, SHARDS, TRASH, GUIDE, FORGE, forgeCost, forgeShardsSpent, recycleShards, FUSION, BOSS_LOOT, STAT_WEIGHT, SLOT_BUDGET, AFFIXES, AFFIX_COUNT, JEWEL_AFFIX_COUNT, JEWEL_AFFIX_MUL, rollAffixes, itemAffixes, lineMul, forgeLines, itemPower, setTemplates, rollBossItem, BOSS_PHASE, AI_OPTIONS, DEFAULT_AI, CONTROL, harvestPrio, sectorOf, AUTO_EVERY, autoSlots, nextAutoSlot, hhmm, CHAT, LOOK_OPTIONS, DEFAULT_LOOK, randomLook, sanitizeLook, MOBS, MOB_IDS, BOSS_WAVES, UPGRADES, ERAS, eraOfWave };
+  return { COMBO, COMBOS, COMBO_IDS, comboOf, combosFor, TWISTS, TWIST_IDS, isTwist, pickTwist, MVP, BETS, QUESTS, questDef, DAILY, dailyDef, dailyMod, dailyRule, dailyWave, dailyBastionRules, parisDay, parisWeek, dayNum, dayOfNum, msToParisMidnight, msToParisMonday, seededRand, BASTION, bastionPrice, bastionRefund, bastionCost, bastionCostText, bastionXp, bastionPlanZone, bastionPlanName, bastionPlanKeys, ACH_CATS, ACHIEVEMENTS, COLLECTION_SIZE, achRewardText, bastionBossCap, miniCostText, isTrophyCost, miniGrelons, WARDROBE, wardrobeItem, wardrobeSeason, wardrobeCount, wardrobeCos, miniRoomInfo, miniToolLvl, miniHarvestCap, miniWeapon, miniWeaponUnlocked, miniArmory, miniUnlockText, miniStockOf, miniCanPay, PETS, petPower, petMaxHp, petStage, petName, petSprite, petFxText, MINI, miniStats, miniUpgradeCost, miniUpgradeIds, miniJackpotMul, miniDecor, RESOURCES, RES_IDS, TOWER_RES, HARVEST, upgradeResCost, canPay, costText, TOWER_SPECS, WALLS, passiveLines, summonEffects, SUMMON_EVERY, SUMMON_RESPAWN, SUMMON_SECOND_RANK, POST_ULT, SUMMONS, SUMMON_CAP, SUMMON_CAP_MAX, SUMMON_RANK_POWER, requiredRank, summonRanks, summonText, ultUnlocked, SKILL_MODS, bonusText, isConsumable, setSize, BUILDING_VARIANTS, MODES, DIFFICULTIES, equivalentWave, eraFor, HOUSE_RESPEC_REFUND, houseSpent, HOUSE_UPGRADES, HOUSE_SPECIALS, houseCost, houseOf, houseHp, houseHeal, houseSpecial, placeBuilding, SKILLS, SKILL_TREE, INITIATION, startedBranch, SKILL_MAX_RANK, skillsOfFamily, skillPoints, skillBonus, BUILDINGS, buildingPos, BALANCE, NET, WORLD, PALETTE, CLASSES, BASE_CLASSES, CLASS_IDS, specsOf, PROGRESSION, ATTRIBUTES, ATTR_IDS, emptyAttrs, computeStats, familyOf, SLOTS, SLOT_NAMES, RARITIES, rarMark, rollRarity, GLACONS, recycleValue, SETS, TEMPLATES, STAT_NAMES, canUse, itemStats, itemName, gearFor, setBonuses, itemLook, WEAPON_METAL, SET_SLOTS, SET_JEWELS, SHARDS, TRASH, GUIDE, FORGE, forgeCost, forgeShardsSpent, recycleShards, FUSION, BOSS_LOOT, STAT_WEIGHT, SLOT_BUDGET, AFFIXES, AFFIX_COUNT, JEWEL_AFFIX_COUNT, JEWEL_AFFIX_MUL, rollAffixes, itemAffixes, lineMul, forgeLines, itemPower, setTemplates, rollBossItem, BOSS_PHASE, AI_OPTIONS, DEFAULT_AI, CONTROL, harvestPrio, sectorOf, AUTO_EVERY, autoSlots, nextAutoSlot, hhmm, CHAT, LOOK_OPTIONS, DEFAULT_LOOK, randomLook, sanitizeLook, MOBS, MOB_IDS, BOSS_WAVES, UPGRADES, ERAS, eraOfWave };
 });

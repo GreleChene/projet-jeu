@@ -938,7 +938,7 @@ app.post('/api/admin/anticheat/:id/clear', admin, (req, res) => {
 
 app.get('/api/admin/users', admin, (req, res) => {
   res.json({
-    users: db.allUsers().map((u) => ({ id: u.id, pseudo: u.pseudo, role: isAdmin(u) ? 'admin' : 'player', banned: !!u.banned, cls: u.cls, level: u.level, gold: u.gold, glacons: u.glacons, energy: mini.ensure(u).energy, twitch: u.twitchName || null, stats: u.stats, createdAt: u.createdAt, online: isOnline(u.id), cheat: Math.round(AC.score(u)) }))
+    users: db.allUsers().map((u) => ({ id: u.id, pseudo: u.pseudo, role: isAdmin(u) ? 'admin' : 'player', banned: !!u.banned, cls: u.cls, level: u.level, gold: u.gold, glacons: u.glacons, energy: mini.ensure(u).energy, beta: !!(u.ach && u.ach.done && u.ach.done.betaTester_1), twitch: u.twitchName || null, stats: u.stats, createdAt: u.createdAt, online: isOnline(u.id), cheat: Math.round(AC.score(u)) }))
   });
 });
 
@@ -970,6 +970,23 @@ app.post('/api/admin/users/:id', admin, async (req, res) => {
     pets.addEgg(u, mode, Math.max(0, Math.min(2, Number(tier) || 0)), Date.now(), wait ? undefined : 0);
     afterProfileChange(u);
     return res.json({ ok: true, text: `œuf ${GD.MINI.MODES[mode].name.toLowerCase()} ${wait ? `en incubation (${GD.PETS.INCUBATION_MIN} min)` : 'prêt à éclore'} : onglet Mini-jeux → Familiers` });
+  }
+  // remise à zéro de toutes les données du compte (le compte, son pseudo et son mot de passe restent)
+  if (b.reset) {
+    game.removeHero(u.id); // quitte la bataille en cours (ses gains de la partie sont effacés avec le reste)
+    db.resetUser(u);
+    wardrobe.sync(u);
+    afterProfileChange(u);
+    notify(u.id, '🔄 Ton compte a été réinitialisé par l’admin : ton héros repart de zéro.');
+    return res.json({ ok: true, text: `compte de ${u.pseudo} réinitialisé` });
+  }
+  // succès « Bêta Testeur » (sa récompense est à récupérer par le joueur dans l'onglet Succès)
+  if (b.beta !== undefined) {
+    if (ach.ensure(u).done.betaTester_1) return res.json({ ok: true, text: `${u.pseudo} est déjà bêta-testeur` });
+    ach.add(u, 'betaTester');
+    ach.check(u);
+    afterProfileChange(u);
+    return res.json({ ok: true, text: `succès « Bêta Testeur » donné à ${u.pseudo} (récompense à récupérer dans son onglet Succès)` });
   }
   // test : tous les cosmétiques de la garde-robe
   if (b.addCosmetics !== undefined) {
