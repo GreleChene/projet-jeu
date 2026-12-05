@@ -367,22 +367,24 @@
   function lobby() {
     const cards = Object.entries(M.MODES).map(([k, m]) => {
       const R = GD.RESOURCES[m.res], T3 = m.trophies, cw = cartWord(m.cart);
+      // un mini-jeu par ligne : vignette, présentation et bouton, puis les améliorations de la zone
       return el('div', { class: 'panel mini-card' },
-        thumbCanvas(k),
+        el('div', { class: 'mini-card-pic' }, thumbCanvas(k)),
+        el('div', { class: 'mini-card-main' },
         el('h3', {}, `${m.icon} ${m.name}`),
         el('p', { class: 'small' }, m.desc),
         el('p', { class: 'small muted' }, `Rapporte : ${R.icon} ${R.name.toLowerCase()} · butins : ${T3.common.map((t) => `${M.TROPHIES[t].icon} ${M.TROPHIES[t].name.toLowerCase()}`).join(', ')}, ${M.TROPHIES[T3.rare].icon} ${M.TROPHIES[T3.rare].name.toLowerCase()} (rare)`),
         el('p', { class: 'small' }, `🏆 Record : salle ${state.best[k] || 0} · ${cw.icon} ${cw.name} · sortie : ${m.exit === 'hole' ? 'cavité dans le sol' : 'ouverture sur un côté'} · ${M.TROPHIES[m.loot].icon} ${M.TROPHIES[m.loot].name.toLowerCase()} : ${(state.trophies || {})[m.loot] || 0}`),
         el('ul', { class: 'small mini-zone' }, ...ZONE_LINES[k].map((t2) => el('li', {}, t2))),
-        el('button', { class: 'primary', disabled: state.energy < 1 || busy, onclick: () => send('/api/mini/start', { mode: k }) }, `${m.verb} (1 ⚡)`),
-        el('div', { class: 'mini-ups' }, upgradeRow(m.tool), ...['luck', 'bounty', 'jackpot', 'fortune'].map((u) => upgradeRow(`${u}_${k}`))));
+        el('button', { class: 'primary', disabled: state.energy < 1 || busy, onclick: () => send('/api/mini/start', { mode: k }) }, `${m.verb} (1 ⚡)`)),
+        el('div', { class: 'mini-ups' }, el('div', { class: 'mini-ups-title' }, `Améliorations · ${m.name}`), upgradeRow(m.tool), ...['bounty', 'jackpot', 'fortune'].map((u) => upgradeRow(`${u}_${k}`))));
     });
     const T = state.trophies || {};
     const skip = el('input', { type: 'checkbox', checked: hvSkip(), onchange: (e) => setHvSkip(e.target.checked) });
     return el('div', {},
       el('div', { class: 'panel row bs-daily' }, el('span', {}, '📅 Chaque jour, un défi d’expédition : mêmes salles, même arme et même héros pour tout le monde, avec une contrainte. Gratuit (sans énergie), un essai par jour.'),
         el('span', { class: 'spacer' }), el('button', { class: 'small', onclick: () => $('#tabs [data-tab="daily"]').click() }, 'Voir le défi du jour')),
-      el('div', { class: 'grid three' }, ...cards),
+      el('div', { class: 'mini-cards' }, ...cards),
       el('div', { class: 'panel small' }, el('label', { class: 'fz-skip' }, skip, ' ⚡ Récolte rapide (sans mini-jeu) : un clic maintenu récolte coup après coup, rendement normal (×1), sans bonus — pratique sur téléphone')),
       armoryPanel(),
       petsPanel(),

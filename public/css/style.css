@@ -398,7 +398,13 @@ body.bg-aurore .panel { background: rgba(26, 24, 46, .9); backdrop-filter: blur(
 .mini-bolt { opacity: .25; font-size: 1.2rem; }
 .mini-bolt.on { opacity: 1; }
 .mini-res { display: flex; flex-wrap: wrap; gap: 8px; }
-.mini-card h3 { margin: 8px 0 4px; color: var(--gold); font-family: var(--font-title); }
+.mini-cards { display: grid; gap: 14px; margin-bottom: 14px; }
+.mini-card { display: grid; grid-template-columns: 300px minmax(0, 1fr) 330px; gap: 18px; align-items: start; }
+.mini-card .mini-ups { margin-top: 0; }
+.mini-ups-title { font-weight: 700; color: var(--gold); font-size: .9em; }
+@media (max-width: 1100px) { .mini-card { grid-template-columns: 260px minmax(0, 1fr); } .mini-card .mini-ups { grid-column: 1 / -1; } }
+@media (max-width: 700px) { .mini-card { grid-template-columns: 1fr; } }
+.mini-card h3 { margin: 0 0 4px; color: var(--gold); font-family: var(--font-title); }
 .mini-thumb { width: 100%; height: auto; border-radius: 8px; border: 2px solid var(--outline); display: block; }
 .mini-ups { margin-top: 10px; display: grid; gap: 6px; }
 .mini-zone { margin: 6px 0 10px; padding-left: 18px; display: grid; gap: 2px; }

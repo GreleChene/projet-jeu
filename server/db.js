@@ -151,6 +151,18 @@ function migrateUser(u) {
     if (w !== 'epee' && !u.mini.weapons.have.includes(w)) { u.mini.weapons.have.push(w); u.mini.weapons.cur = w; }
     u.miniV4 = true;
   }
+  // v5 : l'amélioration « Flair » (luck_<zone>, plus de points de récolte) est retirée : ses ressources sont rendues
+  if (!u.miniV5) {
+    const MODES = { mine: 'pierre', foret: 'bois', champ: 'baies' };
+    for (const [mode, res] of Object.entries(MODES)) {
+      const lvl = (u.mini.up || {})['luck_' + mode] || 0;
+      let back = 0;
+      for (let i = 0; i < lvl; i++) back += Math.round(80 * Math.pow(1.6, i)); // ancien coût : 80 × 1,6^niveau
+      if (back) u.mini.res[res] = (u.mini.res[res] || 0) + back;
+      if (u.mini.up) delete u.mini.up['luck_' + mode];
+    }
+    u.miniV5 = true;
+  }
   // familiers des mini-jeux (chenil, œufs)
   if (!u.petsV1) { u.pets = { list: [], active: [], main: null, ...(u.pets || {}) }; u.petsV1 = true; }
   // équipement v5 : effets secondaires (tirés pour les objets rares et plus déjà possédés), éclats de glace (forge),

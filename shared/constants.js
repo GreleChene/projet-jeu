@@ -1586,7 +1586,6 @@
         costs: [{ os: 5, peau: 5 }, { plume: 8, cristal: 8 }, { croc: 12, ecaille: 12 }, { os: 16, peau: 16, obsidienne: 1 }, { plume: 20, cristal: 20, crane: 1, braise: 1 }] },
       chariot: { trophy: true, name: 'Seau / charrette', icon: '🛒', desc: '+10 cases (seau dans la caverne, charrette dans la forêt et la clairière)', max: 5,
         costs: [{ ecaille: 5, cristal: 5 }, { croc: 8, plume: 8 }, { os: 12, peau: 12 }, { braise: 1, cristal: 16, croc: 16 }, { obsidienne: 1, crane: 1, ecaille: 20, peau: 20 }] },
-      luck: { perMode: true, name: 'Flair', icon: '🔎', desc: '+8 % de points de récolte par salle', cost: 80, growth: 1.6, max: 6 },
       bounty: { perMode: true, name: 'Gros butin', icon: '💎', desc: '+15 % de ressources par point de récolte', cost: 110, growth: 1.6, max: 6 },
       jackpot: { perMode: true, name: 'Coup de chance', icon: '🍀', desc: '+4 % de chances qu’un point de récolte soit doré (×1,5, plus avec « Fortune »)', cost: 140, growth: 1.65, max: 5 },
       fortune: { perMode: true, name: 'Fortune', icon: '👑', desc: 'Les points dorés donnent 0,5× de plus (×1,5 → ×3)', cost: 350, growth: 2, max: 3 },

@@ -35,7 +35,7 @@ if (!M.WEAPONS[WEAPON]) { console.error(`Arme inconnue : ${WEAPON} (${Object.key
 function makeUser(tier) {
   const up = {};
   for (const [k, U] of Object.entries(M.UPGRADES)) if (U.stat || U.trophy || U.tool) up[k] = Math.round(U.max * tier);
-  for (const m of Object.keys(M.MODES)) for (const k of ['luck', 'bounty', 'jackpot', 'fortune']) up[`${k}_${m}`] = Math.round(M.UPGRADES[k].max * tier);
+  for (const m of Object.keys(M.MODES)) for (const k of ['bounty', 'jackpot', 'fortune']) up[`${k}_${m}`] = Math.round(M.UPGRADES[k].max * tier);
   const now = Date.now();
   return {
     cls: 'habitant', level: 30, attrs: GD.emptyAttrs(), skills: {}, gold: 0, xp: 0,

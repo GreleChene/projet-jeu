@@ -243,16 +243,17 @@ test('mini-jeux : sac et seau / charrette améliorés avec les butins des monstr
   assert.strictEqual(X.bagCap({ sac: 5 }), 30);
   assert.strictEqual(X.cartCap({ chariot: 5 }), 60, '+10 cases par niveau');
   assert.ok(GD.isTrophyCost('chariot') && !GD.isTrophyCost('vie'));
-  // statistiques d'expédition et Flair (caverne) payés avec les ressources
+  // statistiques d'expédition et Gros butin (caverne) payés avec les ressources ; « Flair » n'existe plus
   u.mini.res.pierre = 500; u.mini.res.baies = 500;
-  mini.buyUpgrade(u, 'luck_mine');
-  assert.strictEqual(u.mini.res.pierre, 500 - GD.miniUpgradeCost('luck_mine', 0).pierre);
+  assert.ok(!M.UPGRADES.luck && !GD.miniUpgradeIds().some((id) => id.startsWith('luck_')), 'Flair retiré');
+  assert.throws(() => mini.buyUpgrade(u, 'luck_mine'), /inconnue/);
+  mini.buyUpgrade(u, 'bounty_mine');
+  assert.strictEqual(u.mini.res.pierre, 500 - GD.miniUpgradeCost('bounty_mine', 0).pierre);
   mini.buyUpgrade(u, 'vie');
   const run = mini.start(u, 'mine', {}, { now: T0 });
   assert.strictEqual(run.max, M.BASE.hp + M.UPGRADES.vie.per, 'statistiques propres aux mini-jeux');
-  assert.strictEqual(run.gen.luck, 1);
-  const base = X.genRoom('mine', 5, 3, {}).nodes.length, more = X.genRoom('mine', 5, 3, { luck: 6 }).nodes.length;
-  assert.ok(more > base, 'Flair : plus de points de récolte');
+  assert.strictEqual(run.gen.bounty, 1);
+  assert.ok(!run.gen.luck, 'plus de bonus de points de récolte');
   // l'ours porteur ajoute des cases de sac
   assert.strictEqual(X.bagCap({}, [{ kind: 'k_ours', rarity: 0 }]), 5 + Math.round(GD.petPower('k_ours', 0).carry * 30));
 });
