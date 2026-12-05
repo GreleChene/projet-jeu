@@ -21,3 +21,16 @@ test('mini-jeux v5 : « Flair » retiré, ses ressources rendues', () => {
   db.saveNow(); db.load();
   assert.strictEqual(db.userById(id).mini.res.pierre, 423, 'une seule fois');
 });
+
+test('Bêta Testeur : un œuf mystère en plus pour ceux qui avaient déjà récupéré la récompense (œuf ordinaire)', () => {
+  const pets = require('../server/pets');
+  const base = { role: 'player', miniV1: true, miniV2: true, miniV3: true, miniV4: true, miniV5: true };
+  fs.writeFileSync(process.env.DATA_FILE, JSON.stringify({ users: {
+    beta: { ...base, id: 'beta', pseudo: 'Beta', pseudoLower: 'beta', ach: { c: { betaTester: 1 }, done: { betaTester_1: 1 }, got: { betaTester_1: 1 } } },
+    rien: { ...base, id: 'rien', pseudo: 'Rien', pseudoLower: 'rien' } } }));
+  db.load();
+  assert.deepStrictEqual(pets.ensure(db.userById('beta')).eggs.map((e) => !!e.mystery), [true]);
+  assert.strictEqual(pets.ensure(db.userById('rien')).eggs.length, 0);
+  db.saveNow(); db.load();
+  assert.strictEqual(pets.ensure(db.userById('beta')).eggs.length, 1, 'une seule fois');
+});

@@ -2530,8 +2530,9 @@
     wins_1: 1, winsHard_1: 2, winsQuick_5: 1, bestWave_30: 1, mystic_1: 1, fullSet_1: 1, goldMax_10000: 1,
     best_mine_20: 1, best_foret_20: 1, best_champ_20: 1, petRarity_4: 1, bastionWins_1: 1, bastionZones_3: 2, bastionSynergy_12: 1,
     achCount_10: 1, achCount_50: 3,
-    // petEgg : œuf de familier ordinaire (zone au hasard, prêt à éclore) ; energy : énergie des mini-jeux, au-delà du maximum s'il le faut
-    betaTester_1: { gold: 1000, glacons: 5, petEgg: 1, energy: 2 }
+    // egg : œuf mystère (comme les grands succès) ; petEgg : œuf de familier ordinaire (zone au hasard, prêt à éclore) ;
+    // energy : énergie des mini-jeux, au-delà du maximum s'il le faut
+    betaTester_1: { gold: 1000, glacons: 5, egg: 1, energy: 2 }
   };
   // collections des sets de boss : bien plus dures (le Chaos ne tombe qu'en toute fin de partie)
   for (const sid of Object.keys(SETS)) if (SETS[sid].boss) ACH_REWARD_OVERRIDE[`col_${sid}_${setSize(sid)}`] = sid === 'chaos' ? 3 : 2;

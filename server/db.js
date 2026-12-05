@@ -211,6 +211,12 @@ function migrateUser(u) {
     }
     u.bastionMetaV1 = true;
   }
+  // Bêta Testeur : la récompense donne maintenant un œuf mystère au lieu d'un œuf ordinaire ; ceux qui l'avaient déjà
+  // récupérée reçoivent l'œuf mystère en plus (leur œuf ordinaire, peut-être déjà éclos, n'est pas repris)
+  if (!u.betaEggV1) {
+    if (u.ach && u.ach.got && u.ach.got.betaTester_1) require('./pets').addMysteryEgg(u);
+    u.betaEggV1 = true;
+  }
   return u;
 }
 

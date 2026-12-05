@@ -168,7 +168,7 @@ test('familiers : potion de familier — butin rare des élites et des gardiens,
 
 test('œuf mystère (succès du 4e palier) : toutes les zones, Légendaire 90 % / Mystique 10 %, prêt tout de suite, pas de doublon inutile', () => {
   const E = GD.PETS.MYSTERY_EGG;
-  const top = GD.ACHIEVEMENTS.filter((a) => a.reward.egg);
+  const top = GD.ACHIEVEMENTS.filter((a) => a.reward.egg && a.id !== 'betaTester_1'); // le Bêta Testeur (offert par l'admin) a aussi un œuf mystère
   assert.ok(top.length >= 5 && top.every((a) => a.reward.gold === 2400), 'succès du 4e palier : 2 400 Grêlons + un œuf mystère');
   const zones = new Set();
   let mythic = 0;

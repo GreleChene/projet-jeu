@@ -58,11 +58,11 @@ test('réinitialisation : le compte reste, toutes ses données repartent de zér
   assert.strictEqual(db.userById(u.id), u, 'le compte existe toujours');
 });
 
-test('succès « Bêta Testeur » : 1000 Grêlons, 5 glaçons, un œuf de familier prêt et 2 énergie au-delà du maximum', () => {
+test('succès « Bêta Testeur » : 1000 Grêlons, 5 glaçons, un œuf mystère et 2 énergie au-delà du maximum', () => {
   const a = GD.ACHIEVEMENTS.find((x) => x.id === 'betaTester_1');
   assert.ok(a && a.name === 'Bêta Testeur' && a.title === 'Bêta Testeur' && !a.hidden);
-  assert.deepStrictEqual(a.reward, { gold: 1000, glacons: 5, petEgg: 1, energy: 2 });
-  assert.match(GD.achRewardText(a.reward), /1000 Grêlons \+ 5 glaçons \+ 1 œuf de familier \+ 2 énergie/);
+  assert.deepStrictEqual(a.reward, { gold: 1000, glacons: 5, egg: 1, energy: 2 });
+  assert.match(GD.achRewardText(a.reward), /1000 Grêlons \+ 5 glaçons \+ 1 œuf mystère \+ 2 énergie/);
   const u = db.newUser('Beta', 'h', 'player');
   assert.deepStrictEqual(ach.check(u, { silent: true }).map((x) => x.id).filter((id) => id === 'betaTester_1'), [], 'jamais tout seul');
   ach.add(u, 'betaTester');
@@ -71,17 +71,18 @@ test('succès « Bêta Testeur » : 1000 Grêlons, 5 glaçons, un œuf de famili
   assert.strictEqual(m.energy, GD.MINI.ENERGY_MAX);
   const gold = u.gold, glacons = u.glacons;
   const r = ach.claim(u, 'betaTester_1');
-  assert.deepStrictEqual([r.gold, r.glacons, r.petEgg, r.energy], [1000, 5, 1, 2]);
+  assert.deepStrictEqual([r.gold, r.glacons, r.egg, r.energy], [1000, 5, 1, 2]);
   assert.strictEqual(u.gold, gold + 1000);
   assert.strictEqual(u.glacons, glacons + 5);
   assert.strictEqual(m.energy, GD.MINI.ENERGY_MAX + 2, 'dépasse le maximum');
   assert.strictEqual(mini.ensure(u, Date.now() + 864e5).energy, GD.MINI.ENERGY_MAX + 2, 'et y reste avec le temps');
   const eggs = pets.ensure(u).eggs;
   assert.strictEqual(eggs.length, 1);
-  assert.ok(GD.MINI.MODES[eggs[0].mode] && !eggs[0].mystery, 'œuf ordinaire d’une zone');
+  assert.ok(eggs[0].mystery, 'œuf mystère (comme les grands succès), pas un œuf ordinaire');
   assert.ok(eggs[0].hatchAt <= Date.now(), 'prêt à éclore');
   assert.throws(() => ach.claim(u, 'betaTester_1'), /déjà/);
 });
+
 
 test('réinitialisation : le guide des débuts revient et la page reçoit la date de réinitialisation', () => {
   const profile = require('../server/profile');

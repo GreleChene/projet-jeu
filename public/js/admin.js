@@ -262,7 +262,7 @@
     try { await api('/api/admin/users/' + u.id, { body }); toast('Modifié ✓'); loadUsers(); }
     catch (e) { toast(e.message); }
   }
-  // succès « Bêta Testeur » : 1000 Grêlons, 5 glaçons, un œuf de familier et 2 énergie, que le joueur récupère dans l'onglet Succès
+  // succès « Bêta Testeur » : 1000 Grêlons, 5 glaçons, un œuf mystère et 2 énergie, que le joueur récupère dans l'onglet Succès
   async function giveBeta(u) {
     const a = GD.ACHIEVEMENTS.find((x) => x.id === 'betaTester_1');
     if (!(await ask(`Donner le succès « ${a.name} » à ${u.pseudo} ?\nRécompense (à récupérer par le joueur dans son onglet Succès) : ${GD.achRewardText(a.reward)} — l’énergie peut dépasser le maximum.`, { title: '🧪 Bêta-testeur', ok: 'Donner' }))) return;
