@@ -268,6 +268,8 @@ Trois expéditions solo **en temps réel, vues du dessus** : on dirige son héro
 
 ### Bastion (onglet 🏰)
 
+**L'accueil** a 3 sous-onglets (le dernier ouvert est retenu) : **🗺️ Parties** (défi du jour, puis les trois zones l'une sous l'autre : grande image, record, victoires, plans trouvés, bouton de lancement ; monstres, gardiens et remboursement repliés dans « Ce qui t'attend » ; « Comment ça marche » replié en bas), **⚒️ Forge** (Runes et niveaux ; une pastille compte les améliorations achetables tout de suite) et **📜 Plans** (collection par zone). Les explications longues de la Forge et des Plans sont repliées dans « En détail ».
+
 Un **tower defense solo** : une carte de **30 × 18 cases générée au hasard à chaque partie** (chemin plus long : 44 à 80 cases ; une partie commencée sur l'ancienne carte de 24 × 14 a été arrêtée à la mise à jour, avec son XP versée et le prix rendu), avec la **tour principale au milieu** (2 × 2 cases) et un **chemin toujours différent** qui part d'un bord (n'importe lequel) et serpente jusqu'à l'une de ses portes. Des vagues de monstres, et entre deux vagues **tout le temps qu'il faut** pour construire.
 
 - **Prix** : une partie coûte **75 Grêlons** dans la Clairière, **100** dans la Forêt et **125** dans la Caverne ; **atteindre la manche 30** (survivre aux 29 premières) **rend la moitié du prix** (38, 50 ou 63 Grêlons, arrondi en faveur du joueur ; une partie commencée avant ce changement a coûté 50 et rend 25). Survivre à la manche 30, c'est la **victoire** : la zone suivante se débloque, puis on choisit de **continuer en mode infini** (pour le record ; **1 glaçon 🧊 à la manche 40, puis toutes les 10 manches**) ou de terminer.

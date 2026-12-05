@@ -418,7 +418,8 @@ nav.mini-sections .ms-ic { font-size: 1.6rem; line-height: 1; }
 nav.mini-sections .ms-txt { display: grid; gap: 1px; min-width: 0; }
 nav.mini-sections .ms-txt .small { opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 nav.mini-sections .badge { position: absolute; top: -7px; right: -4px; margin: 0; border: 2px solid var(--outline); }
-@media (max-width: 700px) { nav.mini-sections { grid-template-columns: repeat(2, 1fr); } }
+nav.bs-sections { grid-template-columns: repeat(3, 1fr); }
+@media (max-width: 700px) { nav.mini-sections { grid-template-columns: repeat(2, 1fr); } nav.bs-sections { grid-template-columns: repeat(3, 1fr); } nav.bs-sections button { flex-direction: column; text-align: center; gap: 4px; } nav.bs-sections .ms-txt { justify-items: center; } nav.bs-sections button { padding: 8px 4px; min-width: 0; } nav.bs-sections .ms-txt .small { white-space: normal; font-size: .72rem; } }
 .mini-card h3 { margin: 0; color: var(--gold); font-family: var(--font-title); }
 .mini-thumb { width: 100%; height: auto; border-radius: 8px; border: 2px solid var(--outline); display: block; }
 .mini-ups { margin-top: 10px; display: grid; gap: 6px; }
@@ -516,7 +517,7 @@ nav.mini-sections .badge { position: absolute; top: -7px; right: -4px; margin: 0
 
 /* Bastion (défense de tour solo) */
 .bs-head { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; }
-.bs-card h3 { margin: 8px 0 4px; color: var(--gold); font-family: var(--font-title); }
+.bs-card h3 { margin: 0; color: var(--gold); font-family: var(--font-title); }
 .bs-card.locked { opacity: .72; }
 .bs-card.locked .bs-thumb { filter: grayscale(.6) brightness(.85); }
 .bs-thumb { width: 100%; height: auto; border-radius: 8px; border: 2px solid var(--outline); display: block; image-rendering: pixelated; }
