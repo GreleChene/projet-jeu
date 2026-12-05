@@ -979,7 +979,7 @@
     // Forge du jour : améliorations de la Forge du bastion imposées (les mêmes pour tous, celles du joueur ne comptent pas),
     // achetées au hasard (graine du jour) avec ce budget de Runes ; les dégâts d'une tour seulement si elle est dans l'arsenal.
     // Avec elle, le défi a la difficulté normale du Bastion (BASTION.HARD).
-    BASTION_FORGE: 320,
+    BASTION_FORGE: 640,
     BASTION_ARSENAL: { always: ['scierie', 'carriere'], air: ['archers', 'mage'], attaque: 2, support: 2, extra: ['ferme', 'marche', 'banque', 'taverne', 'mine_or'] },
     BASTION_RULES: [
       { id: 'maigre', icon: '🪙', name: 'Trésor maigre', desc: 'Moins d’or au départ : 140 au lieu de 200.', start: { or: 140 } },
@@ -2143,6 +2143,7 @@
      * améliorations permanentes (META), figées au début de chaque partie (G.meta) : la page et le rejeu du serveur les lisent
      * dans l'état de la partie. per : effet par niveau ; cost : [base, croissance] → base × croissance^niveau actuel. */
     RUNES: { name: 'Runes', icon: '🔷', wave: 1, boss: 5, win: 20, zone: { champ: 1, foret: 1.5, mine: 2 } },
+    META_COST_MUL: 2, // tous les coûts de la Forge multipliés (coût affiché = MUL × arrondi(départ × mult^niveau))
     META: {
       castleHp: { name: 'Murailles', icon: '🏰', per: 0.08, max: 10, cost: [8, 1.25], desc: 'PV de la tour principale', fmt: 'pct' },
       castleDmg: { name: 'Baliste royale', icon: '🎯', per: 0.1, max: 10, cost: [8, 1.25], desc: 'Dégâts de la tour principale et de ses capacités', fmt: 'pct' },
@@ -2160,7 +2161,7 @@
     }
   };
   // Méta-progression : coût du prochain niveau d'une amélioration (lvl = niveau actuel), valeur de son effet, Runes d'une manche
-  const bastionMetaCost = (key, lvl) => { const M = BASTION.META[key]; return !M || lvl >= M.max ? null : Math.round(M.cost[0] * Math.pow(M.cost[1], lvl)); };
+  const bastionMetaCost = (key, lvl) => { const M = BASTION.META[key]; return !M || lvl >= M.max ? null : BASTION.META_COST_MUL * Math.round(M.cost[0] * Math.pow(M.cost[1], lvl)); };
   const bastionMetaVal = (meta, key) => { const M = BASTION.META[key], l = Math.max(0, Math.min(M ? M.max : 0, Math.floor(Number((meta || {})[key]) || 0))); return M ? l * M.per : 0; };
   function bastionMetaText(key, lvl) {
     const M = BASTION.META[key], v = lvl * M.per;
