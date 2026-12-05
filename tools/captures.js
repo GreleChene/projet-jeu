@@ -5,7 +5,7 @@
  *
  *   node tools/captures.js stream [--manche=3] [--bots=8] [--classes=chevalier,dompteur] [--niveau=20]
  *       → captures/stream-calme.png (préparation) puis captures/stream-vague.png (pendant la vague)
- *   node tools/captures.js joueur [--onglet=hero] [--niveau=35] [--classe=glace] [--runes=300] [--mobile]
+ *   node tools/captures.js joueur [--onglet=hero] [--niveau=35] [--classe=glace] [--runes=300] [--clic=sélecteur --nom=suffixe] [--mobile]
  *       → captures/joueur-<onglet>.png (page entière)
  *
  * Playwright doit être installé (npm i -D playwright puis npx playwright install chromium, si besoin).
@@ -75,7 +75,9 @@ function startServer() {
       await p.goto(U + '/'); await p.waitForTimeout(1200);
       const tab = A.onglet || 'battle';
       await p.evaluate((t) => document.querySelector(`#tabs [data-tab="${t}"]`).click(), tab); await p.waitForTimeout(700); // onglet d’une autre rubrique : bouton caché
-      const file = path.join(OUT, `joueur-${tab}${A.mobile ? '-mobile' : ''}.png`);
+      // --clic=<sélecteur CSS> : un clic de plus (ex. un sous-onglet : "nav.mini-sections button:nth-child(4)") ; --nom=suffixe du fichier
+      if (A.clic) { await p.click(String(A.clic)); await p.waitForTimeout(600); }
+      const file = path.join(OUT, `joueur-${tab}${A.nom ? '-' + A.nom : ''}${A.mobile ? '-mobile' : ''}.png`);
       await p.screenshot({ path: file, fullPage: true });
       console.log('écrit :', path.relative(ROOT, file));
     }

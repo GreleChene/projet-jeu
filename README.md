@@ -203,6 +203,8 @@ De quoi revenir chaque jour. Tout change à **minuit, heure de Paris** (la semai
 
 ### Mini-jeux (onglet 🎲)
 
+**Le camp** a 4 sous-onglets (le dernier ouvert est retenu) : **🗺️ Expéditions** (les trois mini-jeux l'un sous l'autre : grande image, record, ressource, butin rare, bouton de départ ; « Ce qui t'attend » et « Comment ça marche » se déplient), **🗡️ Armurerie**, **🐾 Familiers** et **⬆️ Améliorations** (statistiques, sac et charrette, outil et récolte de chaque zone, récolte en défense de tour). Chaque bouton résume l'essentiel (énergie, arme équipée, familiers actifs) et porte une **pastille** quand il y a quelque chose à faire : arme à fabriquer, œuf prêt à éclore, améliorations payables.
+
 Trois expéditions solo **en temps réel, vues du dessus** : on dirige son héros de salle en salle, on récolte, on se bat, et on rapporte ce qu'on peut au **compte** du joueur. Chaque zone a **sa propre façon de récolter** (un petit mini-jeu), **ses dangers et curiosités**, **son événement** et **son butin rare** pour améliorer **son outil**.
 
 | Mini-jeu | Ressource | Butins des monstres | Contenant | Sortie | Décors (un nouveau toutes les 10 salles, 6 sous-décors chacun) |

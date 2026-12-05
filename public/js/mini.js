@@ -364,40 +364,76 @@
     return c;
   }
 
-  function lobby() {
-    const cards = Object.entries(M.MODES).map(([k, m]) => {
-      const R = GD.RESOURCES[m.res], T3 = m.trophies, cw = cartWord(m.cart);
-      // un mini-jeu par ligne : vignette, présentation et bouton, puis les améliorations de la zone
-      return el('div', { class: 'panel mini-card' },
-        el('div', { class: 'mini-card-pic' }, thumbCanvas(k)),
-        el('div', { class: 'mini-card-main' },
+  // Sous-onglets du camp : expéditions, armurerie, familiers, améliorations (retenu par le navigateur)
+  const SECTIONS = { exp: { icon: '🗺️', name: 'Expéditions' }, arm: { icon: '🗡️', name: 'Armurerie' }, pets: { icon: '🐾', name: 'Familiers' }, up: { icon: '⬆️', name: 'Améliorations' } };
+  let section = (() => { try { const v = localStorage.getItem('miniSection'); return SECTIONS[v] ? v : 'exp'; } catch (e) { return 'exp'; } })();
+  function setSection(k) { section = k; try { localStorage.setItem('miniSection', k); } catch (e) { /* */ } render(); }
+  // améliorations payables maintenant (pastille du sous-onglet)
+  const affordableUps = () => GD.miniUpgradeIds().filter((id) => { const U = M.UPGRADES[id.split('_')[0]], l = state.up[id] || 0, c = GD.miniUpgradeCost(id, l); return l < U.max && c && GD.miniCanPay(state, c); }).length;
+  function sectionNav() {
+    const W0 = state.weapons || { cur: 'epee', armory: ['epee'] }, P = state.pets || { list: [], active: [] }, CW = GD.miniWeapon(W0.cur);
+    const craft = Object.entries(M.WEAPONS).filter(([id, W]) => !W0.armory.includes(id) && W.craft && GD.miniCanPay(state, W.craft)).length;
+    const eggs = (P.eggs || []).filter((e) => e.readyIn <= 0).length, ups = affordableUps();
+    const info = {
+      exp: [`⚡ ${state.energy} / ${state.max}`, 0],
+      arm: [`${CW.icon} ${CW.name}`, craft],
+      pets: [`${P.active.length} / ${PT.ACTIVE_MAX} actifs${(P.eggs || []).length ? ` · 🥚 ${P.eggs.length}` : ''}`, eggs],
+      up: [ups ? `${ups} possible${ups > 1 ? 's' : ''}` : 'statistiques, sac, récolte', ups]
+    };
+    return el('nav', { class: 'mini-sections' }, ...Object.entries(SECTIONS).map(([k, S]) => el('button', { class: section === k ? 'active' : '', onclick: () => setSection(k) },
+      el('span', { class: 'ms-ic' }, S.icon), el('span', { class: 'ms-txt' }, el('b', {}, S.name), el('span', { class: 'small' }, info[k][0])),
+      info[k][1] ? el('span', { class: 'badge' }, String(info[k][1])) : '')));
+  }
+
+  // Carte d'un mini-jeu : l'essentiel (image, record, bouton) ; le détail des mécaniques est replié
+  function modeCard(k, m) {
+    const R = GD.RESOURCES[m.res], rare = M.TROPHIES[m.loot], cw = cartWord(m.cart);
+    return el('div', { class: 'panel mini-card' },
+      el('div', { class: 'mini-card-pic' }, thumbCanvas(k)),
+      el('div', { class: 'mini-card-main' },
         el('h3', {}, `${m.icon} ${m.name}`),
         el('p', { class: 'small' }, m.desc),
-        el('p', { class: 'small muted' }, `Rapporte : ${R.icon} ${R.name.toLowerCase()} · butins : ${T3.common.map((t) => `${M.TROPHIES[t].icon} ${M.TROPHIES[t].name.toLowerCase()}`).join(', ')}, ${M.TROPHIES[T3.rare].icon} ${M.TROPHIES[T3.rare].name.toLowerCase()} (rare)`),
-        el('p', { class: 'small' }, `🏆 Record : salle ${state.best[k] || 0} · ${cw.icon} ${cw.name} · sortie : ${m.exit === 'hole' ? 'cavité dans le sol' : 'ouverture sur un côté'} · ${M.TROPHIES[m.loot].icon} ${M.TROPHIES[m.loot].name.toLowerCase()} : ${(state.trophies || {})[m.loot] || 0}`),
-        el('ul', { class: 'small mini-zone' }, ...ZONE_LINES[k].map((t2) => el('li', {}, t2))),
-        el('button', { class: 'primary', disabled: state.energy < 1 || busy, onclick: () => send('/api/mini/start', { mode: k }) }, `${m.verb} (1 ⚡)`)),
-        el('div', { class: 'mini-ups' }, el('div', { class: 'mini-ups-title' }, `Améliorations · ${m.name}`), upgradeRow(m.tool), ...['bounty', 'jackpot', 'fortune'].map((u) => upgradeRow(`${u}_${k}`))));
-    });
+        el('div', { class: 'mini-card-tags' },
+          el('span', { class: 'chip' }, `🏆 Salle ${state.best[k] || 0}`),
+          el('span', { class: 'chip', title: `Rapporte surtout : ${R.name.toLowerCase()}` }, `${R.icon} ${R.name}`),
+          el('span', { class: 'chip', title: `${rare.name} : butin rare de la zone (outil de la zone)` }, `${rare.icon} ${(state.trophies || {})[m.loot] || 0}`),
+          el('span', { class: 'chip' }, `${cw.icon} ${cw.name}`)),
+        el('button', { class: 'primary', disabled: state.energy < 1 || busy, onclick: () => send('/api/mini/start', { mode: k }) }, `${m.verb} (1 ⚡)`),
+        el('details', { class: 'mini-more small' }, el('summary', {}, 'Ce qui t’attend'),
+          el('p', { class: 'muted' }, `Butins : ${m.trophies.common.map((t) => `${M.TROPHIES[t].icon} ${M.TROPHIES[t].name.toLowerCase()}`).join(', ')}, ${M.TROPHIES[m.trophies.rare].icon} ${M.TROPHIES[m.trophies.rare].name.toLowerCase()} (rare) · sortie : ${m.exit === 'hole' ? 'cavité dans le sol' : 'ouverture sur un côté'}`),
+          el('ul', { class: 'mini-zone' }, ...ZONE_LINES[k].map((t2) => el('li', {}, t2))))));
+  }
+
+  function lobby() {
     const T = state.trophies || {};
+    const body = section === 'arm' ? [armoryPanel()] : section === 'pets' ? [petsPanel()] : section === 'up' ? [upgradesPanel(T)] : expeditions();
+    return el('div', {}, sectionNav(), ...body);
+  }
+  function expeditions() {
     const skip = el('input', { type: 'checkbox', checked: hvSkip(), onchange: (e) => setHvSkip(e.target.checked) });
-    return el('div', {},
-      el('div', { class: 'panel row bs-daily' }, el('span', {}, '📅 Chaque jour, un défi d’expédition : mêmes salles, même arme et même héros pour tout le monde, avec une contrainte. Gratuit (sans énergie), un essai par jour.'),
+    return [
+      el('div', { class: 'panel row bs-daily' }, el('span', {}, '📅 Défi d’expédition du jour : les mêmes salles pour tout le monde, gratuit, un essai.'),
         el('span', { class: 'spacer' }), el('button', { class: 'small', onclick: () => $('#tabs [data-tab="daily"]').click() }, 'Voir le défi du jour')),
-      el('div', { class: 'mini-cards' }, ...cards),
+      el('div', { class: 'mini-cards' }, ...Object.entries(M.MODES).map(([k, m]) => modeCard(k, m))),
       el('div', { class: 'panel small' }, el('label', { class: 'fz-skip' }, skip, ' ⚡ Récolte rapide (sans mini-jeu) : un clic maintenu récolte coup après coup, rendement normal (×1), sans bonus — pratique sur téléphone')),
-      armoryPanel(),
-      petsPanel(),
-      el('div', { class: 'panel' }, el('h2', {}, 'Améliorations générales'),
-        el('h3', { class: 'mini-sub' }, 'Statistiques d’expédition'),
-        el('p', { class: 'small muted' }, 'Dans les mini-jeux, ton héros n’utilise pas ses statistiques de bataille : il a ses propres statistiques d’expédition, améliorées ici avec tes ressources.'),
-        ...Object.keys(M.UPGRADES).filter((k) => M.UPGRADES[k].stat && !M.UPGRADES[k].trophy).map((k) => upgradeRow(k)),
-        el('h3', { class: 'mini-sub' }, 'Vitesse, sac et seau / charrette (butins des monstres)'),
-        el('div', { class: 'mini-res' }, ...Object.entries(M.TROPHIES).map(([k, t]) => el('span', { class: 'chip' + ((T[k] || 0) > 0 ? '' : ' muted'), title: `${t.name} (${t.zone ? M.MODES[t.zone].name : 'élites et gardiens, toutes zones'})` }, `${t.icon} ${T[k] || 0} ${t.name.toLowerCase()}${t.rare ? ' ★' : ''}`))),
-        upgradeRow('vitesse'), upgradeRow('endurance'), upgradeRow('cadence'), upgradeRow('sac'), upgradeRow('chariot'),
-        el('h3', { class: 'mini-sub' }, 'Équipement et récolte'),
-        upgradeRow('potion'), ...GD.RES_IDS.map((k) => upgradeRow('harvest_' + k))),
-      el('div', { class: 'panel small' }, el('h2', {}, 'Comment ça marche'),
+      howTo()];
+  }
+  function upgradesPanel(T) {
+    return el('div', { class: 'panel' }, el('h2', {}, '⬆️ Améliorations'),
+      el('h3', { class: 'mini-sub' }, 'Statistiques d’expédition'),
+      el('p', { class: 'small muted' }, 'Dans les mini-jeux, ton héros n’utilise pas ses statistiques de bataille : il a ses propres statistiques d’expédition, améliorées ici avec tes ressources.'),
+      ...Object.keys(M.UPGRADES).filter((k) => M.UPGRADES[k].stat && !M.UPGRADES[k].trophy).map((k) => upgradeRow(k)),
+      el('h3', { class: 'mini-sub' }, 'Vitesse, sac et seau / charrette (butins des monstres)'),
+      el('div', { class: 'mini-res' }, ...Object.entries(M.TROPHIES).map(([k, t]) => el('span', { class: 'chip' + ((T[k] || 0) > 0 ? '' : ' muted'), title: `${t.name} (${t.zone ? M.MODES[t.zone].name : 'élites et gardiens, toutes zones'})` }, `${t.icon} ${T[k] || 0} ${t.name.toLowerCase()}${t.rare ? ' ★' : ''}`))),
+      upgradeRow('vitesse'), upgradeRow('endurance'), upgradeRow('cadence'), upgradeRow('sac'), upgradeRow('chariot'),
+      el('h3', { class: 'mini-sub' }, 'Par zone : outil et récolte'),
+      el('div', { class: 'mini-zone-ups' }, ...Object.entries(M.MODES).map(([k, m]) => el('div', { class: 'mini-ups' },
+        el('div', { class: 'mini-ups-title' }, `${m.icon} ${m.name}`), upgradeRow(m.tool), ...['bounty', 'jackpot', 'fortune'].map((u) => upgradeRow(`${u}_${k}`))))),
+      el('h3', { class: 'mini-sub' }, 'Équipement et récolte en défense de tour'),
+      upgradeRow('potion'), ...GD.RES_IDS.map((k) => upgradeRow('harvest_' + k)));
+  }
+  function howTo() {
+    return el('details', { class: 'panel small mini-howto' }, el('summary', {}, el('b', {}, '❓ Comment ça marche (commandes, salles, sac, mort)')),
         el('ul', {},
           el('li', {}, `Une expédition coûte 1 ⚡ (1 énergie toutes les ${M.ENERGY_HOURS} h, ${M.ENERGY_MAX} au plus). Tu diriges ton héros en temps réel, vu du dessus, avec ses statistiques d’expédition (et jusqu’à ${PT.ACTIVE_MAX} familiers).`),
           el('li', {}, `Commandes : ZQSD ou flèches pour bouger (Maj pour sprinter) · clic gauche (maintenu) pour attaquer vers la souris ; un clic sur un point de récolte lance son mini-jeu · clic droit (maintenu) pour le bouclier · E : compétence · A : potion · Maj : sprint · Espace : roulade (un bond, puis ${M.ROLL.invuln} s d’invulnérabilité, ${M.ROLL.cost} d’endurance) · F : seau / charrette (ou le marchand) · Échap : pause. Sur téléphone : joystick et boutons.`),
@@ -407,7 +443,7 @@
           el('li', {}, `Chaque salle contient des points de récolte et des monstres. La sortie apparaît au bout de ${M.ROOMS.normal.exit} s (une cavité dans la caverne, une ouverture sur un côté ailleurs) ; ${M.REINFORCE.after} s après ton entrée (un peu plus en profondeur), des renforts arrivent toutes les ${M.REINFORCE.every} s, sauf dans les salles d’élite et de gardien. Salles riches (beaucoup de récolte, sortie à ${M.ROOMS.riche.exit} s), salles de repos (fontaine de soin), élite toutes les ${M.ELITE_EVERY} salles et gardien de zone toutes les ${M.BOSS_EVERY} : la sortie ne s’ouvre qu’une fois vaincus, avec une récompense au choix (${Math.round(PT.EGG_CHANCE * 100)} % de chances d’un œuf de familier).`),
           el('li', {}, `Sac : ${M.BAG.base} cases (+${M.BAG.per} par niveau) ; une case = ${M.HARVEST.slot} ressources ou 1 butin de monstre. Vide-le dans le seau (caverne) ou la charrette (forêt, clairière) : ${M.CART.base} cases (+${M.CART.per} par niveau), il ou elle t’attend à un endroit différent de chaque salle (et te rejoint d’une salle à l’autre avec son contenu). « Renvoyer » met son contenu à l’abri à la base (retour ${M.CART.away} salles plus tard) ; « Rentrer » termine l’expédition avec tout, une fois les monstres de départ de la salle éliminés.`),
           el('li', {}, `Si ton héros tombe, tout ce qui n’a pas été renvoyé est perdu (butins compris), sauf ${Math.round(M.DEATH_KEEP * 100)} % des ressources du sac — et la poche sécurisée (sac au niveau max : ses ${M.BAG.pocket} cases les plus précieuses sont gardées).`),
-          el('li', {}, 'Les ressources améliorent les statistiques d’expédition et ta récolte en défense de tour ; les butins des monstres agrandissent le sac et le seau / la charrette.'))));
+          el('li', {}, 'Les ressources améliorent les statistiques d’expédition et ta récolte en défense de tour ; les butins des monstres agrandissent le sac et le seau / la charrette.')));
   }
 
   /* ============================== Familiers ============================== */

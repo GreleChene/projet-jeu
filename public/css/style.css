@@ -399,12 +399,27 @@ body.bg-aurore .panel { background: rgba(26, 24, 46, .9); backdrop-filter: blur(
 .mini-bolt.on { opacity: 1; }
 .mini-res { display: flex; flex-wrap: wrap; gap: 8px; }
 .mini-cards { display: grid; gap: 14px; margin-bottom: 14px; }
-.mini-card { display: grid; grid-template-columns: 300px minmax(0, 1fr) 330px; gap: 18px; align-items: start; }
-.mini-card .mini-ups { margin-top: 0; }
+/* un mini-jeu par ligne, centré : grande vignette puis l'essentiel */
+.mini-card { display: grid; grid-template-columns: minmax(0, 460px) minmax(0, 420px); justify-content: center; gap: 26px; align-items: center; }
+.mini-card-main { display: grid; gap: 10px; justify-items: start; }
+.mini-card-main p { margin: 0; }
+.mini-card-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.mini-more summary { cursor: pointer; color: var(--muted); }
+.mini-more ul { margin-top: 6px; }
 .mini-ups-title { font-weight: 700; color: var(--gold); font-size: .9em; }
-@media (max-width: 1100px) { .mini-card { grid-template-columns: 260px minmax(0, 1fr); } .mini-card .mini-ups { grid-column: 1 / -1; } }
-@media (max-width: 700px) { .mini-card { grid-template-columns: 1fr; } }
-.mini-card h3 { margin: 0 0 4px; color: var(--gold); font-family: var(--font-title); }
+.mini-zone-ups { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+.mini-howto summary { cursor: pointer; }
+@media (max-width: 900px) { .mini-card { grid-template-columns: minmax(0, 520px); } .mini-card-main { justify-items: stretch; } }
+/* sous-onglets du camp des mini-jeux */
+nav.mini-sections { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px; }
+nav.mini-sections button { display: flex; align-items: center; gap: 10px; padding: 10px 12px; text-align: left; position: relative; }
+nav.mini-sections button.active { background: var(--accent); color: #fff; }
+nav.mini-sections .ms-ic { font-size: 1.6rem; line-height: 1; }
+nav.mini-sections .ms-txt { display: grid; gap: 1px; min-width: 0; }
+nav.mini-sections .ms-txt .small { opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+nav.mini-sections .badge { position: absolute; top: -7px; right: -4px; margin: 0; border: 2px solid var(--outline); }
+@media (max-width: 700px) { nav.mini-sections { grid-template-columns: repeat(2, 1fr); } }
+.mini-card h3 { margin: 0; color: var(--gold); font-family: var(--font-title); }
 .mini-thumb { width: 100%; height: auto; border-radius: 8px; border: 2px solid var(--outline); display: block; }
 .mini-ups { margin-top: 10px; display: grid; gap: 6px; }
 .mini-zone { margin: 6px 0 10px; padding-left: 18px; display: grid; gap: 2px; }
