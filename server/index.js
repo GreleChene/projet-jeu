@@ -145,7 +145,7 @@ function publicUser(u) {
   ach.check(u); // succès atteints depuis la dernière réponse (glaçons, marché, mini-jeux, niveau…)
   if (wardrobeSync(u).length) ach.check(u); // les cosmétiques débloqués comptent pour les succès de la garde-robe
   return {
-    id: u.id, pseudo: u.pseudo, role: isAdmin(u) ? 'admin' : 'player', cls: u.cls, level: u.level, xp: u.xp, xpNext: GD.PROGRESSION.xpForLevel(u.level),
+    id: u.id, resetAt: u.resetAt || 0, pseudo: u.pseudo, role: isAdmin(u) ? 'admin' : 'player', cls: u.cls, level: u.level, xp: u.xp, xpNext: GD.PROGRESSION.xpForLevel(u.level),
     gold: u.gold, look: u.look, inventory: u.inventory, equip: u.equip, glacons: u.glacons, glaconsOpened: u.glaconsOpened || 0, ai: u.ai, stats: u.stats, inRun: game.heroes.has(u.id),
     shards: u.shards || 0, outfits: (u.outfits || []).slice(0, 3), found: u.found || {},
     attrs: u.attrs, attrPoints: u.attrPoints, skills: u.skills || {}, house: GD.houseOf(u), skillLost: u.skillLost || 0, twitchName: u.twitchName || null, mysticFound: !!u.mysticFound,

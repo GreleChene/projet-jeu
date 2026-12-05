@@ -69,7 +69,22 @@
   api('/api/me').then((d) => start(d.user)).catch(() => $('#auth').classList.remove('hidden'));
 
   /* ============================== Démarrage ============================== */
+  // Compte réinitialisé par l'admin : le navigateur oublie ce qu'il retenait de l'ancien compte, pour que le joueur
+  // revoie le guide des débuts (déplié), le tutoriel des expéditions et les pastilles « nouveau ». Vrai si c'est le cas.
+  function forgetAfterReset(u) {
+    const at = (u && u.resetAt) || 0;
+    if (!at) return false;
+    try {
+      const key = `resetSeen:${u.id}`;
+      if (Number(localStorage.getItem(key)) >= at) return false;
+      for (const k of ['guideOpen', 'miniTutoRt', 'achBannerHidden', 'wrSeen', `achSeen:${u.id}`]) localStorage.removeItem(k);
+      localStorage.setItem(key, String(at));
+      return true;
+    } catch (e) { return false; }
+  }
+
   function start(user) {
+    if (forgetAfterReset(user)) guideOpen = true; // guide des débuts déplié
     me = user;
     $('#auth').classList.add('hidden');
     $('#app').classList.remove('hidden');
@@ -88,7 +103,7 @@
     if (wantBtn) { wantBtn.click(); history.replaceState(null, '', location.pathname + location.search); }
   }
 
-  function setUser(u) { me = u; renderAll(); if (window.BastionGame && window.BastionGame.userChanged) window.BastionGame.userChanged(); }
+  function setUser(u) { if (forgetAfterReset(u)) { location.reload(); return; } me = u; renderAll(); if (window.BastionGame && window.BastionGame.userChanged) window.BastionGame.userChanged(); }
   // garde-robe : cosmétiques portés, en version compacte pour le dessin (GD.wardrobeCos)
   function myCos() { return GD.wardrobeCos(me && me.wardrobe && me.wardrobe.eq); }
   // accès pour les onglets Mini-jeux (mini.js) et Garde-robe (wardrobe.js)
@@ -2162,6 +2177,7 @@
     if (!me || document.hidden) return;
     try {
       const d = await api('/api/me');
+      if (forgetAfterReset(d.user)) { location.reload(); return; } // réinitialisé pendant qu'il était sur la page
       const changed = d.user.level !== me.level || d.user.cls !== me.cls;
       me = d.user;
       if (!changed) renderEquip();

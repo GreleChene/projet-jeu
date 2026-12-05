@@ -250,6 +250,7 @@ function resetUser(u) {
   for (const k of Object.keys(u)) delete u[k];
   Object.assign(u, migrateUser(keep));
   if (sub) u.wardrobe = { sub };
+  u.resetAt = Date.now(); // la page oublie ce qu'elle retenait (guide replié, tutoriel vu…) : voir forgetAfterReset (player.js)
   const id = u.id;
   data.market = (data.market || []).filter((l) => l.sellerId !== id && l.reservedFor !== id);
   data.trades = (data.trades || []).filter((t) => t.fromId !== id && t.toId !== id);

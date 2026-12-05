@@ -82,3 +82,17 @@ test('succès « Bêta Testeur » : 1000 Grêlons, 5 glaçons, un œuf de famili
   assert.ok(eggs[0].hatchAt <= Date.now(), 'prêt à éclore');
   assert.throws(() => ach.claim(u, 'betaTester_1'), /déjà/);
 });
+
+test('réinitialisation : le guide des débuts revient et la page reçoit la date de réinitialisation', () => {
+  const profile = require('../server/profile');
+  const u = db.newUser('Guide', 'h', 'player');
+  u.guide = { look: true, claimed: Date.now() };
+  u.glaconsOpened = 3; u.cls = 'mage'; u.stats = { runs: 2 };
+  assert.ok(profile.guideState(u).claimed);
+  const avant = Date.now();
+  db.resetUser(u);
+  const g = profile.guideState(u);
+  assert.ok(!g.claimed && !g.ready, 'guide à refaire');
+  assert.ok(g.steps.every((s) => !s.done), 'aucune étape faite');
+  assert.ok(u.resetAt >= avant, 'date de réinitialisation (la page oublie le guide replié, le tutoriel vu…)');
+});
