@@ -2409,7 +2409,7 @@
     [[7, 'Apprenti', 'Apprenti'], [30, 'Maître de sa classe', 'Maître'], [60, 'Grand maître', 'Grand maître'], [100, 'Sommet', 'Ascendant']]);
   // glaçons et objets
   achSeries('objets', 'glacons', '🧊', (n) => `Ouvre ${nfmt(n)} glaçons`,
-    [[10, 'Briseur de glace', 'Briseur de glace'], [100, 'Amateur de glaçons', 'Amateur de glaçons'], [500, 'Mangeur de glaçons', 'Mangeur de glaçons'], [2000, 'Banquise vivante', 'Banquise vivante']]);
+    [[10, 'Fondeur de glace', 'Fondeur de glace'], [100, 'Amateur de glaçons', 'Amateur de glaçons'], [500, 'Mangeur de glaçons', 'Mangeur de glaçons'], [2000, 'Banquise vivante', 'Banquise vivante']]);
   achSeries('objets', 'epic', '🟣', (n) => `Trouve ${n} objets épiques (ou mieux) dans des glaçons`, [[10, 'Coup de chance', 'Chanceux'], [50, 'Main en or', 'Main en or']]);
   achSeries('objets', 'legendary', '🟠', (n) => (n === 1 ? 'Trouve un objet légendaire (ou mieux) dans un glaçon' : `Trouve ${n} objets légendaires (ou mieux) dans des glaçons`),
     [[1, 'Légende', 'Élu de la fortune'], [10, 'Collectionneur de légendes', 'Collectionneur de légendes']]);
