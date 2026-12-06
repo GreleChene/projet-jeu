@@ -68,7 +68,7 @@ En production, placez le serveur derrière un proxy HTTPS (Caddy ou Nginx) qui t
 - **Fin de partie automatique** : l'écran de fin (défaite ou victoire) reste affiché **5 minutes** (compte à rebours en bas du stream), puis on revient à l'attente (ou une nouvelle partie démarre si l'option de relance est cochée). L'admin peut le valider plus tôt ; réglage « Retour à l'attente après l'écran de fin » (0 = attendre la validation de l'admin).
 - **Lancement par l'admin et inscriptions limitées.** Le bouton « Rejoindre la bataille » n'apparaît que lorsque l'admin a lancé une bataille, et seulement pendant la durée d'inscription qu'il a choisie (180 s par défaut, réglable ; l'admin peut aussi rouvrir ou fermer les inscriptions). Ensuite, plus personne ne peut rejoindre. Chaque nouvelle bataille demande de rejoindre à nouveau. Au lancement, l'admin choisit aussi un **modificateur de partie** : aucun, au hasard ou un modificateur précis.
 - **Twitch** (chaîne `hyoneko_` par défaut, réglable dans l'admin). Le serveur lit le chat en anonyme, sans identifiants, et reconnaît ces commandes :
-  - `!lier CODE` : lie le compte Twitch au compte du site (le code est affiché dans l'onglet Compte) ;
+  - `!lier CODE` : lie le compte Twitch au compte du site (code à 6 chiffres affiché dans l'onglet Compte, valable 10 minutes, gardé même si le serveur redémarre ; un code inconnu ou expiré est signalé dans le fil du stream, et l'onglet Compte prévient si le jeu n'est pas connecté au chat Twitch) ;
   - `!join` : fait rejoindre la bataille au héros du compte lié ;
   - `!1`, `!2`… : votes d'équipe (ouverts à tout le chat ou aux seuls héros, au choix) ;
   - `!parie tient 50`, `!parie tombe 50`, `!parie <pseudo> 50` : paris en Grêlons avant une manche de boss (compte lié ; voir « Paris en Grêlons »).
@@ -516,7 +516,7 @@ Deux héros à moins de 170 px l'un de l'autre, avec un monstre à moins de 260 
 ## Architecture
 
 ```
-server/             Node.js (Express + Socket.IO)
+server/             Node.js 22+ (Express + Socket.IO)
   index.js          API comptes / joueur / admin, sessions, temps réel
   twitch.js         lecture du chat Twitch (!join, !lier, votes)
   db.js             stockage JSON (écriture atomique)

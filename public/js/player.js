@@ -2023,8 +2023,8 @@
   }
 
   /* ---------- Liaison Twitch ---------- */
-  let twitchChannel = 'hyoneko_';
-  fetch('/api/info').then((r) => r.json()).then((d) => { if (d.twitch) { twitchChannel = d.twitch; if (me) renderTwitch(); } renderSubRewards(d); renderPlan(d.run); }).catch(() => {});
+  let twitchChannel = 'hyoneko_', twitchOk = true; // twitchOk : le serveur lit bien le chat Twitch
+  fetch('/api/info').then((r) => r.json()).then((d) => { twitchOk = d.twitchOk !== false; if (d.twitch) { twitchChannel = d.twitch; if (me) renderTwitch(); } renderSubRewards(d); renderPlan(d.run); }).catch(() => {});
   // Onglet Compte : ce que rapportent les abonnements Twitch
   function renderSubRewards(d) {
     const sub = d.subGrelons || 0, gift = d.giftGrelons || 0;
@@ -2047,8 +2047,9 @@
       return;
     }
     $('#twitchState').replaceChildren(
-      twitchCode ? el('p', { class: 'twitch-code' }, 'Tape ', el('b', {}, `!lier ${twitchCode}`), ` dans le chat de `, el('a', { href: `https://twitch.tv/${twitchChannel}`, target: '_blank', rel: 'noopener' }, `twitch.tv/${twitchChannel}`), ' (code valable 10 minutes). Cette page se met à jour toute seule.') : '',
-      el('button', { class: 'primary', onclick: async () => { const d = await api('/api/me/twitch/code', { method: 'POST' }); twitchCode = d.code; twitchChannel = d.channel; renderTwitch(); } }, twitchCode ? 'Nouveau code' : '🔗 Lier mon compte Twitch'));
+      twitchOk ? '' : el('p', { class: 'bs-lock' }, '⚠️ Le jeu n’est pas connecté au chat Twitch en ce moment : la commande !lier ne sera pas lue. Préviens le streamer (page d’administration, encart Twitch).'),
+      twitchCode ? el('p', { class: 'twitch-code' }, 'Tape ', el('b', {}, `!lier ${twitchCode}`), ` dans le chat de `, el('a', { href: `https://twitch.tv/${twitchChannel}`, target: '_blank', rel: 'noopener' }, `twitch.tv/${twitchChannel}`), ' (code valable 10 minutes ; s’il est refusé, le jeu le dit dans le fil du stream). Cette page se met à jour toute seule.') : '',
+      el('button', { class: 'primary', onclick: async () => { const d = await api('/api/me/twitch/code', { method: 'POST' }); twitchCode = d.code; twitchChannel = d.channel; twitchOk = d.ok !== false; renderTwitch(); } }, twitchCode ? 'Nouveau code' : '🔗 Lier mon compte Twitch'));
   }
 
   /* ============================== Succès et titres ============================== */

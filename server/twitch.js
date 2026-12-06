@@ -10,6 +10,9 @@
  * rapporte des Grêlons au compte lié. Si le compte Twitch n'est pas encore lié, les Grêlons attendent la liaison.
  */
 const crypto = require('crypto');
+// WebSocket intégré à Node (22+) ; sinon le paquet « ws » (même interface onopen / onmessage / onclose)
+const WS = typeof WebSocket !== 'undefined' ? WebSocket : (() => { try { return require('ws'); } catch (e) { return null; } })();
+const CODE_MS = 10 * 60 * 1000; // validité d'un code de liaison
 const wardrobe = require('./wardrobe');
 
 const IRC_URL = 'wss://irc-ws.chat.twitch.tv:443';
@@ -30,13 +33,15 @@ class Twitch {
     this.ws = null;
     this.status = 'déconnecté';
     this.log = [];
-    this.codes = new Map(); // code -> { userId, expires }
     this.hint = new Map(); // login -> dernier rappel « lie ton compte »
     this.retry = 0;
     this.seen = new Set(); // identifiants d'événements déjà traités
     this.batch = new Map(); // login -> annonce groupée (abonnements offerts en masse)
     db.data.twitchPending = db.data.twitchPending || {}; // login Twitch -> Grêlons en attente de liaison
     db.data.twitchTier = db.data.twitchTier || {}; // login Twitch -> palier d'abonnement en attente de liaison
+    // codes de liaison (code -> { userId, expires }) gardés dans la base : ils survivent à un redémarrage du serveur
+    db.data.twitchCodes = db.data.twitchCodes || {};
+    this.bad = new Map(); // login -> dernier message « code inconnu »
     db.data.settings.twitch = { ...DEFAULTS, ...(db.data.settings.twitch || {}) };
   }
 
@@ -58,10 +63,10 @@ class Twitch {
     if (this.ws) { try { this.ws.onclose = null; this.ws.close(); } catch (e) { /* */ } this.ws = null; }
     clearTimeout(this.timer);
     if (!this.settings.enabled) { this.status = 'désactivé'; return; }
-    if (typeof WebSocket === 'undefined') { this.status = 'indisponible (Node 22+ requis)'; return; }
+    if (!WS) { this.status = 'indisponible (Node 22+ ou le paquet « ws » requis)'; return; }
     this.status = 'connexion…';
     let ws;
-    try { ws = new WebSocket(IRC_URL); } catch (e) { this.status = 'erreur : ' + e.message; return this.scheduleRetry(); }
+    try { ws = new WS(IRC_URL); } catch (e) { this.status = 'erreur : ' + e.message; return this.scheduleRetry(); }
     this.ws = ws;
     ws.onopen = () => {
       ws.send('CAP REQ :twitch.tv/tags twitch.tv/commands');
@@ -121,10 +126,15 @@ class Twitch {
       return;
     }
     if (c === 'lier' || c === 'link') {
-      const code = String(arg || '').trim();
-      const entry = this.codes.get(code);
-      if (!entry || entry.expires < Date.now()) return;
-      this.codes.delete(code);
+      const code = String(arg || '').replace(/\D/g, ''); // seulement les chiffres (caractères invisibles ajoutés par certains clients)
+      const codes = this.db.data.twitchCodes, entry = codes[code];
+      if (!entry || entry.expires < Date.now()) {
+        if (entry) { delete codes[code]; this.db.markDirty(); }
+        const last = this.bad.get(login) || 0;
+        if (Date.now() - last > 15000) { this.bad.set(login, Date.now()); this.game.pushFeed(`${display} : code de liaison ${code ? `« ${code} » ` : ''}inconnu ou expiré — demande un nouveau code sur le site (onglet Compte)`); }
+        return;
+      }
+      delete codes[code];
       const target = this.db.userById(entry.userId);
       if (!target) return;
       const prev = this.userByTwitch(login);
@@ -236,12 +246,17 @@ class Twitch {
 
   // Code à taper dans le chat pour lier un compte
   newCode(userId) {
-    for (const [k, v] of this.codes) if (v.userId === userId || v.expires < Date.now()) this.codes.delete(k);
+    const codes = this.db.data.twitchCodes, now = Date.now();
+    for (const [k, v] of Object.entries(codes)) if (v.userId === userId || v.expires < now) delete codes[k];
     let code;
-    do { code = String(crypto.randomInt(1000, 10000)); } while (this.codes.has(code));
-    this.codes.set(code, { userId, expires: Date.now() + 10 * 60 * 1000 });
+    do { code = String(crypto.randomInt(100000, 1000000)); } while (codes[code]);
+    codes[code] = { userId, expires: now + CODE_MS };
+    this.db.markDirty();
     return code;
   }
+
+  // le serveur lit-il le chat ? (affiché sur la page Compte)
+  connected() { return this.status.startsWith('connecté'); }
 
   info() { return { ...this.settings, status: this.status, log: this.log.slice(-15).reverse() }; }
 }

@@ -791,10 +791,10 @@ app.get('/api/players/:pseudo', auth, (req, res) => {
   res.json({ player: PCARD.profile(u, db.allUsers().filter((x) => !x.banned), { inRun: game.heroes.has(u.id), admin: isAdmin(u) }) });
 });
 
-app.get('/api/info', (req, res) => res.json({ publicUrl: config.PUBLIC_URL, twitch: twitch.settings.channel, subGrelons: twitch.settings.subGrelons, giftGrelons: twitch.settings.giftGrelons, run: game.publicRunInfo() }));
+app.get('/api/info', (req, res) => res.json({ publicUrl: config.PUBLIC_URL, twitch: twitch.settings.channel, twitchOk: twitch.connected(), subGrelons: twitch.settings.subGrelons, giftGrelons: twitch.settings.giftGrelons, run: game.publicRunInfo() }));
 
 /* ============================== Twitch ============================== */
-app.post('/api/me/twitch/code', auth, (req, res) => res.json({ code: twitch.newCode(req.user.id), channel: twitch.settings.channel }));
+app.post('/api/me/twitch/code', auth, (req, res) => res.json({ code: twitch.newCode(req.user.id), channel: twitch.settings.channel, ok: twitch.connected() }));
 app.post('/api/me/twitch/unlink', auth, (req, res) => {
   delete req.user.twitchLogin; delete req.user.twitchName;
   db.markDirty();

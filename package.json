@@ -18,12 +18,13 @@
     "sim:bastion": "node tools/sim/bastion.js"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=22"
   },
   "license": "UNLICENSED",
   "dependencies": {
     "bcryptjs": "^3.0.2",
     "express": "^5.1.0",
-    "socket.io": "^4.8.1"
+    "socket.io": "^4.8.1",
+    "ws": "^8.23.1"
   }
 }
