@@ -71,6 +71,8 @@
       gel: (c) => { noise(c, 0.4, 0.15, 0, 5000, 'highpass'); [1319, 1760, 2349, 3136].forEach((f, i) => tone(c, f, 0.3, 'sine', 0.04, i * 0.05)); },
       reparation: (c) => { chord(c, [523, 784, 1046], 0.3, 'sine', 0.06, 0.1); noise(c, 0.1, 0.2, 0, 2200, 'bandpass'); },
       colere: (c) => { tone(c, 1800, 0.5, 'sine', 0.05, 0, -1500); tone(c, 70, 0.6, 'sine', 0.35, 0.45, -30); noise(c, 0.7, 0.4, 0.45, 350, 'lowpass'); },
+      soin: (c) => { [659, 880, 1175, 1568].forEach((f, i) => tone(c, f, 0.3, 'sine', 0.05, i * 0.07)); noise(c, 0.25, 0.05, 0.1, 5000, 'highpass'); },
+      cor: (c) => { tone(c, 196, 0.5, 'sawtooth', 0.06, 0); tone(c, 294, 0.5, 'sawtooth', 0.05, 0.02); tone(c, 392, 0.9, 'sawtooth', 0.06, 0.45); tone(c, 587, 0.9, 'square', 0.03, 0.47); },
       // vagues
       wave: (c) => { [392, 392, 523].forEach((f, i) => tone(c, f, 0.22, 'square', 0.05, i * 0.16)); tone(c, 196, 0.5, 'sawtooth', 0.04, 0.32); },
       boss: (c) => { [110, 104, 98].forEach((f, i) => tone(c, f, 0.45, 'sawtooth', 0.1, i * 0.24)); noise(c, 0.7, 0.14, 0, 300, 'lowpass'); },
@@ -405,11 +407,15 @@
     return el('details', { class: 'panel small mini-howto' }, el('summary', {}, el('b', {}, '❓ Comment ça marche (prix, manches, bâtiments, monstres, commandes)')),
       el('ul', {},
         el('li', {}, `Une partie coûte ${Object.keys(B.ZONES).map((z) => `${GD.bastionPrice(z)} Grêlons (${B.ZONES[z].icon} ${B.ZONES[z].name})`).join(', ')} ; atteindre la manche ${B.REFUND_WAVE} (survivre aux ${B.REFUND_WAVE - 1} premières) en rend la moitié. Survivre à la manche ${B.WIN_WAVE}, c’est la victoire : la zone suivante se débloque, et tu peux continuer en mode infini (1 glaçon 🧊 à la manche ${B.GLACON_FROM}, puis toutes les ${B.GLACON_EVERY} manches).`),
-        el('li', {}, `${B.RUNES.icon} Chaque manche survécue rapporte des ${B.RUNES.name}, à dépenser dans la ⚒️ Forge du bastion (sous-onglet ⚒️ Forge) : des améliorations permanentes pour tes prochaines parties. Les monstres sont plus coriaces, plus rapides et frappent plus fort (selon leur type) : sans améliorations, la victoire est rare. Le 🕊️ Sceau d’apaisement de la Forge baisse un peu la difficulté.`),
+        el('li', {}, `${B.RUNES.icon} Chaque manche survécue rapporte des ${B.RUNES.name}, à dépenser dans la ⚒️ Forge du bastion (sous-onglet ⚒️ Forge) : des améliorations permanentes pour tes prochaines parties. Les monstres sont plus coriaces, plus rapides et frappent plus fort (selon leur type), de plus en plus : ${Math.round(B.HARD_RAMP.from * 100)} % de ce renforcement à la manche 1, tout à partir de la manche ${B.HARD_RAMP.full}. Sans améliorations, la victoire est rare. Le 🕊️ Sceau d’apaisement de la Forge baisse un peu la difficulté.`),
+        el('li', {}, `Les PV des monstres montent doucement au début, plus vite après la manche ${B.SCALE.lateFrom}, et encore de ${Math.round(B.SCALE.hpExp * 100)} % par manche en mode infini (après la manche ${B.SCALE.expFrom}). Les gardiens sont lents mais font très mal s’ils atteignent la tour.`),
         el('li', {}, `Zones, de plus en plus difficiles : ${zones}. La carte (${B.COLS} × ${B.ROWS} cases) est tirée au hasard à chaque partie : ta tour principale est au milieu, et un chemin sinueux y mène depuis un bord, entouré d’herbe, d’arbres, de rochers et de filons d’or.`),
-        el('li', {}, 'Entre deux vagues, prends tout ton temps : construis, améliore (3 niveaux, puis une spécialisation au choix), vends (remboursé en entier tant que la vague suivante n’a pas commencé, 70 % ensuite), défriche un arbre ou un rocher (contre de l’or) et améliore la tour principale : plus de PV, un tir plus fort, un territoire plus grand, des bâtiments de plus haut niveau et des capacités à lancer pendant les vagues.'),
+        el('li', {}, `Entre deux vagues, prends tout ton temps : construis, améliore (3 niveaux, une spécialisation au choix au niveau 4 — il faut son plan —, puis les niveaux 5 et 6, bien plus forts), vends (remboursé en entier tant que la vague suivante n’a pas commencé, 70 % ensuite), défriche un arbre ou un rocher (contre de l’or) et améliore la tour principale (${B.CASTLE.hp.length} niveaux) : plus de PV, un tir plus fort, un territoire plus grand, des bâtiments de plus haut niveau et une capacité à lancer pendant les vagues tous les 2 niveaux.`),
+        el('li', {}, `Chaque exemplaire en plus d’un même bâtiment coûte plus cher : +${Math.round(B.EXTRA.attaque * 100)} % par tour d’attaque du même type déjà construite, +${Math.round(B.EXTRA.production * 100)} % par bâtiment de production ou de richesse du même type (le 2e marché coûte ${Math.round((1 + B.EXTRA.richesse) * 100)} %, le 3e ${Math.round((1 + 2 * B.EXTRA.richesse) * 100)} %…). La production et la richesse sont aussi limitées : au plus le niveau de la tour principale + ${B.ECO_CAP} bâtiments de chaque type. La Forge réduit ces surcoûts (🛠️ Ateliers d’armes, 🏘️ Urbanisme).`),
+        el('li', {}, `🔨 Réparer (entre deux vagues) : +${B.CASTLE.repair.hp} PV contre ${B.CASTLE.repair.cost.pierre} pierre (+${B.CASTLE.repair.perWave} par manche), ×${String(B.CASTLE.repair.mul).replace('.', ',')} à chaque réparation, ${B.CASTLE.repair.max} fois au plus par entracte.`),
+        el('li', {}, `✨ Capacités de la tour principale : ${Object.values(B.ABILITIES).filter((a) => !a.meta).map((a) => `${a.icon} ${a.name} (niveau ${a.level})`).join(', ')}. La Pluie de flèches et la Colère du bastion frappent selon les PV des monstres de la manche (${Math.round(B.ABILITIES.pluie.hpPct * 100)} % et ${Math.round(B.ABILITIES.colere.hpPct * 100)} % des PV d’un monstre normal, sans le renforcement du mode infini).`),
         el('li', {}, 'La tour principale tire sur une grande zone, presque tout le territoire de départ. Les bâtiments d’attaque frappent dans leur zone d’attaque (affichée quand tu les choisis). Les bâtiments de support ralentissent, révèlent les camouflés, bloquent le chemin ou soignent ; la production donne du bois et de la pierre, la richesse de l’or, après chaque vague.'),
-        el('li', {}, `💗 Soin d’urgence (pendant une vague) : rend ${Math.round(B.ABILITIES.soin.heal * 100)} % des PV de la tour principale contre de l’or ; il coûte ${B.ABILITIES.soin.cost.base} or (+${B.ABILITIES.soin.cost.perWave} or à chaque manche) + ${B.ABILITIES.soin.cost.perSec} or par seconde écoulée dans la manche, ×${String(B.ABILITIES.soin.cost.mul).replace('.', ',')} à chaque nouvel usage dans la même manche.`),
+        el('li', {}, `💗 Soin d’urgence (pendant une vague, à débloquer dans la Forge : ${B.META.soin.icon} ${B.META.soin.name}) : rend ${Math.round(B.META.soin.per * 100)} à ${Math.round(B.META.soin.per * B.META.soin.max * 100)} % des PV de la tour principale (selon la Forge) contre de l’or ; il coûte ${B.ABILITIES.soin.cost.base} or (+${B.ABILITIES.soin.cost.perWave} or à chaque manche) + ${B.ABILITIES.soin.cost.perSec} or par seconde écoulée dans la manche, ×${String(B.ABILITIES.soin.cost.mul).replace('.', ',')} à chaque nouvel usage dans la même manche.`),
         el('li', {}, 'Synergies : deux bâtiments qui se touchent (côté commun) se renforcent — bannière et phare pour les tours voisines, scierie et arbres, carrière et rochers, marché entouré de commerces, fermes et tavernes pour les casernes… Les liens actifs sont affichés sur la carte.'),
         el('li', {}, 'Monstres : normaux, rapides, blindés (armure : la magie l’ignore), volants (droit vers la tour, hors de portée des catapultes), séparateurs, soigneurs et camouflés (il faut un phare). Un gardien toutes les 10 manches. Chaque monstre qui atteint la tour lui fait perdre des PV.'),
         el('li', {}, `Plans : chaque zone a les siens (bâtiments et spécialisations) ; chaque gardien vaincu en lâche un, tiré au hasard parmi ceux que tu n’as pas encore (jamais de doublon). Récompenses aussi : de l’XP à chaque manche gagnée (versée en fin de partie) et parfois un œuf de familier (${Math.round(B.EGG_CHANCE * 100)} %) sur un gardien. Les ressources de la partie (or, bois, pierre) disparaissent à la fin : le Bastion ne rapporte pas de ressources des mini-jeux.`),
@@ -719,7 +725,7 @@
       case 'stomp': V.fx.push({ k: 'ring', x: X(e[1]), y: X(e[2]), r: X(e[3]), col: '#d9a95f', t0: t, dur: 0.6, w: 6 }); Sound.play('stomp'); break;
       case 'summon': V.fx.push({ k: 'ring', x: X(e[1]), y: X(e[2]), r: 0.9 * CELL, col: '#c26bff', t0: t, dur: 0.5 }); Sound.play('summon', 0.3); break;
       case 'rebirth': V.fx.push({ k: 'ring', x: X(e[1]), y: X(e[2]), r: 1.6 * CELL, col: '#ff7a1a', t0: t, dur: 0.8, w: 8 }); V.texts.push({ text: 'Renaissance !', x: X(e[1]), y: X(e[2]) - 50, col: '#ff7a1a', t0: t, dur: 1.4 }); Sound.play('rebirth'); break;
-      case 'abil': V.fx.push({ k: 'abil', id: e[1], x: X(e[2]), y: X(e[3]), r: X(e[4]), t0: t, dur: e[1] === 'colere' ? 0.9 : 0.7 }); break;
+      case 'abil': V.fx.push({ k: 'abil', id: e[1], x: X(e[2]), y: X(e[3]), r: X(e[4]), t0: t, dur: e[1] === 'colere' ? 0.9 : e[1] === 'cor' ? 1.4 : 0.7 }); break;
       case 'bar': { const b = BS.byId(V.G, e[1]); if (b) V.texts.push({ text: 'Barricade détruite', x: X(b.c + 0.5), y: X(b.r), col: '#ff9a6a', t0: t, dur: 1.4 }); Sound.play('barricade'); break; }
       case 'spawn': if (e[2]) { V.banner = { text: '👑 Le gardien arrive !', t0: t, boss: true }; Sound.play('boss'); } break;
       case 'enrage': V.banner = { text: 'Les monstres s’énervent !', t0: t }; Sound.play('enrage'); break;
@@ -848,11 +854,15 @@
     // objets triés par profondeur
     const items = [];
     for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) { const v = G.cells[r * COLS + c]; if (v >= 2 && v <= 4 && !BS.bAt(G, c, r)) items.push([r + 0.9, () => BA.drawObstacle(ctx, v, c, r, G.zone)]); }
-    items.push([G.castle.r + 1.95, () => BA.drawCastle(ctx, G, t, V.shake)]);
+    // cor de guerre : cadre doré qui pulse autour de la tour principale et des bâtiments d'attaque
+    const horn = !!(W && W.horn > W.tick);
+    const hornFrame = (x, y, w, h, ph) => { ctx.globalAlpha = 0.55 + 0.35 * Math.sin(t * 9 + ph); ctx.strokeStyle = '#ffd34d'; ctx.lineWidth = 3; ctx.strokeRect(x + 3, y + 3, w - 6, h - 6); ctx.globalAlpha = 1; };
+    items.push([G.castle.r + 1.95, () => { BA.drawCastle(ctx, G, t, V.shake); if (horn) hornFrame(G.castle.c * CELL, G.castle.r * CELL, CELL * 2, CELL * 2, 0); }]);
     G.b.forEach((b, i) => items.push([b.r + 0.95, () => {
       if (b.t === 'barricade' && b.hp <= 0) { ctx.globalAlpha = 0.35; BA.drawBuilding(ctx, b, t); ctx.globalAlpha = 1; return; }
       const stunned = W && W.bst[i] > 0;
       BA.drawBuilding(ctx, b, t);
+      if (horn && (statsOf(b, i).dmg || statsOf(b, i).soldiers)) hornFrame(b.c * CELL, b.r * CELL, CELL, CELL, b.id);
       if (stunned) for (let k = 0; k < 3; k++) { const an = t * 5 + (k * TAU) / 3; BA.star(ctx, (b.c + 0.5) * CELL + Math.cos(an) * 18, b.r * CELL - 6 + Math.sin(an) * 6, '#ffd34d'); }
       if (b.t === 'barricade') { const mx = statsOf(b, i).hp; if (b.hp < mx) hpBar(ctx, (b.c + 0.5) * CELL, b.r * CELL + 14, 44, b.hp / mx, '#d9a95f'); }
     }]));
@@ -978,6 +988,9 @@
     } else if (f.id === 'colere') {
       if (k < 0.45) { const kk = k / 0.45; A.drawProjectile(ctx, 'meteor', f.x - 200 * (1 - kk), f.y - 320 * (1 - kk), Math.atan2(320, 200), t); }
       else { const kk = (k - 0.45) / 0.55; ctx.globalAlpha = 1 - kk; ctx.fillStyle = '#ff7a1a'; ctx.beginPath(); ctx.arc(f.x, f.y, f.r * (0.4 + kk * 0.8), 0, TAU); ctx.fill(); ctx.fillStyle = '#ffd76a'; ctx.beginPath(); ctx.arc(f.x, f.y, f.r * (0.2 + kk * 0.4), 0, TAU); ctx.fill(); }
+    } else if (f.id === 'cor') {
+      ctx.globalAlpha = 1 - k; ctx.strokeStyle = '#ffd34d'; ctx.lineWidth = 5;
+      for (let i = 0; i < 3; i++) { const kk = (k + i * 0.33) % 1; ctx.globalAlpha = (1 - kk) * (1 - k * 0.5); ctx.beginPath(); ctx.arc(f.x, f.y, CELL * (0.8 + kk * 3), 0, TAU); ctx.stroke(); }
     } else if (f.id === 'reparation') {
       ctx.globalAlpha = 1 - k; ctx.fillStyle = '#7cff8a';
       for (let i = 0; i < 10; i++) { const an = i * 0.63; ctx.fillRect(f.x + Math.cos(an) * 70 - 3, f.y - 40 - k * 60 + Math.sin(an) * 20, 6, 6); }
@@ -1024,9 +1037,11 @@
       el('button', { class: 'small', disabled: !wave, onclick: () => { V.paused = !V.paused; renderBars(); } }, V.paused ? '▶️ Reprendre' : '⏸️ Pause'));
     // capacités interdites par le défi du jour : pas de bouton
     const abil = Object.entries(B.ABILITIES).filter(([id]) => !(G.rules && G.rules.noAbil && G.rules.noAbil.includes(id))).map(([id, Ab]) => {
-      const ok = G.castle.lvl >= Ab.level;
-      return el('button', { class: 'small bs-ab' + (V.targeting === id ? ' selected' : '') + (id === 'soin' ? ' bs-soin' : ''), id: `bsAb_${id}`, disabled: !ok || !wave || V.ending, title: ok ? Ab.desc : `Tour principale niveau ${Ab.level}`, onclick: () => useAbility(id) },
-        `${Ab.icon} ${ok ? Ab.name : `niv. ${Ab.level}`}`, el('span', { class: 'cd' }), id === 'soin' ? el('span', { class: 'bs-soin-cost' }) : '');
+      // soin d'urgence : débloqué par la Forge (pas par le niveau de la tour principale)
+      const ok = Ab.meta ? BS.mv(G, Ab.meta) > 0 : G.castle.lvl >= Ab.level;
+      const lock = Ab.meta ? `À débloquer dans la ⚒️ Forge du bastion (${B.META[Ab.meta].icon} ${B.META[Ab.meta].name})` : `Tour principale niveau ${Ab.level}`;
+      return el('button', { class: 'small bs-ab' + (V.targeting === id ? ' selected' : '') + (id === 'soin' ? ' bs-soin' : ''), id: `bsAb_${id}`, disabled: !ok || !wave || V.ending, title: ok ? Ab.desc : lock, onclick: () => useAbility(id) },
+        `${Ab.icon} ${ok ? Ab.name : Ab.meta ? '🔒 Forge' : `niv. ${Ab.level}`}`, el('span', { class: 'cd' }), id === 'soin' && ok ? el('span', { class: 'bs-soin-cost' }) : '');
     });
     const launch = G.phase === 'build'
       ? el('button', { class: 'primary bs-launch', disabled: V.ending, onclick: launchWave, title: 'Espace' }, `⚔️ Lancer la manche ${G.wave + 1}`)
@@ -1116,10 +1131,10 @@
     return rows.length ? el('ul', { class: 'bs-syn' }, ...rows) : el('p', { class: 'small muted' }, 'Aucune synergie : place-le contre des bâtiments complémentaires (côté commun).');
   }
 
-  // coût total pour monter un bâtiment jusqu'au niveau 3 (bouton « Max »)
-  function maxCost(b) {
+  // coût total pour monter un bâtiment jusqu'au niveau « to » (bouton « Max » : 1 → 3, puis 4 → 6 après la spécialisation)
+  function maxCost(b, to) {
     const tot = {};
-    for (let l = b.lvl + 1; l <= 3; l++) for (const [k, n] of Object.entries(GD.bastionCost(b.t, l) || {})) tot[k] = (tot[k] || 0) + n;
+    for (let l = b.lvl + 1; l <= to; l++) for (const [k, n] of Object.entries(GD.bastionCost(b.t, l) || {})) tot[k] = (tot[k] || 0) + n;
     return tot;
   }
   let sellArm = null; // vente en deux temps : un 1er clic arme le bouton, un 2e (dans les 3 s) confirme
@@ -1129,14 +1144,16 @@
     // zone d'actions : toujours juste sous l'en-tête (même place pour chaque bâtiment)
     const act = el('div', { class: 'bs-actzone' });
     if (wave) act.append(el('p', { class: 'small muted' }, 'Pendant la vague : regarde, et utilise les capacités de la tour principale.'));
-    else if (b.lvl < 3) {
-      const err = BS.upgradeError(G, b), nb = { ...b, lvl: b.lvl + 1 };
+    else if (b.lvl < 3 || (b.spec && b.lvl < 6)) {
+      // niveaux 2 et 3, puis 5 et 6 (après la spécialisation, niveau 4)
+      const top = b.lvl < 3 ? 3 : 6, err = BS.upgradeError(G, b), nb = { ...b, lvl: b.lvl + 1 };
       const diff = statLines(G, nb, BS.stats(G, nb))[0];
-      const mc = maxCost(b), canMax = b.lvl <= 1 && !err && Object.entries(mc).every(([k, n]) => (G.res[k] || 0) >= n);
+      const two = top - b.lvl >= 2, castleOk = BS.bldgMax(G) >= top;
+      const mc = maxCost(b, top), canMax = two && !err && castleOk && Object.entries(mc).every(([k, n]) => (G.res[k] || 0) >= n);
       act.append(el('div', { class: 'small' }, `Niveau ${b.lvl + 1} : ${diff || ''}`),
         el('div', { class: 'bs-actrow' },
           el('button', { class: 'primary', disabled: !!err, title: err || '', onclick: () => doOp(['u', b.id], 'upgrade') }, '⬆️ Améliorer ', costEl(G, GD.bastionCost(b.t, b.lvl + 1))),
-          b.lvl <= 1 ? el('button', { class: 'bs-max', disabled: !canMax, title: canMax ? 'Améliorer jusqu’au niveau 3 d’un coup' : 'Il faut les ressources des deux niveaux', onclick: () => { for (let l = b.lvl; l < 3; l++) if (!doOp(['u', b.id], 'upgrade')) break; } }, '⏫ Max ', costEl(G, mc)) : ''),
+          two ? el('button', { class: 'bs-max', disabled: !canMax, title: canMax ? `Améliorer jusqu’au niveau ${top} d’un coup` : !castleOk ? `Il faut la tour principale niveau ${BS.castleLvlFor(top)} pour le niveau ${top}` : 'Il faut les ressources des deux niveaux', onclick: () => { for (let l = b.lvl; l < top; l++) if (!doOp(['u', b.id], 'upgrade')) break; } }, '⏫ Max ', costEl(G, mc)) : ''),
         err && err !== 'Pas assez de ressources' ? el('div', { class: 'small bs-err' }, err) : '');
     } else if (!b.spec) {
       act.append(el('div', { class: 'small' }, el('b', {}, 'Spécialisation (niveau 4)'), ' — ', costEl(G, GD.bastionCost(b.t, 4))));
@@ -1146,6 +1163,7 @@
           err && err !== 'Pas assez de ressources' ? el('div', { class: 'small bs-err' }, err) : '');
       }
     } else act.append(el('p', { class: 'small muted' }, 'Niveau maximal atteint.'));
+    // sans plan de spécialisation, un bâtiment s'arrête au niveau 3 (les niveaux 5 et 6 viennent après la spécialisation)
     const out = [head, act,
       el('p', { class: 'small' }, T.desc),
       el('ul', { class: 'bs-stats' }, ...statLines(G, b, s).map((l) => el('li', {}, l))),
@@ -1168,25 +1186,38 @@
       el('ul', { class: 'bs-stats' },
         el('li', {}, `❤️ ${Math.ceil(G.castle.hp)} / ${max} PV`),
         el('li', {}, `🏹 tire sur tout ce qui approche : ${cs.dmg} dégâts · zone ${fmt(cs.range)} cases (révèle les camouflés)`),
-        el('li', {}, `🗺️ territoire : ${BS.territory(G)} cases autour de la tour · bâtiments jusqu’au niveau ${BS.bldgMax(G) >= 4 ? '3 + spécialisation' : BS.bldgMax(G)}`),
-        el('li', {}, `✨ capacités : ${Object.values(B.ABILITIES).filter((a) => a.level <= L).map((a) => `${a.icon} ${a.name}`).join(', ') || 'aucune (niveau 2)'}`))
+        el('li', {}, `🗺️ territoire : ${BS.territory(G)} cases autour de la tour · bâtiments jusqu’au niveau ${BS.bldgMax(G) === 4 ? '3 + spécialisation' : BS.bldgMax(G)}`),
+        el('li', {}, `🏘️ production et richesse : ${L + B.ECO_CAP} bâtiments au plus de chaque type (niveau de la tour + ${B.ECO_CAP})`),
+        el('li', {}, `✨ capacités : ${Object.values(B.ABILITIES).filter((a) => (a.meta ? BS.mv(G, a.meta) > 0 : a.level <= L)).map((a) => `${a.icon} ${a.name}`).join(', ') || 'aucune (niveau 2)'}`))
     ];
     if (G.phase !== 'build') return out;
     const capL = (G.rules && G.rules.castleLvl) || C.hp.length;
     if (L >= capL && L < C.hp.length) out.push(el('p', { class: 'small muted' }, `🏚️ Tour principale limitée au niveau ${capL} par le défi du jour.`));
     if (L < capL) {
       const err = BS.castleUpError(G), n = L;
-      const gains = [`+${Math.round((C.hp[n] - C.hp[n - 1]) * ((G.rules && G.rules.castleHp) || 1))} PV`, `dégâts ${C.dmg[n - 1]} → ${C.dmg[n]}`, `territoire ${C.territory[n - 1]} → ${C.territory[n] >= 16 ? 'toute la carte' : C.territory[n]}`];
-      if (C.bldgMax[n] > C.bldgMax[n - 1]) gains.push(C.bldgMax[n] >= 4 ? 'spécialisations' : `bâtiments niveau ${C.bldgMax[n]}`);
-      const ab = Object.values(B.ABILITIES).find((a) => a.level === n + 1);
+      const gains = [`+${Math.round((C.hp[n] - C.hp[n - 1]) * ((G.rules && G.rules.castleHp) || 1))} PV`, `dégâts ${C.dmg[n - 1]} → ${C.dmg[n]}`];
+      if (C.territory[n] > C.territory[n - 1]) gains.push(`territoire ${C.territory[n - 1]} → ${C.territory[n]}`);
+      if (C.bldgMax[n] > C.bldgMax[n - 1]) gains.push(C.bldgMax[n] === 4 ? 'spécialisations' : `bâtiments niveau ${C.bldgMax[n]}`);
+      gains.push('+1 production / richesse de chaque type');
+      const ab = Object.values(B.ABILITIES).find((a) => !a.meta && a.level === n + 1);
       if (ab) gains.push(`capacité ${ab.icon} ${ab.name}`);
       out.push(el('div', { class: 'bs-act' }, el('div', { class: 'small' }, `Niveau ${n + 1} : ${gains.join(' · ')}`),
         el('button', { class: 'primary', disabled: !!err, onclick: () => doOp(['c'], 'castleUp') }, '⬆️ Améliorer ', costEl(G, C.cost[n]))));
     }
-    out.push(el('div', { class: 'bs-act' }, el('button', { disabled: G.castle.hp >= max || !BS.canPay(G.res, C.repair.cost), onclick: () => doOp(['r'], 'repair') }, `🔨 Réparer +${C.repair.hp} PV `, costEl(G, C.repair.cost))));
+    // réparation : au plus C.repair.max fois par entracte, de plus en plus chère (à chaque manche et à chaque réparation)
+    const rerr = BS.repairError(G), left = C.repair.max - (G.rep || 0);
+    out.push(el('div', { class: 'bs-act' }, el('button', { disabled: !!rerr, title: rerr || '', onclick: () => doOp(['r'], 'repair') }, `🔨 Réparer +${C.repair.hp} PV `, costEl(G, BS.repairCost(G))),
+      el('div', { class: 'small muted' }, left > 0 ? `${left} réparation${left > 1 ? 's' : ''} possible${left > 1 ? 's' : ''} pendant cet entracte (×${String(C.repair.mul).replace('.', ',')} à chaque fois)` : 'Plus de réparation avant la fin de la prochaine manche')));
     return out;
   }
 
+  // exemplaires déjà construits : surcoût du suivant et plafond (production, richesse)
+  function copiesNote(G, t) {
+    const n = BS.copies(G, t), x = BS.extraOf(G, t), cap = BS.capOf(G, t), parts = [];
+    if (n && x) parts.push(`${n} déjà construit${n > 1 ? 's' : ''} : +${Math.round(x * n * 100)} % sur le prix (+${Math.round(x * 100)} % par exemplaire)`);
+    if (cap !== null) parts.push(`${n} / ${cap} (au plus le niveau de la tour principale + ${B.ECO_CAP})`);
+    return parts.length ? el('p', { class: 'small muted' }, `🏘️ ${parts.join(' · ')}`) : '';
+  }
   function cellPanel(G, sel) {
     const { c, r } = sel, cell = BS.cellAt(G, c, r), inT = BS.inTerritory(G, c, r);
     const NAMES = ['Herbe', 'Chemin', G.zone === 'mine' ? 'Champignon géant' : 'Arbre', 'Rocher', 'Filon d’or'];
@@ -1209,7 +1240,8 @@
         el('div', { class: 'bs-ph' }, BA.iconCanvas(t, 1, null, 44), el('div', {}, el('b', {}, `${T.icon} ${T.name}`), el('div', { class: 'small muted' }, T.desc))),
         el('ul', { class: 'bs-stats' }, ...statLines(G, { t, c, r, lvl: 1, spec: null, hp: T.lv[0].hp }, pv.stats).map((l) => el('li', {}, l))),
         synBlock(G, { t, c, r, lvl: 1 }, pv.stats, pv.given),
-        el('button', { class: 'primary', disabled: !!err, onclick: () => build(t) }, '🔨 Construire ', costEl(G, GD.bastionCost(t, 1))),
+        copiesNote(G, t),
+        el('button', { class: 'primary', disabled: !!err, onclick: () => build(t) }, '🔨 Construire ', costEl(G, BS.buildCost(G, t))),
         err ? el('div', { class: 'small bs-err' }, err) : ''));
     }
     const types = Object.entries(B.BUILDINGS).filter(([, T]) => (cell === BS.CHEMIN ? T.path : cell === BS.FILON ? T.filon : !T.path && !T.filon));
@@ -1223,7 +1255,7 @@
       for (const [t, T] of list) {
         const err = BS.canBuild(G, t, c, r), pv = BS.preview(G, t, c, r), syn = pv.stats.syn.length + pv.given.length;
         rows.push(el('button', { class: 'bs-opt' + (sel.build === t ? ' selected' : '') + (err ? ' dim' : ''), title: err || T.desc, onclick: () => { if (sel.build === t && !err) build(t); else { V.sel = { kind: 'cell', c, r, build: t }; renderPanel(); } } },
-          BA.iconCanvas(t, 1, null, 34), el('span', { class: 'bs-opt-name' }, T.name), syn ? el('span', { class: 'bs-syn-n', title: 'Synergies avec les voisins' }, `🔗${syn}`) : '', costEl(G, GD.bastionCost(t, 1))));
+          BA.iconCanvas(t, 1, null, 34), el('span', { class: 'bs-opt-name' }, T.name), syn ? el('span', { class: 'bs-syn-n', title: 'Synergies avec les voisins' }, `🔗${syn}`) : '', costEl(G, BS.buildCost(G, t))));
       }
     }
     if (rows.length) out.push(el('div', { class: 'bs-opts' }, ...rows));

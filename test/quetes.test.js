@@ -218,8 +218,9 @@ test('défi du Bastion : arsenal imposé (le même pour tous), contraintes et va
   assert.match(BS.useAbility(Mu, 'pluie', 5, 5), /interdite/);
   const Mo = BS.newGame('champ', 3, plans, rule('modeste'));
   Mo.res = { or: 99999, bois: 9999, pierre: 9999 };
-  assert.strictEqual(BS.act(Mo, ['c']), null); assert.strictEqual(BS.act(Mo, ['c']), null);
-  assert.match(BS.act(Mo, ['c']), /limitée au niveau 3/);
+  for (let i = 0; i < 4; i++) assert.strictEqual(BS.act(Mo, ['c']), null);
+  assert.strictEqual(Mo.castle.lvl, 5);
+  assert.match(BS.act(Mo, ['c']), /limitée au niveau 5/);
   const V = BS.newGame('champ', 3, plans, rule('sansvente'));
   let vs = null;
   for (let r = 0; r < GD.BASTION.ROWS && !vs; r++) for (let c = 0; c < GD.BASTION.COLS; c++) if (!BS.canBuild(V, 'archers', c, r)) { vs = [c, r]; break; }

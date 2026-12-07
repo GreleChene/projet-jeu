@@ -7,7 +7,9 @@
  *   'build' (construction, sans limite de temps) · 'wave' (vague en cours : G.W) · 'won' (manche 30 gagnée) · 'over' (tour détruite).
  * Cases : 0 herbe · 1 chemin · 2 arbre · 3 rocher · 4 filon d'or · 5 tour principale. Distances en cases, temps en secondes.
  * Actions (phase de construction) : ['b', type, c, r] construire · ['u', id] améliorer · ['s', id, spé] spécialiser
- *   · ['x', id] vendre · ['d', c, r] défricher · ['c'] améliorer la tour principale · ['r'] réparer la tour principale.
+ *   · ['x', id] vendre · ['d', c, r] défricher · ['c'] améliorer la tour principale · ['r'] réparer la tour principale
+ *   (au plus CASTLE.repair.max fois par entracte, de plus en plus cher : G.rep).
+ * Niveaux d'un bâtiment : 1 à 3, puis 4 = spécialisation (b.spec), puis 5 et 6 (B.HIGH).
  * Capacités (pendant une vague) : [id, c, r, tick] — appliquées au début du pas de simulation « tick ».
  */
 (function (root, factory) {
@@ -212,7 +214,7 @@
       noSell: !!rules.noSell, waveGold: rules.waveGold || 1, wv: rules.wv ? { ...rules.wv } : null, hard: !!rules.hard
     } : null;
     const G = {
-      v: 1, zone, seed: seed >>> 0, wave: 0, phase: 'build', infinite: false,
+      v: B.VERSION, zone, seed: seed >>> 0, wave: 0, phase: 'build', infinite: false, rep: 0,
       res: { ...B.START, ...((rules && rules.start) || {}) }, cells: map.cells, path: map.path,
       castle: { c: map.castle.c, r: map.castle.r, lvl: 1, hp: B.CASTLE.hp[0] },
       b: [], nid: 1, rng: (hash('vagues') ^ (seed >>> 0)) >>> 0,
@@ -246,6 +248,18 @@
   const territory = (G) => B.CASTLE.territory[G.castle.lvl - 1];
   const inTerritory = (G, c, r) => castleDist(G.castle, c, r) <= territory(G);
   const bldgMax = (G) => B.CASTLE.bldgMax[G.castle.lvl - 1];
+  // niveau de la tour principale qui permet le niveau bl des bâtiments
+  const castleLvlFor = (bl) => { const i = B.CASTLE.bldgMax.findIndex((m) => m >= bl); return i < 0 ? B.CASTLE.bldgMax.length : i + 1; };
+  // Ancien état (G.v 1 : la spécialisation restait au niveau 3, tour principale à 5 niveaux) → format actuel (spécialisation =
+  // niveau 4, puis 5 et 6 ; PV de la tour principale ramenés à son nouveau maximum)
+  function upgradeState(G) {
+    if (!G || (G.v || 1) >= B.VERSION) return false;
+    for (const b of G.b || []) if (b.spec && b.lvl < 4) b.lvl = 4;
+    if (G.castle) G.castle.hp = Math.min(G.castle.hp, castleMax(G));
+    G.rep ||= 0;
+    G.v = B.VERSION;
+    return true;
+  }
   const castleCenter = (G) => [G.castle.c + 1, G.castle.r + 1];
   // bâtiment ou spécialisation disponible (de base, ou débloqué avec des plans dans l'atelier)
   function isUnlocked(G, key) {
@@ -263,6 +277,40 @@
     }
   }
   function gain(G, add) { for (const [k, n] of Object.entries(add || {})) G.res[k] = (G.res[k] || 0) + n; }
+  // Surcoût de chaque nouvel exemplaire du bâtiment t (B.EXTRA selon la catégorie, moins la Forge) et exemplaires déjà construits
+  function extraOf(G, t) {
+    const T = B.BUILDINGS[t], base = T ? (B.EXTRA || {})[T.cat] || 0 : 0;
+    if (!base) return 0;
+    return Math.max(0, Math.round((base - mv(G, T.cat === 'attaque' ? 'atkCost' : 'ecoCost')) * 1000) / 1000);
+  }
+  const copies = (G, t) => G.b.reduce((n, b) => n + (b.t === t ? 1 : 0), 0);
+  // Prix de construction du prochain exemplaire de t (surcoût compris)
+  function buildCost(G, t) {
+    const c = GD.bastionCost(t, 1);
+    if (!c) return c;
+    const k = 1 + extraOf(G, t) * copies(G, t);
+    if (k !== 1) for (const r of Object.keys(c)) c[r] = Math.round(c[r] * k);
+    return c;
+  }
+  // Exemplaires d'un bâtiment de production ou de richesse : au plus niveau de la tour principale + ECO_CAP (null : sans plafond)
+  function capOf(G, t) { const T = B.BUILDINGS[t]; return T && (T.cat === 'production' || T.cat === 'richesse') ? G.castle.lvl + B.ECO_CAP : null; }
+  // Réparation de la tour principale (entre deux manches) : prix en pierre qui monte à chaque manche et à chaque réparation
+  function repairCost(G) {
+    const R = B.CASTLE.repair, out = {};
+    for (const [k, n] of Object.entries(R.cost)) {
+      let c = n + (R.perWave || 0) * (G.wave || 0);
+      for (let i = 0; i < (G.rep || 0); i++) c *= R.mul || 1; // (pas de puissance flottante : déterministe)
+      out[k] = Math.round(c);
+    }
+    return out;
+  }
+  function repairError(G) {
+    const R = B.CASTLE.repair;
+    if (G.castle.hp >= castleMax(G)) return 'La tour principale est intacte';
+    if ((G.rep || 0) >= R.max) return `Déjà ${R.max} réparations pendant cet entracte : attends la fin de la prochaine manche`;
+    if (!canPay(G.res, repairCost(G))) return 'Pas assez de pierre';
+    return null;
+  }
 
   /* ------------------------------ synergies (bâtiments qui se touchent) ------------------------------ */
   function neighbors(G, b) {
@@ -315,8 +363,19 @@
   }
 
   /* ------------------------------ statistiques réelles d'un bâtiment ------------------------------ */
+  // Statistiques d'un niveau (1 à 6) : le niveau 4 (spécialisation) reprend le niveau 3, les niveaux 5 et 6 le renforcent (B.HIGH)
+  function lvOf(T, lvl) {
+    if (!(lvl > 3)) return T.lv[Math.max(1, lvl || 1) - 1];
+    const L = T.lv[2], k = Math.min(lvl, 6) - 4;
+    if (k <= 0) return L;
+    const H = B.HIGH, m = H.mul[k - 1], out = { ...L };
+    for (const key of H.scale) if (typeof L[key] === 'number') out[key] = key === 'bounty' ? Math.round(L[key] * m) : L[key] * m;
+    for (const [key, v] of Object.entries(H.add)) if (typeof L[key] === 'number') out[key] = L[key] + v * k;
+    if (L.prod) { out.prod = {}; for (const [r, n] of Object.entries(L.prod)) out.prod[r] = n * m; }
+    return out;
+  }
   function stats(G, b) {
-    const T = B.BUILDINGS[b.t], L = T.lv[b.lvl - 1], fx = b.spec ? T.specs[b.spec].fx : {};
+    const T = B.BUILDINGS[b.t], L = lvOf(T, b.lvl), fx = b.spec ? T.specs[b.spec].fx : {};
     const syn = synergiesOf(G, b);
     const sum = (k) => syn.reduce((a, s) => (s.fx === k ? a + s.v : a), 0);
     const s = { t: b.t, cat: T.cat, lvl: b.lvl, spec: b.spec, syn };
@@ -393,13 +452,16 @@
     } else if (cell !== HERBE) {
       return cell === CHEMIN ? 'Sur le chemin, seule une barricade peut être construite' : cell === FILON ? 'Ce filon d’or est réservé à une mine d’or' : 'Défriche d’abord cette case';
     }
-    if (!canPay(G.res, GD.bastionCost(t, 1))) return 'Pas assez de ressources';
+    const cap = capOf(G, t);
+    if (cap !== null && copies(G, t) >= cap) return `Au plus ${cap} × ${T.name} avec la tour principale niveau ${G.castle.lvl} (son niveau + ${B.ECO_CAP}) : améliore-la pour en construire d’autres`;
+    if (!canPay(G.res, buildCost(G, t))) return 'Pas assez de ressources';
     return null;
   }
   function upgradeError(G, b) {
     if (!b) return 'Bâtiment introuvable';
-    if (b.lvl >= 3) return b.spec ? 'Déjà au maximum' : 'Choisis une spécialisation';
-    if (b.lvl + 1 > bldgMax(G)) return `Améliore la tour principale pour monter au niveau ${b.lvl + 1}`;
+    if (b.lvl === 3 && !b.spec) return 'Choisis une spécialisation';
+    if (b.lvl >= 6 || (b.lvl > 3 && !b.spec)) return 'Déjà au maximum';
+    if (b.lvl + 1 > bldgMax(G)) return `Améliore la tour principale (niveau ${castleLvlFor(b.lvl + 1)}) pour monter au niveau ${b.lvl + 1}`;
     if (!canPay(G.res, GD.bastionCost(b.t, b.lvl + 1))) return 'Pas assez de ressources';
     return null;
   }
@@ -439,7 +501,7 @@
       const err = canBuild(G, p1, p2, p3);
       if (err) return err;
       const b = { id: G.nid++, t: p1, c: p2, r: p3, lvl: 1, spec: null, spent: {}, fresh: {} };
-      pay(G, b, GD.bastionCost(p1, 1));
+      pay(G, b, buildCost(G, p1));
       if (p1 === 'barricade') b.hp = B.BUILDINGS.barricade.lv[0].hp;
       if (G.rules) b.w = G.wave; // défi du jour : manche de construction (vente « Sans retour »)
       G.b.push(b);
@@ -460,7 +522,7 @@
       if (err) return err;
       const before = b.t === 'barricade' ? stats(G, b).hp : 0;
       pay(G, b, GD.bastionCost(b.t, 4));
-      b.spec = p2;
+      b.spec = p2; b.lvl = 4;
       if (b.t === 'barricade') b.hp = Math.max(0, b.hp) + stats(G, b).hp - before;
       return null;
     }
@@ -495,9 +557,10 @@
       return null;
     }
     if (a === 'r') {
-      if (G.castle.hp >= castleMax(G)) return 'La tour principale est intacte';
-      if (!canPay(G.res, B.CASTLE.repair.cost)) return 'Pas assez de pierre';
-      pay(G, null, B.CASTLE.repair.cost);
+      const err = repairError(G);
+      if (err) return err;
+      pay(G, null, repairCost(G));
+      G.rep = (G.rep || 0) + 1;
       G.castle.hp = Math.min(castleMax(G), G.castle.hp + B.CASTLE.repair.hp);
       return null;
     }
@@ -554,17 +617,33 @@
     }
     return out;
   }
-  function hpMul(G, w) { const S = B.SCALE, x = w - 1; return (1 + S.hpLin * x + S.hpQuad * x * x) * (B.ZONES[G.zone] || B.ZONES.mine).hp * wvOf(G, 'hp'); }
-  // Difficulté d'un type de monstre (BASTION.HARD : hp, spd, leak, atk), adoucie par la Forge (« calme ») ; défi du jour : 1
-  function hard(G, role, k) {
-    if (G.rules && !G.rules.hard) return 1; // défi du jour sans Forge du jour : difficulté d'origine
-    const H = (B.HARD || {})[role] || {};
-    return (H[k] || 1) * (1 - mv(G, 'calme'));
+  // PV des monstres de la manche w (× le type de monstre) : douce au début, plus raide après la manche SCALE.lateFrom,
+  // puis × (1 + hpExp) par manche après la manche SCALE.expFrom (multiplications successives : déterministe partout)
+  function hpMul(G, w, noExp) {
+    const S = B.SCALE, x = w - 1, l = Math.max(0, w - (S.lateFrom || 0));
+    let m = 1 + S.hpLin * x + S.hpQuad * x * x + (S.hpLate || 0) * l * l;
+    if (S.hpExp && !noExp) for (let i = S.expFrom; i < w; i++) m *= 1 + S.hpExp;
+    return m * (B.ZONES[G.zone] || B.ZONES.mine).hp * wvOf(G, 'hp');
   }
+  // Part du durcissement appliquée à la manche w : HARD_RAMP.from à la manche 1, tout à partir de la manche HARD_RAMP.full
+  function hardRamp(w) {
+    const R = B.HARD_RAMP;
+    if (!R) return 1;
+    return R.from + (1 - R.from) * Math.min(1, Math.max(0, (w - 1) / Math.max(1, R.full - 1)));
+  }
+  // Difficulté d'un type de monstre (BASTION.HARD : hp, spd, leak, atk) à la manche w (par défaut : la manche en cours ou la
+  // prochaine), progressive (hardRamp), adoucie par la Forge (« calme ») ; défi du jour sans Forge du jour : 1
+  function hard(G, role, k, w) {
+    if (G.rules && !G.rules.hard) return 1; // défi du jour sans Forge du jour : difficulté d'origine
+    const H = (B.HARD || {})[role] || {}, wave = w === undefined ? (G.W ? G.W.w : G.wave + 1) : w;
+    return (1 + ((H[k] || 1) - 1) * hardRamp(wave)) * (1 - mv(G, 'calme'));
+  }
+  // PV d'un monstre normal de la manche w (dégâts des capacités de la tour principale)
+  const normalHp = (G, w, noExp) => B.ROLES.normal.hp * hpMul(G, w, noExp) * hard(G, 'normal', 'hp', w);
   function makeMob(G, k, role, o) {
     const W = G.W, S = B.SCALE, x = W.w - 1, opt = o || {};
     const R = role === 'boss' ? B.BOSSES[k] : B.ROLES[role];
-    const hd = (q) => hard(G, role, q);
+    const hd = (q) => hard(G, role, q, W.w);
     const max = Math.max(1, Math.round(opt.child ? opt.parentMax * B.SPLIT.hp : R.hp * hpMul(G, W.w) * hd('hp') * (role === 'boss' ? wvOf(G, 'bossHp') : 1)));
     const m = {
       id: W.mid++, k, role, boss: role === 'boss', child: !!opt.child, fly: !!(opt.fly !== undefined ? opt.fly : R.fly), stealth: !!R.stealth,
@@ -620,7 +699,7 @@
     if (!W || G.phase !== 'wave') return 'Aucune vague en cours';
     if (!A) return 'Capacité inconnue';
     if (G.rules && G.rules.noAbil && G.rules.noAbil.includes(id)) return 'Capacité interdite par le défi du jour';
-    if (G.castle.lvl < A.level) return `Il faut la tour principale niveau ${A.level}`;
+    if (A.meta ? !(mv(G, A.meta) > 0) : G.castle.lvl < A.level) return A.meta ? `À débloquer dans la Forge du bastion (${B.META[A.meta].icon} ${B.META[A.meta].name})` : `Il faut la tour principale niveau ${A.level}`;
     if ((W.abil[id] || 0) > W.tick) return 'Capacité en recharge';
     if (A.target && !(Number.isInteger(c) && Number.isInteger(r) && inside(c, r))) return 'Cible hors de la carte';
     let soin = 0;
@@ -630,15 +709,24 @@
       if ((G.res.or || 0) < soin) return `Il faut ${soin} or`;
     }
     W.abil[id] = W.tick + Math.round(abilCd(G, id) / DT);
-    if (id === 'soin') { G.res.or -= soin; W.soins = (W.soins || 0) + 1; G.castle.hp = Math.min(castleMax(G), G.castle.hp + Math.round(castleMax(G) * A.heal)); }
-    const x = c + 0.5, y = r + 0.5, cd = castleStats(G).dmg, rr = (A.radius || 0) * (A.radius || 0);
-    if (id === 'pluie' || id === 'colere') { for (const m of W.mobs) if (d2(m, x, y) <= rr) hurt(m, cd * A.dmg, id === 'colere', false); }
+    if (id === 'soin') { G.res.or -= soin; W.soins = (W.soins || 0) + 1; G.castle.hp = Math.min(castleMax(G), G.castle.hp + Math.round(castleMax(G) * mv(G, A.meta))); }
+    const x = c + 0.5, y = r + 0.5, rr = (A.radius || 0) * (A.radius || 0);
+    // dégâts : part des PV d'un monstre normal de la manche (× la Forge « Baliste royale »)
+    if (A.hpPct) { const dmg = abilDmg(G, id); for (const m of W.mobs) if (d2(m, x, y) <= rr) hurt(m, dmg, !!A.magic, false); }
     else if (id === 'gel') { for (const m of W.mobs) if (d2(m, x, y) <= rr) m.stunT = Math.max(m.stunT, m.boss ? A.freeze / 2 : A.freeze); }
     else if (id === 'reparation') G.castle.hp = Math.min(castleMax(G), G.castle.hp + Math.round(castleMax(G) * A.heal));
+    else if (id === 'cor') W.horn = W.tick + Math.round(A.dur / DT);
     if (ev) ev.push(['abil', id, A.target ? x : G.castle.c + 1, A.target ? y : G.castle.r + 1, A.radius || 0]);
     return null;
   }
 
+  // dégâts d'une capacité (manche en cours, ou prochaine manche pour l'aperçu) : hpPct × les PV d'un monstre normal de la
+  // manche, sans le renforcement du mode infini (× 1 + hpExp par manche après la manche SCALE.expFrom) : sinon les capacités
+  // suffiraient à tenir indéfiniment
+  function abilDmg(G, id) {
+    const A = B.ABILITIES[id];
+    return A && A.hpPct ? normalHp(G, G.W ? G.W.w : G.wave + 1, true) * A.hpPct * (1 + mv(G, 'castleDmg')) : 0;
+  }
   // coût du soin d'urgence : grandit avec le temps écoulé dans la manche et à chaque usage (déterministe : pas de puissance flottante)
   function soinCost(G) {
     const W = G.W, C = B.ABILITIES.soin.cost;
@@ -774,7 +862,8 @@
         break;
       }
     }
-    // 5. tirs des bâtiments d'attaque et de la tour principale
+    // 5. tirs des bâtiments d'attaque et de la tour principale (plus rapides pendant le cor de guerre)
+    const fast = W.horn > T ? 1 + B.ABILITIES.cor.rate : 1;
     for (let i = 0; i < G.b.length; i++) {
       const s = W.bs[i];
       if (!s.dmg || W.bst[i] > 0) continue;
@@ -785,13 +874,13 @@
       if (!m) { W.bcd[i] = 0; continue; }
       const crit = s.crit > 0 && rand(G) < s.crit;
       W.proj.push({ id: W.pid++, k: s.proj, x, y, tx: m.id, ex: m.x, ey: m.y, spd: s.pspd, dmg: s.dmg * (crit ? s.critMul : 1), crit, si: i });
-      W.bcd[i] = s.cd;
+      W.bcd[i] = s.cd / fast;
       if (ev) ev.push(['shot', i, s.proj]);
     }
     W.ccd -= DT;
     if (W.ccd <= 0) {
       const m = pickTarget(W, { ...cs, air: true, ground: true }, ccx, ccy, g);
-      if (m) { W.proj.push({ id: W.pid++, k: 'bolt', x: ccx, y: ccy - 0.6, tx: m.id, ex: m.x, ey: m.y, spd: 11, dmg: cs.dmg, crit: false, si: -1 }); W.ccd = cs.cd; if (ev) ev.push(['shot', -1, 'bolt']); }
+      if (m) { W.proj.push({ id: W.pid++, k: 'bolt', x: ccx, y: ccy - 0.6, tx: m.id, ex: m.x, ey: m.y, spd: 11, dmg: cs.dmg, crit: false, si: -1 }); W.ccd = cs.cd / fast; if (ev) ev.push(['shot', -1, 'bolt']); }
       else W.ccd = 0;
     }
     // 6. projectiles
@@ -924,7 +1013,7 @@
     const hp0 = G.castle.hp;
     G.castle.hp = Math.min(castleMax(G), Math.round(G.castle.hp + heal));
     G.b.forEach((b) => { if (b.t === 'barricade') { const mx = stats(G, b).hp; b.hp = Math.min(mx, Math.round(Math.max(0, b.hp) + mx * 0.3)); } });
-    G.wave = w;
+    G.wave = w; G.rep = 0; // nouvel entracte : réparations possibles à nouveau
     G.st.kills += W.kills; G.st.leaked += W.leaked; G.st.gold += W.gold + inc.or;
     G.st.syn = Math.max(G.st.syn || 0, synLinks(G).length);
     G.last = { w, kills: W.kills, leaked: W.leaked, gold: W.gold, inc, interest, heal: G.castle.hp - hp0, ticks: W.tick };
@@ -965,7 +1054,8 @@
   const info = (G) => ({ territory: territory(G), bldgMax: bldgMax(G), castleMax: castleMax(G), castle: castleStats(G), links: synLinks(G) });
 
   return {
-    HERBE, CHEMIN, ARBRE, ROCHER, FILON, TOUR, COLS, ROWS, DT, soinCost, abilCd, mv,
+    HERBE, CHEMIN, ARBRE, ROCHER, FILON, TOUR, COLS, ROWS, DT, soinCost, abilCd, abilDmg, mv, lvOf, buildCost, copies, capOf, extraOf, repairCost, repairError,
+    normalHp, hardRamp, upgradeState, castleLvlFor,
     rand, hash, clone, genMap, geo, place, newGame, cellAt, bAt, byId, inside, inTerritory, castleDist, castleMax, banned, offArsenal, territory, bldgMax,
     isUnlocked, canPay, canBuild, upgradeError, specError, sellValue, castleUpError, act, continueInfinite,
     stats, castleStats, synergiesOf, synergiesGiven, synLinks, preview, rallyCell, neighbors,

@@ -63,9 +63,9 @@ test('méta : effets dans la partie (tour principale, tours d’attaque, or, pro
   const D = GD.dailyDef('2026-12-05').bastion, DR = GD.dailyBastionRules(D);
   const Gd = BS.newGame(D.zone, D.seed, DR.plans, DR.rules, meta);
   assert.deepStrictEqual(Gd.meta, D.forge, 'Forge du jour, pas celle du joueur');
-  const gm = BS.newGame(D.zone, D.seed);
-  assert.strictEqual(BS.hard(gm, 'blinde', 'hp'), B.HARD.blinde.hp, 'difficulté relevée hors défi du jour');
-  assert.strictEqual(BS.hard(Gd, 'blinde', 'hp'), B.HARD.blinde.hp * (1 - BS.mv(Gd, 'calme')), 'défi du jour : même difficulté');
+  const gm = BS.newGame(D.zone, D.seed), full = B.HARD_RAMP.full;
+  assert.strictEqual(BS.hard(gm, 'blinde', 'hp', full), B.HARD.blinde.hp, 'difficulté relevée hors défi du jour');
+  assert.strictEqual(BS.hard(Gd, 'blinde', 'hp', full), B.HARD.blinde.hp * (1 - BS.mv(Gd, 'calme')), 'défi du jour : même difficulté');
   // défi créé avant la Forge du jour (gardé dans la base) : ni Forge, ni difficulté relevée
   const old = { ...D }; delete old.forge;
   const OR = GD.dailyBastionRules(old), Go = BS.newGame(D.zone, D.seed, OR.plans, OR.rules, meta);
@@ -79,14 +79,23 @@ test('difficulté : PV, vitesse, dégâts à la tour et aux soldats selon le typ
   const base = { ...DR.rules, wv: null, only: null, ban: null, castleHp: null, castleLvl: null, noClear: false, noAbil: false, noSell: false, waveGold: null, meta: null, hard: false }; // règles neutres = difficulté d'origine
   const mk = (rules, meta) => { const G = BS.newGame('champ', 31, [], rules, meta); G.wave = 0; return G; };
   const o = mob(mk(base), 'normal'), n = mob(mk(null), 'normal'), c = mob(mk(null, { calme: 5 }), 'normal');
-  const H = B.HARD.normal, k = 1 - 5 * B.META.calme.per;
-  assert.strictEqual(n.max, Math.round(o.max * H.hp), 'PV');
+  // manche 1 : la moitié du renforcement seulement (HARD_RAMP), tout à partir de la manche HARD_RAMP.full
+  const R = BS.hardRamp(1), H = Object.fromEntries(Object.entries(B.HARD.normal).map(([q, v]) => [q, 1 + (v - 1) * R])), k = 1 - 5 * B.META.calme.per;
+  assert.strictEqual(R, B.HARD_RAMP.from);
+  // (PV arrondis : à 1 près, o.max étant lui-même arrondi)
+  assert.ok(Math.abs(n.max - o.max * H.hp) <= 1, `PV : ${n.max} ≈ ${o.max * H.hp}`);
   assert.ok(Math.abs(n.spd - o.spd * H.spd) < 1e-9, 'vitesse');
   assert.strictEqual(n.leak, Math.round(o.leak * H.leak), 'dégâts à la tour principale');
   assert.ok(Math.abs(n.atk - o.atk * H.atk) < 1e-9, 'dégâts aux soldats et barricades');
-  assert.strictEqual(c.max, Math.round(o.max * H.hp * k), 'sceau : PV');
+  assert.ok(Math.abs(c.max - o.max * H.hp * k) <= 1, `sceau : PV ${c.max} ≈ ${o.max * H.hp * k}`);
   assert.ok(Math.abs(c.spd - o.spd * H.spd * k) < 1e-9, 'sceau : vitesse');
   assert.ok(c.max < n.max && c.max > o.max, 'adoucie, mais toujours plus dure qu’avant');
+  // progression : de plus en plus dur jusqu'à la manche HARD_RAMP.full, puis tout le renforcement
+  const G = mk(null);
+  let prev = 0;
+  for (let w = 1; w <= B.HARD_RAMP.full; w++) { const h = BS.hard(G, 'blinde', 'hp', w); assert.ok(h > prev, `manche ${w}`); prev = h; }
+  assert.strictEqual(BS.hard(G, 'blinde', 'hp', B.HARD_RAMP.full), B.HARD.blinde.hp);
+  assert.strictEqual(BS.hard(G, 'blinde', 'hp', 40), B.HARD.blinde.hp);
 });
 
 test('défi du jour : Forge du jour tirée par la graine, la même pour tous, dans le budget, utile à l’arsenal', () => {

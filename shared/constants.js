@@ -986,8 +986,8 @@
       { id: 'fragile', icon: '💔', name: 'Tour fragile', desc: 'La tour principale a 30 % de PV en moins.', castleHp: 0.7 },
       { id: 'sacre', icon: '🌳', name: 'Terre sacrée', desc: 'Défrichage interdit : arbres et rochers restent en place.', noClear: true },
       { id: 'sanssoin', icon: '💗', name: 'Sans soin d’urgence', desc: 'Le soin d’urgence de la tour principale est interdit.', noAbil: ['soin'] },
-      { id: 'muette', icon: '🤐', name: 'Tour muette', desc: 'Aucune capacité de la tour principale (soin d’urgence compris).', noAbil: ['pluie', 'gel', 'reparation', 'soin', 'colere'] },
-      { id: 'modeste', icon: '🏚️', name: 'Tour modeste', desc: 'La tour principale ne dépasse pas le niveau 3 (territoire et capacités limités).', castleLvl: 3 },
+      { id: 'muette', icon: '🤐', name: 'Tour muette', desc: 'Aucune capacité de la tour principale (soin d’urgence compris).', noAbil: ['pluie', 'gel', 'reparation', 'soin', 'colere', 'cor'] },
+      { id: 'modeste', icon: '🏚️', name: 'Tour modeste', desc: 'La tour principale ne dépasse pas le niveau 5 (territoire, capacités et niveau des bâtiments limités).', castleLvl: 5 },
       { id: 'sansvente', icon: '🔒', name: 'Sans retour', desc: 'Vente interdite, sauf un bâtiment construit depuis la dernière vague.', noSell: true },
       { id: 'disette', icon: '🥖', name: 'Disette', desc: 'Or de fin de manche divisé par deux.', waveGold: 0.5 }
     ],
@@ -1838,35 +1838,55 @@
     // défrichage : coûte de l'or, libère la case et rapporte un peu de bois ou de pierre
     CLEAR: { arbre: { name: 'Arbre', icon: '🌳', cost: 25, gain: { bois: 10 } }, rocher: { name: 'Rocher', icon: '🪨', cost: 35, gain: { pierre: 10 } } },
     WAVE_GOLD: [20, 3],     // or de fin de vague : 20 + 3 × manche
-    // monstres : PV × (1 + LIN × (m − 1) + QUAD × (m − 1)²) × multiplicateur de la zone
-    SCALE: { hpLin: 0.13, hpQuad: 0.0068, leak: 0.04, gold: 0.02, atk: 0.06 },
+    // monstres : PV × (1 + LIN × (m − 1) + QUAD × (m − 1)² + LATE × (m − LATE_FROM)² après la manche LATE_FROM)
+    // × (1 + EXP)^(m − EXP_FROM) après la manche EXP_FROM (mode infini) × multiplicateur de la zone :
+    // une montée douce au début, plus raide après la manche 15, puis de plus en plus raide après la manche 30
+    SCALE: { hpLin: 0.09, hpQuad: 0.006, hpLate: 0.06, lateFrom: 15, hpExp: 0.05, expFrom: 30, leak: 0.04, gold: 0.02, atk: 0.06 },
+    VERSION: 2,             // format de l'état d'une partie (G.v) : 2 = tour principale sur 10 niveaux, bâtiments jusqu'au niveau 6
+    // Surcoût de chaque nouvel exemplaire d'un même bâtiment (prix de construction) : +x par exemplaire déjà construit, selon la
+    // catégorie (production et richesse : réduit par la Forge « ecoCost », attaque : « atkCost ») ; production et richesse :
+    // au plus (niveau de la tour principale + ECO_CAP) exemplaires de chaque type
+    EXTRA: { production: 0.3, richesse: 0.3, attaque: 0.1 },
+    ECO_CAP: 5,
+    // Niveaux 5 et 6 (après la spécialisation, qui est le niveau 4) : statistiques du niveau 3 × mul (dégâts, PV, soins, primes,
+    // production…) et + add × (niveau − 4) (zone, ralentissement…) ; coût = celui de la spécialisation × cost
+    HIGH: { mul: [1.5, 2.1], scale: ['dmg', 'hp', 'heal', 'castleHeal', 'bounty', 'cap', 'perObstacle'], add: { range: 0.2, slow: 0.05, reveal: 0.3, rate: 0.01 }, cost: [1.25, 1.6] },
     // nombre de monstres d'une vague : BASE + PER × m + QUAD × m² ; intervalle entre deux apparitions (s)
     WAVES: { base: 5, per: 1, quad: 0.012, gap: 1, gapMin: 0.35, gapPer: 0.012, groupGap: 1.2, bossShare: 0.6 },
     ENRAGE: 300,            // au bout de 5 min de vague, les monstres restants s'énervent (×2, plus rien ne les bloque)
-    // Tour principale : 5 niveaux (PV, tir, territoire constructible, niveau max des bâtiments, capacités)
+    // Tour principale : 10 niveaux (PV, tir, territoire constructible, niveau max des bâtiments, une capacité tous les 2 niveaux)
     CASTLE: {
       name: 'Tour principale', icon: '🏰',
       // grande zone d'attaque : presque tout le territoire de départ (cercle autour du centre de la tour)
-      hp: [100, 130, 170, 220, 280], dmg: [6, 10, 15, 22, 32], cd: 1, range: [4.6, 5, 5.4, 5.8, 6.2],
-      territory: [4, 6, 9, 12, 15], // rayon (en cases autour de la tour) où l’on peut construire et défricher ; 15 = toute la carte
-      bldgMax: [2, 3, 4, 4, 4],     // niveau max des bâtiments (4 = spécialisation)
-      cost: [null, { or: 220, bois: 40, pierre: 40 }, { or: 450, bois: 70, pierre: 70 }, { or: 800, bois: 110, pierre: 110 }, { or: 1300, bois: 160, pierre: 160 }],
-      repair: { cost: { pierre: 15 }, hp: 15 }
+      // (niveau 1 : avec 2 tours d'archers, elle tient les manches 1 à 3)
+      hp: [100, 125, 155, 190, 230, 275, 325, 380, 440, 500], dmg: [10, 13, 17, 22, 28, 35, 44, 55, 68, 84], cd: 1,
+      range: [5.6, 5.8, 6, 6.2, 6.4, 6.6, 6.8, 7, 7.2, 7.4],
+      territory: [4, 6, 8, 10, 11, 12, 13, 14, 15, 15], // rayon (en cases autour de la tour) où l’on peut construire et défricher ; 15 = toute la carte
+      bldgMax: [2, 3, 4, 4, 5, 5, 6, 6, 6, 6],           // niveau max des bâtiments (4 = spécialisation, 5 et 6 ensuite)
+      cost: [null, { or: 200, bois: 40, pierre: 40 }, { or: 350, bois: 60, pierre: 60 }, { or: 550, bois: 85, pierre: 85 }, { or: 800, bois: 110, pierre: 110 },
+        { or: 1100, bois: 140, pierre: 140 }, { or: 1450, bois: 175, pierre: 175 }, { or: 1850, bois: 215, pierre: 215 }, { or: 2300, bois: 260, pierre: 260 }, { or: 2800, bois: 310, pierre: 310 }],
+      // réparation (entre deux manches) : +hp PV, au plus max fois par entracte ; coût en pierre = (pierre + perWave × manches
+      // gagnées) × mul à chaque réparation du même entracte
+      repair: { cost: { pierre: 15 }, perWave: 3, mul: 1.2, max: 4, hp: 15 }
     },
-    // Capacités de la tour principale, utilisables pendant les vagues (rechargées au début de chaque vague)
+    // Capacités de la tour principale, utilisables pendant les vagues (rechargées au début de chaque vague) : une tous les 2 niveaux
+    // de la tour principale ; hpPct : dégâts = part des PV d'un monstre normal de la manche (× la Forge « Baliste royale »)
     ABILITIES: {
-      pluie: { name: 'Pluie de flèches', icon: '🏹', level: 2, cd: 20, radius: 1.4, dmg: 6, target: true, desc: 'Une volée de flèches sur la zone visée (6 × les dégâts de la tour principale).' },
-      gel: { name: 'Gel', icon: '❄️', level: 3, cd: 35, radius: 2, freeze: 2.5, target: true, desc: 'Gèle les monstres de la zone visée pendant 2,5 s (moitié moins pour un boss).' },
-      reparation: { name: 'Réparation d’urgence', icon: '🔨', level: 4, cd: 9999, heal: 0.3, target: false, desc: 'Rend 30 % des PV de la tour principale (une fois par vague).' },
-      // soin d'urgence : dès le niveau 1, payé en or ; coût = (base + perWave × (manche − 1) + perSec × secondes écoulées dans la manche) × mul à chaque usage
-      soin: { name: 'Soin d’urgence', icon: '💗', level: 1, cd: 4, heal: 0.15, target: false, cost: { base: 30, perWave: 10, perSec: 2, mul: 1.5 }, desc: 'Rend 15 % des PV de la tour principale contre de l’or, à tout moment de la manche : de plus en plus cher au fil de la manche et à chaque usage.' },
-      colere: { name: 'Colère du bastion', icon: '☄️', level: 5, cd: 45, radius: 1.8, dmg: 14, target: true, desc: 'Un météore sur la zone visée (14 × les dégâts de la tour principale).' }
+      pluie: { name: 'Pluie de flèches', icon: '🏹', level: 2, cd: 20, radius: 1.4, hpPct: 0.4, target: true, desc: 'Une volée de flèches sur la zone visée : 40 % des PV d’un monstre normal de la manche (l’armure compte).' },
+      gel: { name: 'Gel', icon: '❄️', level: 4, cd: 35, radius: 2, freeze: 2.5, target: true, desc: 'Gèle les monstres de la zone visée pendant 2,5 s (moitié moins pour un boss).' },
+      reparation: { name: 'Réparation d’urgence', icon: '🔨', level: 6, cd: 9999, heal: 0.3, target: false, desc: 'Rend 30 % des PV de la tour principale (une fois par vague).' },
+      // soin d'urgence : débloqué par la Forge (« Infirmerie » : 2 % des PV rendus par niveau), payé en or ;
+      // coût = (base + perWave × (manche − 1) + perSec × secondes écoulées dans la manche) × mul à chaque usage
+      soin: { name: 'Soin d’urgence', icon: '💗', level: 1, meta: 'soin', cd: 4, target: false, cost: { base: 30, perWave: 10, perSec: 2, mul: 1.5 }, desc: 'Rend une part des PV de la tour principale (2 à 20 % selon la Forge) contre de l’or, à tout moment de la manche : de plus en plus cher au fil de la manche et à chaque usage.' },
+      colere: { name: 'Colère du bastion', icon: '☄️', level: 8, cd: 45, radius: 1.8, hpPct: 1, magic: true, target: true, desc: 'Un météore sur la zone visée : 100 % des PV d’un monstre normal de la manche (magique : ignore l’armure).' },
+      cor: { name: 'Cor de guerre', icon: '📯', level: 10, cd: 60, dur: 8, rate: 0.5, target: false, desc: 'Les bâtiments d’attaque et la tour principale tirent 50 % plus vite pendant 8 s.' }
     },
     CATS: {
       attaque: { name: 'Attaque', icon: '⚔️' }, support: { name: 'Support', icon: '🛡️' },
       production: { name: 'Production', icon: '🪓' }, richesse: { name: 'Richesse', icon: '💰' }
     },
-    /* Bâtiments : 3 niveaux (cost[niveau − 1]), puis une spécialisation au choix parmi 2 (niveau 4).
+    /* Bâtiments : 3 niveaux (cost[niveau − 1]), puis une spécialisation au choix parmi 2 (niveau 4, specCost), puis les niveaux 5
+     * et 6 (HIGH : il faut une spécialisation, donc son plan ; sans plan, un bâtiment s'arrête au niveau 3).
      * plan : il faut trouver son plan (0 = disponible dès le départ) ; chaque spécialisation a aussi son plan.
      * zone : zone dont les gardiens lâchent ses plans (le bâtiment s'il en faut un, et ses deux spécialisations).
      * lv : statistiques par niveau. Attaque : dmg, cd (s), range (zone d'attaque, en cases), splash (rayon de l'explosion).
@@ -1877,7 +1897,7 @@
       archers: {
         cat: 'attaque', name: 'Tour d’archers', icon: '🏹', plan: 0, zone: 'champ', desc: 'Tire vite sur un monstre, au sol ou dans les airs.',
         cost: [{ or: 60, bois: 8 }, { or: 75, bois: 10, pierre: 5 }, { or: 110, bois: 15, pierre: 10 }],
-        lv: [{ dmg: 6, cd: 0.7, range: 2.6 }, { dmg: 10, cd: 0.65, range: 2.8 }, { dmg: 15, cd: 0.6, range: 3 }],
+        lv: [{ dmg: 6, cd: 0.7, range: 2.6 }, { dmg: 14, cd: 0.65, range: 2.8 }, { dmg: 28, cd: 0.6, range: 3 }],
         atk: { air: true, ground: true, proj: 'arrow', speed: 10 },
         specCost: { or: 200, bois: 60, pierre: 30 },
         specs: {
@@ -1888,7 +1908,7 @@
       catapulte: {
         cat: 'attaque', name: 'Catapulte', icon: '☄️', plan: 1, zone: 'champ', desc: 'Lance des pierres qui frappent tout autour du point d’impact. Ne touche pas les monstres volants.',
         cost: [{ or: 85, pierre: 15 }, { or: 100, pierre: 20, bois: 5 }, { or: 150, pierre: 30, bois: 10 }],
-        lv: [{ dmg: 16, cd: 2.6, range: 3.4, splash: 0.85 }, { dmg: 28, cd: 2.5, range: 3.6, splash: 0.9 }, { dmg: 42, cd: 2.4, range: 3.8, splash: 1 }],
+        lv: [{ dmg: 16, cd: 2.6, range: 3.4, splash: 0.85 }, { dmg: 36, cd: 2.5, range: 3.6, splash: 0.9 }, { dmg: 72, cd: 2.4, range: 3.8, splash: 1 }],
         atk: { air: false, ground: true, proj: 'rock', speed: 5.5 },
         specCost: { or: 240, pierre: 80, bois: 30 },
         specs: {
@@ -1899,7 +1919,7 @@
       mage: {
         cat: 'attaque', name: 'Tour de mage', icon: '🔮', plan: 2, zone: 'foret', desc: 'Sort magique : ignore l’armure, touche le sol et les airs.',
         cost: [{ or: 100, bois: 8, pierre: 8 }, { or: 115, bois: 12, pierre: 12 }, { or: 165, bois: 18, pierre: 18 }],
-        lv: [{ dmg: 12, cd: 1.3, range: 2.8 }, { dmg: 20, cd: 1.25, range: 3 }, { dmg: 31, cd: 1.2, range: 3.2 }],
+        lv: [{ dmg: 12, cd: 1.3, range: 2.8 }, { dmg: 27, cd: 1.25, range: 3 }, { dmg: 54, cd: 1.2, range: 3.2 }],
         atk: { air: true, ground: true, magic: true, proj: 'orb', speed: 8 },
         specCost: { or: 260, bois: 50, pierre: 60 },
         specs: {
@@ -1910,7 +1930,7 @@
       caserne: {
         cat: 'attaque', name: 'Caserne', icon: '🛡️', plan: 2, zone: 'foret', desc: 'Ses soldats se postent sur le chemin le plus proche (dans sa zone) et bloquent les monstres au sol.',
         cost: [{ or: 80, bois: 25 }, { or: 90, bois: 30, pierre: 10 }, { or: 130, bois: 40, pierre: 25 }],
-        lv: [{ soldiers: 2, hp: 45, dmg: 5, range: 1.6 }, { soldiers: 2, hp: 80, dmg: 8, range: 1.8 }, { soldiers: 3, hp: 120, dmg: 12, range: 2 }],
+        lv: [{ soldiers: 2, hp: 45, dmg: 5, range: 1.6 }, { soldiers: 2, hp: 100, dmg: 11, range: 1.8 }, { soldiers: 3, hp: 160, dmg: 18, range: 2 }],
         atk: { soldiers: true, cd: 1, respawn: 8 },
         specCost: { or: 220, bois: 60, pierre: 50 },
         specs: {
@@ -1951,7 +1971,7 @@
       sanctuaire: {
         cat: 'support', name: 'Sanctuaire', icon: '⛪', plan: 2, zone: 'mine', desc: 'Répare les barricades et soigne les soldats de sa zone ; soigne la tour principale après chaque vague.',
         cost: [{ or: 90, pierre: 30 }, { or: 100, pierre: 40 }, { or: 150, pierre: 55, bois: 20 }],
-        lv: [{ heal: 4, range: 2, castleHeal: 8 }, { heal: 7, range: 2.2, castleHeal: 12 }, { heal: 11, range: 2.4, castleHeal: 18 }],
+        lv: [{ heal: 4, range: 2, castleHeal: 8 }, { heal: 8, range: 2.2, castleHeal: 14 }, { heal: 14, range: 2.4, castleHeal: 22 }],
         specCost: { or: 220, pierre: 80 },
         specs: {
           benediction: { name: 'Bénédiction', icon: '🙏', desc: 'Soigne aussi la tour principale de 1 PV par seconde pendant les vagues', fx: { castleRegen: 1 } },
@@ -1961,7 +1981,7 @@
       barricade: {
         cat: 'support', name: 'Barricade', icon: '🧱', plan: 0, zone: 'mine', path: true, desc: 'Se construit sur le chemin : les monstres au sol s’y arrêtent et l’attaquent jusqu’à la détruire. Réparée de 30 % après chaque vague.',
         cost: [{ or: 20, bois: 30 }, { or: 25, bois: 45 }, { or: 35, bois: 65 }],
-        lv: [{ hp: 150 }, { hp: 280 }, { hp: 450 }],
+        lv: [{ hp: 150 }, { hp: 330 }, { hp: 650 }],
         specCost: { or: 160, bois: 100 },
         specs: {
           pieux: { name: 'Pieux', icon: '🌵', desc: 'Les monstres qui l’attaquent subissent 8 dégâts par seconde', fx: { thorns: 8 } },
@@ -1993,7 +2013,7 @@
       ferme: {
         cat: 'production', name: 'Ferme', icon: '🌾', plan: 1, zone: 'champ', desc: 'Nourrit la garnison : soigne la tour principale après chaque vague.',
         cost: [{ or: 40, bois: 15 }, { or: 50, bois: 25 }, { or: 80, bois: 35 }],
-        lv: [{ castleHeal: 6 }, { castleHeal: 10 }, { castleHeal: 15 }],
+        lv: [{ castleHeal: 6 }, { castleHeal: 12 }, { castleHeal: 20 }],
         specCost: { or: 160, bois: 60 },
         specs: {
           grenier: { name: 'Grenier', icon: '🏚️', desc: 'Soins doublés', fx: { healMul: 2 } },
@@ -2044,12 +2064,12 @@
     /* Synergies : bâtiments qui se touchent (côté commun). a : voisin (type, type/spécialisation, @catégorie,
      * #arbre / #rocher / #tour pour les cases), b : bâtiment qui reçoit le bonus. fx : dmg (+% de dégâts), range (+cases),
      * rate (+% de vitesse d'attaque), soldierHp, soldierDmg, respawn (−% de temps), prod (+% de production), cap (+% de plafond),
-     * heal (+% de soins). v : valeur, ou [niveau 1, 2, 3] du voisin (la spécialisation du voisin peut la multiplier : synMul).
+     * heal (+% de soins). v : valeur, ou [niveau 1, 2, … 6] du voisin (la spécialisation du voisin peut la multiplier : synMul).
      * max : nombre de voisins de ce genre comptés au plus. */
     SYNERGIES: [
-      { a: 'banniere', b: '@attaque', fx: 'dmg', v: [0.15, 0.22, 0.3], name: 'Bannière' },
+      { a: 'banniere', b: '@attaque', fx: 'dmg', v: [0.15, 0.25, 0.35, 0.35, 0.42, 0.5], name: 'Bannière' },
       { a: 'banniere/tambours', b: '@attaque', fx: 'rate', v: 0.2, name: 'Tambours' },
-      { a: 'phare', b: '@attaque', fx: 'range', v: [0.4, 0.6, 0.8], name: 'Phare' },
+      { a: 'phare', b: '@attaque', fx: 'range', v: [0.4, 0.6, 0.8, 0.8, 0.95, 1.1], name: 'Phare' },
       { a: 'taverne/fete', b: '@attaque', fx: 'rate', v: 0.15, name: 'Fête' },
       { a: '#tour', b: '@attaque', fx: 'dmg', v: 0.1, max: 1, name: 'Sous la tour' },
       { a: 'archers', b: 'archers', fx: 'rate', v: 0.1, max: 2, name: 'Garnison' },
@@ -2082,21 +2102,23 @@
     SPLIT: { hp: 0.3, spd: 1.25, gold: 1, leak: 1 },
     // Gardiens (toutes les 10 manches). abil : summon (k, role, n, every), stomp (étourdit les bâtiments proches),
     // charge (accélère), aura (soigne les monstres proches, % des PV max par seconde), rebirth (renaît une fois), fly
+    // (version 2 : PV −40 %, vitesse ÷ 2, dégâts à la tour principale × 1,5 — des gardiens battables, mais à ne pas laisser passer ;
+    // le phénix noir vole droit vers la tour, un trajet ~4 fois plus court que le chemin : PV −60 % et vitesse ÷ 5)
     BOSSES: {
-      araignee_reine: { hp: 380, spd: 0.55, armor: 0.1, leak: 20, gold: 100, atk: 30, abil: { summon: { every: 12, k: 'araignee', role: 'rapide', n: 1 } } },
-      golem_ancien: { hp: 800, spd: 0.4, armor: 0.35, leak: 35, gold: 160, atk: 45, abil: { stomp: { every: 7, radius: 1.8, stun: 2 } } },
-      golem_obsidienne: { hp: 1250, spd: 0.4, armor: 0.25, leak: 50, gold: 240, atk: 60, abil: { stomp: { every: 8, radius: 1.8, stun: 2 }, summon: { every: 15, k: 'gelee_caverne', role: 'separateur', n: 1 } } },
-      loup_alpha: { hp: 370, spd: 0.75, armor: 0, leak: 20, gold: 100, atk: 30, abil: { charge: { every: 6, dur: 1.5, mult: 2.4 }, summon: { every: 14, k: 'loup', role: 'rapide', n: 1 } } },
-      treant_colossal: { hp: 1050, spd: 0.38, armor: 0.25, leak: 40, gold: 160, atk: 45, abil: { aura: { heal: 0.008, radius: 2 }, summon: { every: 18, k: 'treant', role: 'soigneur', n: 1 } } },
-      abomination: { hp: 1000, spd: 0.45, armor: 0.3, leak: 50, gold: 240, atk: 65, abil: { charge: { every: 7, dur: 1.5, mult: 2.2 }, stomp: { every: 8, radius: 1.8, stun: 2 } } },
-      crapaud_roi: { hp: 380, spd: 0.5, armor: 0, leak: 20, gold: 100, atk: 30, abil: { summon: { every: 14, k: 'crapaud', role: 'soigneur', n: 1 } } },
-      salamandre_ancienne: { hp: 1000, spd: 0.55, armor: 0.3, leak: 35, gold: 160, atk: 45, abil: { charge: { every: 6, dur: 1.5, mult: 2.2 }, summon: { every: 15, k: 'salamandre', role: 'blinde', n: 1 } } },
-      phenix_noir: { hp: 1250, spd: 0.6, armor: 0, fly: true, leak: 50, gold: 240, atk: 0, abil: { rebirth: 0.5, summon: { every: 14, k: 'feu_follet', role: 'volant', n: 1 } } }
+      araignee_reine: { hp: 228, spd: 0.275, armor: 0.1, leak: 30, gold: 100, atk: 30, abil: { summon: { every: 12, k: 'araignee', role: 'rapide', n: 1 } } },
+      golem_ancien: { hp: 480, spd: 0.2, armor: 0.35, leak: 53, gold: 160, atk: 45, abil: { stomp: { every: 7, radius: 1.8, stun: 2 } } },
+      golem_obsidienne: { hp: 750, spd: 0.2, armor: 0.25, leak: 75, gold: 240, atk: 60, abil: { stomp: { every: 8, radius: 1.8, stun: 2 }, summon: { every: 15, k: 'gelee_caverne', role: 'separateur', n: 1 } } },
+      loup_alpha: { hp: 222, spd: 0.375, armor: 0, leak: 30, gold: 100, atk: 30, abil: { charge: { every: 6, dur: 1.5, mult: 2.4 }, summon: { every: 14, k: 'loup', role: 'rapide', n: 1 } } },
+      treant_colossal: { hp: 630, spd: 0.19, armor: 0.25, leak: 60, gold: 160, atk: 45, abil: { aura: { heal: 0.008, radius: 2 }, summon: { every: 18, k: 'treant', role: 'soigneur', n: 1 } } },
+      abomination: { hp: 600, spd: 0.225, armor: 0.3, leak: 75, gold: 240, atk: 65, abil: { charge: { every: 7, dur: 1.5, mult: 2.2 }, stomp: { every: 8, radius: 1.8, stun: 2 } } },
+      crapaud_roi: { hp: 228, spd: 0.25, armor: 0, leak: 30, gold: 100, atk: 30, abil: { summon: { every: 14, k: 'crapaud', role: 'soigneur', n: 1 } } },
+      salamandre_ancienne: { hp: 600, spd: 0.275, armor: 0.3, leak: 53, gold: 160, atk: 45, abil: { charge: { every: 6, dur: 1.5, mult: 2.2 }, summon: { every: 15, k: 'salamandre', role: 'blinde', n: 1 } } },
+      phenix_noir: { hp: 500, spd: 0.12, armor: 0, fly: true, leak: 75, gold: 240, atk: 0, abil: { rebirth: 0.5, summon: { every: 14, k: 'feu_follet', role: 'volant', n: 1 } } }
     },
     // Zones (cartes) : obstacles, monstres par type (variantes selon la manche : 1-10, 11-20, 21+), gardiens des manches 10, 20, 30
     ZONES: {
       champ: {
-        name: 'Clairière', icon: '🫐', hp: 1.17, unlock: null, xp: 1,
+        name: 'Clairière', icon: '🫐', hp: 1.05, unlock: null, xp: 1,
         desc: 'Prés ensoleillés à perte de vue : nuées volantes, rongeurs pressés et crapauds guérisseurs. La première zone.',
         obst: { arbre: 0.04, rocher: 0.04, filons: 2 },
         roster: { normal: ['gobelin_archer', 'gobelin_archer', 'diablotin'], rapide: ['mulot', 'lievre'], blinde: ['salamandre'], volant: ['corbeau', 'feu_follet'], soigneur: ['crapaud'], separateur: ['rampant'] },
@@ -2128,6 +2150,8 @@
     // Difficulté (relevée avec la méta-progression, qui la compense), selon le type de monstre : PV, vitesse, dégâts à la
     // tour principale quand il l'atteint (leak) et aux soldats / barricades (atk). Pas au défi du jour (difficulté d'origine).
     // La Forge peut l'adoucir un peu (amélioration « calme » : −x % sur tout).
+    // Progressive : HARD_RAMP.from (50 %) du durcissement à la manche 1, puis 100 % à partir de la manche HARD_RAMP.full (10).
+    HARD_RAMP: { from: 0.5, full: 10 },
     HARD: {
       normal: { hp: 1.3, spd: 1.08, leak: 1.5, atk: 1.25 },
       rapide: { hp: 1.2, spd: 1.12, leak: 1.5, atk: 1.2 },
@@ -2157,7 +2181,11 @@
       waveGold: { name: 'Butin de guerre', icon: '💰', per: 0.06, max: 10, cost: [8, 1.25], desc: 'Or de fin de manche', fmt: 'pct' },
       prod: { name: 'Corporations', icon: '🪚', per: 0.05, max: 10, cost: [8, 1.25], desc: 'Production des bâtiments (bois, pierre, or)', fmt: 'pct' },
       abil: { name: 'Maîtrise des capacités', icon: '✨', per: 0.06, max: 5, cost: [10, 1.35], desc: 'Recharge des capacités de la tour principale (plus courte)', fmt: 'pct', neg: true },
-      calme: { name: 'Sceau d’apaisement', icon: '🕊️', per: 0.02, max: 5, cost: [20, 1.35], desc: 'Baisse un peu la difficulté : PV, vitesse et dégâts des monstres', fmt: 'pct', neg: true }
+      calme: { name: 'Sceau d’apaisement', icon: '🕊️', per: 0.02, max: 5, cost: [20, 1.35], desc: 'Baisse un peu la difficulté : PV, vitesse et dégâts des monstres', fmt: 'pct', neg: true },
+      // surcoût de chaque nouvel exemplaire d'un même bâtiment (EXTRA) : base − niveau × per
+      ecoCost: { name: 'Urbanisme', icon: '🏘️', per: 0.02, max: 10, cost: [6, 1.25], base: 0.3, desc: 'Surcoût de chaque nouveau bâtiment de production ou de richesse d’un même type (30 % par exemplaire déjà construit, 10 % au maximum)', fmt: 'extra' },
+      atkCost: { name: 'Ateliers d’armes', icon: '🛠️', per: 0.01, max: 10, cost: [6, 1.25], base: 0.1, desc: 'Surcoût de chaque nouvelle tour d’attaque d’un même type (10 % par exemplaire déjà construit, 0 % au maximum)', fmt: 'extra' },
+      soin: { name: 'Infirmerie', icon: '💗', per: 0.02, max: 10, cost: [8, 1.25], desc: 'Débloque le soin d’urgence (pendant les vagues, contre de l’or) : PV de la tour principale rendus à chaque soin', fmt: 'heal' }
     }
   };
   // Méta-progression : coût du prochain niveau d'une amélioration (lvl = niveau actuel), valeur de son effet, Runes d'une manche
@@ -2165,6 +2193,8 @@
   const bastionMetaVal = (meta, key) => { const M = BASTION.META[key], l = Math.max(0, Math.min(M ? M.max : 0, Math.floor(Number((meta || {})[key]) || 0))); return M ? l * M.per : 0; };
   function bastionMetaText(key, lvl) {
     const M = BASTION.META[key], v = lvl * M.per;
+    if (M.fmt === 'extra') return `+${Math.round((M.base - v) * 100)} % par exemplaire`;
+    if (M.fmt === 'heal') return `soin de ${Math.round(v * 100)} %`;
     return M.fmt === 'pct' ? `${M.neg ? '−' : '+'}${Math.round(v * 100)} %` : M.fmt === 'cell' ? `+${String(Math.round(v * 10) / 10).replace('.', ',')} case` : `+${v}`;
   }
   // Runes gagnées en survivant à la manche w (gardien toutes les 10 manches, victoire à la manche WIN_WAVE), selon la zone
@@ -2178,8 +2208,16 @@
   // prix d'une partie de Bastion dans une zone, et Grêlons rendus en atteignant la manche REFUND_WAVE (arrondi en faveur du joueur)
   const bastionPrice = (zone) => BASTION.PRICE[zone] || BASTION.PRICE.champ;
   const bastionRefund = (price) => Math.ceil(price * BASTION.REFUND_PART);
-  // Coût d'un bâtiment au niveau lvl (1 à 3), ou de sa spécialisation (lvl 4)
-  const bastionCost = (type, lvl) => { const T = BASTION.BUILDINGS[type]; return !T ? null : lvl >= 4 ? { ...T.specCost } : T.cost[lvl - 1] ? { ...T.cost[lvl - 1] } : null; };
+  // Coût d'un bâtiment au niveau lvl (1 à 3), de sa spécialisation (lvl 4), puis des niveaux 5 et 6 (coût de la spécialisation × HIGH.cost)
+  // — sans le surcoût des exemplaires (Bastion.buildCost)
+  function bastionCost(type, lvl) {
+    const T = BASTION.BUILDINGS[type];
+    if (!T || !(lvl >= 1)) return null;
+    if (lvl <= 3) return T.cost[lvl - 1] ? { ...T.cost[lvl - 1] } : null;
+    if (lvl === 4) return { ...T.specCost };
+    const m = BASTION.HIGH.cost[lvl - 5];
+    return m ? Object.fromEntries(Object.entries(T.specCost).map(([k, n]) => [k, Math.round(n * m)])) : null;
+  }
   const bastionCostText = (cost) => Object.entries(cost || {}).filter(([, n]) => n > 0).map(([k, n]) => `${BASTION.RES[k].icon} ${n}`).join(' ');
   // XP d'une manche gagnée
   // Plafond de plans d'un gardien (index dans ZONES[zone].bosses) : 30 % / 30 % / le reste des plans de la zone

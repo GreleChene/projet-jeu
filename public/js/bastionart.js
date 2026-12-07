@@ -135,14 +135,14 @@
     banniere(P, o) {
       P(4, 22, 12, 4, C.stone[1]); P(4, 22, 12, 1, C.stone[2]);
       P(9, 2, 2, 20, C.wood[1]); P(9, 2, 1, 20, C.wood[2]); P.disc(10, 1.5, 1.4, C.gold[2]);
-      const col = o.spec === 'guerre' ? C.gold : C.red, len = 6 + o.lvl;
+      const col = o.spec === 'guerre' ? C.gold : C.red, len = 6 + Math.min(3, o.lvl);
       for (let i = 0; i < len; i++) P(11 + Math.min(i, 7), 4 + ((i + (o.f || 0)) % 2), 1, 8 - (i > 5 ? 1 : 0), i % 3 === 2 ? col[0] : col[1]);
       P(12, 6, 3, 3, C.cream); P(13, 7, 1, 1, col[0]);
       if (o.lvl >= 3 || o.spec === 'guerre') P(11, 12, 7, 1, C.gold[1]);
       if (o.spec === 'tambours') { P(2, 18, 6, 5, C.red[1]); P(2, 18, 6, 1, C.cream); P(2, 22, 6, 1, C.cream); P(3, 16, 1, 2, C.wood[0]); P(6, 16, 1, 2, C.wood[0]); }
     },
     phare(P, o) {
-      const tall = (o.lvl - 1) * 2;
+      const tall = (Math.min(3, o.lvl) - 1) * 2;
       for (let j = 0; j < 14 + tall; j++) P(6 + (j > 10 + tall ? 0 : 1), 11 - tall + j, 8 - (j > 10 + tall ? 0 : 2), 1, Math.floor(j / 3) % 2 ? C.red[1] : C.cream);
       P(5, 23, 10, 3, C.stone[1]); P(5, 23, 10, 1, C.stone[2]);
       P(5, 9 - tall, 10, 2, C.dark);
@@ -266,32 +266,48 @@
     return sprite(`b:${t}:${lvl}:${spec || ''}:${fr}`, W, H, (P) => DRAW[t](P, { lvl, spec, f: fr }));
   }
 
-  /* ------------------------------ tour principale (40 × 46 pixels : 2 × 2 cases) ------------------------------ */
+  /* ------------------------------ tour principale (40 × 58 pixels : 2 × 2 cases, de la place au-dessus pour l'étendard) ------------------------------ */
   const ZCOL = { mine: C.blue, foret: C.green, champ: C.red };
+  // 10 niveaux : toits (2), donjon (3), bannières (4), couronne (5), drapeaux des tours (6), fenêtres allumées (7), porte dorée (8),
+  // joyau du donjon (9), créneaux et grande couronne d'or (10)
   function castleSprite(lvl, zone, frame) {
-    return sprite(`castle:${lvl}:${zone}:${frame % 2}`, 40, 46, (P) => {
+    return sprite(`castle:${lvl}:${zone}:${frame % 2}`, 40, 58, (P0) => {
+      // tout est décalé de D pixels vers le bas (le haut de l'étendard et la couronne dépassent du donjon)
+      const D = 12, P = (x, y, w, h, c) => P0(x, y + D, w, h, c);
+      P.tri = (x, y, w, h, c) => P0.tri(x, y + D, w, h, c); P.disc = (x, y, r, c) => P0.disc(x, y + D, r, c); P.dot = (x, y, c) => P0.dot(x, y + D, c);
       const col = ZCOL[zone] || C.red, f = frame % 2;
       // remparts et porte
       bricks(P, 2, 28, 36, 18, C.stone[2], C.stone[3], C.stone[1]);
-      crenel(P, 2, 26, 36, C.stone[2]);
+      crenel(P, 2, 26, 36, lvl >= 10 ? C.gold[2] : C.stone[2]);
       P(15, 34, 10, 12, C.dark); P(16, 33, 8, 1, C.dark); P(17, 32, 6, 1, C.dark); P(16, 35, 8, 11, C.wood[0]); for (let x = 17; x < 24; x += 2) P(x, 35, 1, 11, C.wood[1]);
+      if (lvl >= 8) { P(14, 34, 1, 12, C.gold[1]); P(25, 34, 1, 12, C.gold[1]); P(15, 33, 1, 1, C.gold[2]); P(24, 33, 1, 1, C.gold[2]); P(16, 32, 1, 1, C.gold[2]); P(23, 32, 1, 1, C.gold[2]); P(17, 31, 6, 1, C.gold[2]); P(19, 38, 2, 2, C.gold[2]); }
       // tours latérales
       bricks(P, 0, 18, 9, 28, C.stone[1], C.stone[2], C.stone[0]); bricks(P, 31, 18, 9, 28, C.stone[1], C.stone[2], C.stone[0]);
       crenel(P, 0, 16, 9, C.stone[1]); crenel(P, 31, 16, 9, C.stone[1]);
       P(3, 24, 3, 4, C.dark); P(34, 24, 3, 4, C.dark);
+      if (lvl >= 7) { P(4, 25, 1, 2, C.gold[2]); P(35, 25, 1, 2, C.gold[2]); }
       if (lvl >= 2) { P.tri(-1, 9, 11, 7, col[1]); P.tri(30, 9, 11, 7, col[1]); P.tri(0, 10, 4, 5, col[2]); P.tri(31, 10, 4, 5, col[2]); }
+      if (lvl >= 6) { flag(P, 4, 2, col, f, 3); flag(P, 35, 2, col, 1 - f, 3); P.dot(4, 8, C.gold[2]); P.dot(35, 8, C.gold[2]); }
       // donjon
       const top = lvl >= 3 ? 6 : 10;
       bricks(P, 11, top + 6, 18, 28 - top, C.stone[2], C.stone[3], C.stone[1]);
-      crenel(P, 11, top + 4, 18, C.stone[2]);
+      crenel(P, 11, top + 4, 18, lvl >= 10 ? C.gold[2] : C.stone[2]);
       P(18, top + 10, 4, 6, C.dark); P(19, top + 10, 2, 1, C.gold[2]);
-      P(13, top + 16, 2, 4, C.dark); P(25, top + 16, 2, 4, C.dark);
+      P(13, top + 16, 2, 4, lvl >= 7 ? C.gold[1] : C.dark); P(25, top + 16, 2, 4, lvl >= 7 ? C.gold[1] : C.dark);
       if (lvl >= 3) { P.tri(12, top - 6, 16, 10, col[1]); P.tri(13, top - 5, 7, 8, col[2]); }
-      // étendards
-      P(20, top - (lvl >= 3 ? 12 : 3), 1, lvl >= 3 ? 7 : 7, C.wood[0]);
-      for (let i = 0; i < 5; i++) P(21 + i, top - (lvl >= 3 ? 12 : 3) + ((i + f) % 2), 1, 3, i === 4 ? col[0] : col[1]);
+      if (lvl >= 9) { P.disc(20, top + 1, 2.2, C.gold[2]); P.disc(20, top + 1, 1.3, col[3] || C.cream); }
+      // étendard
+      const fy = top - (lvl >= 3 ? 12 : 3);
+      P(20, fy, 1, 7, C.wood[0]);
+      for (let i = 0; i < 5; i++) P(21 + i, fy + ((i + f) % 2), 1, 3, i === 4 ? col[0] : col[1]);
       if (lvl >= 4) { P(4, 30, 3, 8, col[1]); P(4, 30, 3, 1, C.gold[2]); P(33, 30, 3, 8, col[1]); P(33, 30, 3, 1, C.gold[2]); P(12, 36, 2, 6, col[1]); P(26, 36, 2, 6, col[1]); }
-      if (lvl >= 5) { P(18, top - 14 + (lvl >= 3 ? 0 : 9), 5, 2, C.gold[2]); P(18, top - 15 + (lvl >= 3 ? 0 : 9), 1, 1, C.gold[2]); P(20, top - 15 + (lvl >= 3 ? 0 : 9), 1, 1, C.gold[2]); P(22, top - 15 + (lvl >= 3 ? 0 : 9), 1, 1, C.gold[2]); P(2, 27, 36, 1, C.gold[1]); }
+      // couronne au sommet de l'étendard (plus grande au niveau 10) et liseré d'or
+      if (lvl >= 5) {
+        const cy = fy - 2;
+        if (lvl >= 10) { P(17, cy, 7, 2, C.gold[2]); P(17, cy - 2, 1, 2, C.gold[2]); P(20, cy - 3, 1, 3, C.gold[2]); P(23, cy - 2, 1, 2, C.gold[2]); P.dot(20, cy, C.red[2]); }
+        else { P(18, cy, 5, 2, C.gold[2]); P(18, cy - 1, 1, 1, C.gold[2]); P(20, cy - 1, 1, 1, C.gold[2]); P(22, cy - 1, 1, 1, C.gold[2]); }
+        P(2, 27, 36, 1, C.gold[1]);
+      }
     });
   }
 
@@ -390,16 +406,19 @@
   /* ------------------------------ objets animés ------------------------------ */
   function drawBuilding(ctx, b, t) {
     const x = b.c * CELL + CELL / 2, y = (b.r + 1) * CELL - 4;
+    // niveaux 5 et 6 (après la spécialisation) : halo doré derrière le bâtiment
+    if (b.lvl >= 5) { ctx.save(); ctx.translate(x, y - 40); ctx.globalAlpha = (b.lvl >= 6 ? 0.38 : 0.24) + 0.08 * Math.sin(t * 3 + b.id); A.glow(ctx, '#ffd34d', b.lvl >= 6 ? 34 : 26); ctx.restore(); }
     A.shadow(ctx, x, y - 2, 30, 8);
     put(ctx, buildingSprite(b.t, b.lvl, b.spec, Math.floor(t * 3)), x, y);
     // lueurs : orbe du mage, lampe du phare, cristal du givre
     const glowAt = (gx, gy, col, r) => { ctx.save(); ctx.translate(gx, gy); ctx.globalAlpha = 0.45 + 0.2 * Math.sin(t * 4 + b.id); A.glow(ctx, col, r); ctx.restore(); };
     if (b.t === 'mage') glowAt(x, y - 100 + (b.lvl >= 2 ? -8 : 0) + (b.lvl >= 3 ? 0 : 4), b.spec === 'foudre' ? '#ffd34d' : b.spec === 'arcane' ? '#9fd3ff' : '#c9a8ff', 12);
-    if (b.t === 'phare') glowAt(x, y - 80 - (b.lvl - 1) * 8, '#ffd76a', 16);
+    if (b.t === 'phare') glowAt(x, y - 80 - (Math.min(3, b.lvl) - 1) * 8, '#ffd76a', 16);
     if (b.t === 'givre') glowAt(x, y - 72, '#9fd3ff', 12);
     if (b.t === 'mine_or' || b.spec === 'negoce' || b.spec === 'orpaillage') { const k = Math.floor(t * 2 + b.id) % 4; ctx.fillStyle = '#fff0a8'; ctx.fillRect(x - 28 + k * 14, y - 40 - k * 6, PX, PX); }
-    // niveau : petites étoiles sous le bâtiment, couronne pour la spécialisation
-    for (let i = 0; i < b.lvl; i++) star(ctx, x - (b.lvl - 1) * 7 + i * 14, y + 1, b.spec ? '#ffd34d' : '#fff8e8');
+    // niveau : petites étoiles sous le bâtiment (dorées après la spécialisation, orangées pour les niveaux 5 et 6), plus serrées au-delà de 4
+    const gap = b.lvl > 4 ? 11 : 14;
+    for (let i = 0; i < b.lvl; i++) star(ctx, x - ((b.lvl - 1) * gap) / 2 + i * gap, y + 1, i >= 4 ? '#ff9a3d' : b.spec ? '#ffd34d' : '#fff8e8');
   }
   function star(ctx, x, y, col) { ctx.fillStyle = OL; ctx.fillRect(x - 4, y - 2, 8, 4); ctx.fillRect(x - 2, y - 4, 4, 8); ctx.fillStyle = col; ctx.fillRect(x - 2, y - 2, 4, 4); ctx.fillRect(x - 1, y - 3, 2, 6); ctx.fillRect(x - 3, y - 1, 6, 2); }
   function drawCastle(ctx, G, t, shake) {
@@ -407,7 +426,7 @@
     A.shadow(ctx, x, y - 4, 74, 14);
     put(ctx, castleSprite(G.castle.lvl, G.zone, Math.floor(t * 3)), x, y);
     // dégâts : fumée et flammes selon les PV
-    const hp = G.castle.hp / Math.max(1, GD.BASTION.CASTLE.hp[G.castle.lvl - 1]);
+    const BSx = window.Bastion, hp = G.castle.hp / Math.max(1, BSx ? BSx.castleMax(G) : GD.BASTION.CASTLE.hp[G.castle.lvl - 1]);
     if (hp < 0.6) for (let i = 0; i < (hp < 0.3 ? 3 : 1); i++) {
       const fx = x - 40 + i * 36, fy = y - 110 + i * 12, k = (t * 1.2 + i * 0.37) % 1;
       ctx.fillStyle = `rgba(70,60,60,${0.45 * (1 - k)})`; ctx.fillRect(fx - 8 + k * 6, fy - k * 40, 16 + k * 10, 12 + k * 8);

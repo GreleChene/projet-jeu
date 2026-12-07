@@ -334,8 +334,10 @@ test('bastion : plafond de plans par gardien (30 % / 30 % / le reste), un œuf r
 });
 
 test('bastion : soin d’urgence (or, coût croissant), glaçons du mode infini, arrêt des parties de l’ancienne carte', () => {
-  // soin d'urgence : pendant la vague, payé en or, de plus en plus cher
-  const G = BS.newGame('champ', 4242, []);
+  // soin d'urgence : débloqué par la Forge (« Infirmerie »), pendant la vague, payé en or, de plus en plus cher
+  const L = BS.newGame('champ', 4242, []); BS.launch(L); L.castle.hp = 10;
+  assert.match(BS.useAbility(L, 'soin', 0, 0), /Forge/, 'sans l’Infirmerie, pas de soin d’urgence');
+  const G = BS.newGame('champ', 4242, [], null, { soin: 5 });
   G.res.or = 1000;
   assert.ok(BS.useAbility(G, 'soin', 0, 0), 'pas en dehors d’une vague');
   BS.launch(G);
@@ -346,7 +348,7 @@ test('bastion : soin d’urgence (or, coût croissant), glaçons du mode infini,
   assert.strictEqual(c0, B.ABILITIES.soin.cost.base, 'manche 1 : le prix de base');
   assert.strictEqual(BS.useAbility(G, 'soin', 0, 0), null);
   assert.strictEqual(G.res.or, 1000 - c0);
-  assert.strictEqual(G.castle.hp, Math.round(max / 2) + Math.round(max * B.ABILITIES.soin.heal));
+  assert.strictEqual(G.castle.hp, Math.round(max / 2) + Math.round(max * 5 * B.META.soin.per), 'Infirmerie niveau 5 : 10 % des PV');
   for (let i = 0; i < 200; i++) BS.step(G);
   const c1 = BS.soinCost(G);
   assert.ok(c1 > c0 * B.ABILITIES.soin.cost.mul, 'plus cher avec le temps et après un usage');

@@ -43,6 +43,8 @@ function ensure(u) {
   if (S.plans > 0) { for (const z of Object.keys(B.ZONES)) S.plans -= dropPlans(S, z, S.plans, Math.random).length; S.plans = 0; }
   delete S.plans; delete S.plansTotal;
   if (S.run === undefined) S.run = null;
+  // partie commencée avant le rééquilibrage : convertie sur place (spécialisation = niveau 4, PV de la tour principale)
+  if (S.run && S.run.G && !S.run.over) BS.upgradeState(S.run.G);
   return S;
 }
 const zoneOpen = (S, zone) => { const Z = B.ZONES[zone]; return !!Z && (!Z.unlock || (S.wins[Z.unlock] || 0) > 0); };
@@ -236,7 +238,8 @@ function finish(u, S, run, reason, opts = {}) {
 // Elle est arrêtée proprement : XP gagnée versée, prix rendu s'il ne l'a pas encore été. Renvoie un message ou null.
 function legacyCheck(u, grantXp) {
   const S = u && u.bastion, run = S && S.run;
-  if (!run || !run.G || !Array.isArray(run.G.cells) || run.G.cells.length === B.COLS * B.ROWS) return null;
+  if (!run || !run.G || !Array.isArray(run.G.cells)) return null;
+  if (run.G.cells.length === B.COLS * B.ROWS) { if (!run.over) BS.upgradeState(run.G); return null; }
   S.run = null;
   if (run.over) return null; // partie déjà finie : seul le récapitulatif disparaît
   const xp = run.xp || 0, back = run.refunded || run.daily ? 0 : priceOf(run);
