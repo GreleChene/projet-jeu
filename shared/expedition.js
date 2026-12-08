@@ -24,6 +24,11 @@
   const SIDES = ['n', 'e', 's', 'w'];
   const OPP = { n: 's', s: 'n', e: 'w', w: 'e' };
   const IN = { x0: A.WALL + 18, x1: A.W - A.WALL - 18, y0: A.WALL + 18, y1: A.H - A.WALL - 18 }; // intérieur jouable
+  const BH = MINI.BEHAVIORS, SH = MINI.SHOTS, EM = MINI.ELITE_MODS;
+  const rnd2 = (a) => a[0] + Math.random() * (a[1] - a[0]);
+  const angDiff = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+  // un monstre qu'on peut toucher (ni sous terre, ni en l'air, ni en pleine téléportation)
+  const hittable = (m) => !m.dead && !m.under && !m.phase && !m.air;
 
   /* ============================== Génération des salles ============================== */
   // monstres de départ d'une salle normale ou riche, et délai des renforts (un peu plus long en profondeur)
@@ -59,17 +64,23 @@
   const resKind = (mode) => GD.RES_IDS.indexOf(MINI.MODES[mode].res);
 
   // Statistiques d'un monstre selon la profondeur (les monstres du jeu servent de modèles)
+  // beh : comportement (MINI.MOB_BEHAVIOR, jamais pour un gardien) ; le lanceur de bombes tire « à distance »
   function mobStats(type, room, kind) {
     const d = MOBS[type];
     const boss = kind === 'boss', elite = kind === 'elite';
     const hpW = boss ? 1.4 : clamp(Math.sqrt(d.hp / 60), 0.6, 2), dmgW = boss ? 1.3 : clamp(Math.sqrt(d.dmg / 8), 0.7, 1.6);
     const hp = Math.round(30 * (1 + 0.16 * (room - 1)) * hpW * (boss ? 9 : elite ? 2.5 : 1));
+    const MB = boss ? null : MINI.MOB_BEHAVIOR[type] || null;
+    // melee : un monstre qui tire dans la défense de tour, mais se bat au corps à corps ici (le crapaud sauteur)
+    const ranged = boss || (MB && MB.melee) ? null : d.ranged || (MB && MB.sh === 'lob' ? 'bomb' : null);
+    // un tireur qui a aussi une capacité (zone, téléportation, tir en croix…) tire un peu moins souvent
+    const busy = !!(ranged && MB && ((MINI.BEHAVIORS[MB.b] || {}).every || (MB.sh && (MINI.SHOTS[MB.sh] || {}).every)));
     return {
-      type, name: d.name + (elite ? ' d’élite' : ''), hp, max: hp, elite, boss,
+      type, name: d.name + (elite ? ' d’élite' : ''), hp, max: hp, elite, boss, beh: MB ? MB.b : null,
       dmg: Math.round(9 * (1 + 0.09 * (room - 1)) * dmgW * (boss ? 1.4 : elite ? 1.3 : 1)),
       speed: Math.round(clamp(d.speed || 60, 50, 130) * 1.15 * (boss ? 0.85 : 1)),
-      ranged: boss ? null : d.ranged || null,
-      cd: Math.max(0.75, d.cd || 1),
+      ranged,
+      cd: Math.max(0.75, d.cd || 1) * (MB && MB.sh === 'lob' ? 2 : busy ? 1.3 : 1), // le lanceur de bombes tire moins souvent
       r: boss ? 30 : Math.round(clamp(d.size || 12, 9, 22) * (elite ? 1.35 : 1.05)),
       dot: d.onHit && (d.onHit.poison || d.onHit.burn) ? (d.onHit.burn ? 'burn' : 'poison') : null,
       xp: Math.round((boss ? 150 : d.xp || 5) * (1 + 0.12 * room) * (elite ? 5 : 1))
@@ -151,9 +162,10 @@
     }
     // monstres déjà présents dans la salle (avec leurs butins tirés d'avance)
     const T3 = M.trophies, pickC = () => T3.common[Math.floor(R() * T3.common.length)];
-    const pool = M.mobs[tier], mobs = [];
+    const pool = M.mobs[tier], mobs = [], RE = rngFor(seed, room, 55), EMODS = Object.keys(MINI.ELITE_MODS);
     const add = (type2, kind) => {
       const st = mobStats(type2, room, kind), p = free(st.r + 6, kind === 'boss' ? 300 : 240);
+      if (kind === 'elite') st.emod = EMODS[Math.floor(RE() * EMODS.length)]; // atout de l'élite (tirage à part : le reste de la salle ne change pas)
       const D = MINI.DROPS;
       const drops = kind === 'boss' ? [T3.rare, ...Array.from({ length: D.bossCommons }, pickC)]
         : kind === 'elite' ? [...Array.from({ length: D.eliteCommons }, pickC), ...(R() < D.eliteRare ? [T3.rare] : [])]
@@ -223,8 +235,23 @@
   }
   // nombre d'arbres abattus dans la salle pour que le tréant numéro j apparaisse
   const wrathNeed = (j) => { const W = Z.foret.wrath; return j < W.first ? W.at : W.at + (j - W.first + 1); };
-  // monstre d'une salle par son numéro (renforts et tréants compris)
-  const mobAt = (R, i) => (i >= WRATH0 ? wrathSpec(R.mode, R.seed, R.room, i - WRATH0) : i >= REINF0 ? reinfSpec(R.mode, R.seed, R.room, R.tier, i - REINF0) : R.mobs[i]);
+  // Diviseurs : à leur mort, 2 petits numérotés SPLIT0 + 2 × (numéro du parent) + k (sans butin ; ils ne se divisent plus)
+  const SPLIT0 = 5000;
+  const splitParent = (i) => (i - SPLIT0) >> 1;
+  function splitSpec(R, i) {
+    const P = mobAt(R, splitParent(i)), B = MINI.BEHAVIORS.split;
+    if (!P) return null;
+    const MB = MINI.MOB_BEHAVIOR[P.type] || {};
+    const hp = Math.max(4, Math.round(P.max * B.hp));
+    return { i, type: P.type, name: MB.child || 'Petit ' + P.name, hp, max: hp, elite: false, boss: false, beh: null, child: true, reinf: true,
+      dmg: Math.max(1, Math.round(P.dmg * B.dmg)), speed: Math.round(P.speed * 1.15), ranged: null, cd: P.cd, r: Math.max(8, Math.round(P.r * B.size)),
+      dot: P.dot, xp: Math.round(P.xp * 0.25), drops: [], x: P.x, y: P.y, abil: null };
+  }
+  // monstre d'une salle par son numéro (renforts, tréants et petits des diviseurs compris)
+  function mobAt(R, i) {
+    if (i >= SPLIT0) return splitSpec(R, i);
+    return i >= WRATH0 ? wrathSpec(R.mode, R.seed, R.room, i - WRATH0) : i >= REINF0 ? reinfSpec(R.mode, R.seed, R.room, R.tier, i - REINF0) : R.mobs[i];
+  }
 
   // Wagonnets fous : positions (y) des wagonnets d'une voie au temps t
   function cartsAt(lane, t) {
@@ -316,18 +343,26 @@
   const weaponFromClass = (cls) => { const st = heroStyle(cls).style; return st === 'shot' ? 'arc' : st === 'magic' ? 'baton' : 'epee'; };
   // o : { room, weapon (ou cls), hp, max, dmg, crit, armor, shield, buff, pets, potions, bag, bagCap, cart, killed, harv, picked, extra,
   //       rewardDone, tool (niveau de l'outil de la zone), hvSkip (récolte rapide, sans mini-jeu) }
+  // état d'un monstre pendant la simulation (o : valeurs de départ)
+  function liveMob(m, o) {
+    return { ...m, home: { x: m.x, y: m.y }, aggro: false, wake: 0, cdT: 1, wind: 0, target: -1, retarget: 0, frozen: 0, stun: 0,
+      mark: 0, markT: 0, weak: 0, weakT: 0, pdot: null, dead: false, hit: 0, wander: 0, abilT: {}, act: null,
+      // comportements : capacité en cours (cast), sous terre, en téléportation, en l'air, orientation du bouclier, renforts reçus, rage, repli
+      cast: null, under: false, phase: false, air: false, z: 0, face: 0, openT: 0, hasteT: 0, shieldHp: 0, shieldT: 0, buffCd: 0, rage: false, retreat: null, burst: null, ...o };
+  }
   function createSim(o) {
     const R = o.room, W = GD.miniWeapon(o.weapon || weaponFromClass(o.cls));
-    const killed = new Set(o.killed || []), picked = o.picked || {}, harv = o.harv || {};
+    const killed = new Set(o.killed || []), boom = new Set(o.boom || []), picked = o.picked || {}, harv = o.harv || {};
     const s = {
       t: 0, taken: 0, room: R, mode: R.mode, weapon: W, style: W.style, proj: W.proj || null, timeScale: 1, tool: o.tool || 0, hvSkip: !!o.hvSkip, hv: null, prevAtk: false,
       hero: { x: R.entry.x, y: R.entry.y, r: H.radius, hp: o.hp, max: o.max, dmg: o.dmg, crit: o.crit, armor: o.armor, buff: o.buff || { dmg: 0, crit: 0 },
         speed: o.speed || MINI.BASE.speed, haste: o.haste || 0, staminaMax: o.stamina || MINI.BASE.stamina, stamina: o.stamina || MINI.BASE.stamina, sprinting: false, restT: 9, rollT: 0, invT: 0, rollDx: 1, rollDy: 0, shieldMax: o.shield, shield: o.shield, shieldUp: false, shieldAt: -9, broken: 0, idle: 9, atkCd: 0.3, skillCd: 0, face: 0, aimX: R.entry.x + 1, aimY: R.entry.y,
-        iframes: 0, swing: 0, hurt: 0, moving: false, dead: false, guardUsed: false, lootFrac: 0, rootT: 0, lastAtk: -9 },
-      mobs: R.mobs.map((m) => ({ ...m, home: { x: m.x, y: m.y }, aggro: false, wake: 0.6 + m.i * 0.25, cdT: 0.5 + Math.random() * 0.6, wind: 0, target: -1, retarget: 0, frozen: 0, stun: 0,
-        mark: 0, markT: 0, weak: 0, weakT: 0, pdot: null, dead: killed.has(m.i), hit: 0, wander: Math.random() * 6, abilT: {}, act: null })),
+        iframes: 0, swing: 0, hurt: 0, moving: false, dead: false, guardUsed: false, lootFrac: 0, rootT: 0, lastAtk: -9, slowT: 0, slowK: 1 },
+      mobs: R.mobs.map((m) => liveMob(m, { wake: 0.6 + m.i * 0.25, cdT: 0.5 + Math.random() * 0.6, dead: killed.has(m.i) || boom.has(m.i), wander: Math.random() * 6 })),
       nodes: R.nodes.map((n) => ({ ...n, left: Math.max(0, n.amt - (harv[n.i] || 0)), shake: 0, gemOut: !!picked['g' + n.i], sapOut: !!picked['s' + n.i] })),
       drops: [], pets: [], projs: [], events: [], ops: [],
+      // attaques annoncées au sol (bombes lancées, zones qui vont exploser), flaques et toiles, monstres qui ont explosé d'eux-mêmes
+      blasts: [], hazards: [], boom, hzAcc: 0, hzTick: 0,
       exitOpen: false, exitAt: R.boss >= 0 ? (o.rewardDone ? 0 : Infinity) : R.exitDelay, exitOpenedAt: 0, reinfT: 0, reinfN: 0,
       fountainLeft: R.fountain ? MINI.FOUNTAIN.time : 0,
       bag: o.bag, bagCap: o.bagCap, cart: o.cart, potions: o.potions || 0, killed,
@@ -342,8 +377,8 @@
       zc: { pf: 0, ln: 0, th: 0, rb: 0, gb: 0 }
     };
     // butins des monstres déjà tués (pas encore ramassés) et tas de ressources des récompenses
-    for (const m of R.mobs) if (killed.has(m.i)) m.drops.forEach((t, j) => { const id = `m${m.i}_${j}`; if (!picked[id]) s.drops.push({ id, t, x: m.x + (j - 1) * 18, y: m.y + 10 }); });
-    for (const i of killed) if (i >= REINF0) {
+    for (const m of R.mobs) if (killed.has(m.i) && !boom.has(m.i)) m.drops.forEach((t, j) => { const id = `m${m.i}_${j}`; if (!picked[id]) s.drops.push({ id, t, x: m.x + (j - 1) * 18, y: m.y + 10 }); });
+    for (const i of killed) if (i >= REINF0 && i < SPLIT0 && !boom.has(i)) {
       const m = mobAt(R, i);
       if (i >= WRATH0) s.wrathN = Math.max(s.wrathN, i - WRATH0 + 1);
       else s.reinfN = Math.max(s.reinfN, i - REINF0 + 1);
@@ -382,19 +417,36 @@
     ev(s, 'zoneLoot', { x, y, t });
   }
 
+  // o : { crit, pet, parry, env, from (position de l'attaquant : le bouclier d'un blindé arrête les coups de face) }
   function damageMob(s, m, dmg, o) {
-    if (m.dead) return;
-    const d = Math.max(1, Math.round(dmg * (1 + (m.mark || 0))));
-    m.hp -= d; m.hit = 0.15; m.aggro = true;
-    ev(s, 'dmg', { x: m.x, y: m.y - m.r * 2, n: d, crit: o && o.crit, pet: o && o.pet, parry: o && o.parry, env: o && o.env });
+    if (!hittable(m)) return;
+    o = o || {};
+    let k = 1 + (m.mark || 0), blocked = false;
+    if (m.beh === 'guard' && o.from && !(m.openT > 0)) {
+      const dx = o.from.x - m.x, dy = o.from.y - m.y;
+      if (dx * dx + dy * dy > 64 && angDiff(Math.atan2(dy, dx), m.face) <= BH.guard.front) { k *= 1 - BH.guard.cut; blocked = true; }
+    }
+    if (protectedBy(s, m)) k *= 1 - EM.protecteur.cut; // élite protectrice à côté
+    let d = Math.max(1, Math.round(dmg * k));
+    m.hit = 0.15; m.aggro = true;
+    if (m.shieldHp > 0) { // bouclier d'un soutien : il prend les coups d'abord
+      const a = Math.min(m.shieldHp, d);
+      m.shieldHp -= a; d -= a;
+      if (m.shieldHp <= 0) { m.shieldT = 0; ev(s, 'mobShield', { x: m.x, y: m.y - m.r * 2 }); }
+      if (d <= 0) { ev(s, 'dmg', { x: m.x, y: m.y - m.r * 2, n: a, shield: true }); return; }
+    }
+    m.hp -= d;
+    ev(s, 'dmg', { x: m.x, y: m.y - m.r * 2, n: d, crit: o.crit, pet: o.pet, parry: o.parry, env: o.env, blocked });
     if (m.hp <= 0) killMob(s, m);
   }
   function killMob(s, m) {
-    m.dead = true; m.hp = 0;
+    m.dead = true; m.hp = 0; m.cast = null;
     ev(s, 'kill', { x: m.x, y: m.y, boss: m.boss || m.elite });
     s.killed.add(m.i);
     m.drops.forEach((t, j) => s.drops.push({ id: `m${m.i}_${j}`, t, x: m.x + (j - (m.drops.length - 1) / 2) * 20, y: m.y + 8 }));
     if ((m.boss || m.elite) && s.room.boss >= 0) s.needReward = true;
+    if (m.beh === 'split' && !m.child) spawnSplit(s, m);
+    if (m.emod === 'volatile') { const V = EM.volatile; addBlast(s, { x: m.x, y: m.y, r: V.r, t: V.fuse, dmg: m.dmg * V.dmg, src: m, el: 'boom' }); }
   }
   // Coup reçu par le héros (src : { mob } ou { proj })
   function hurtHero(s, raw, src) {
@@ -403,7 +455,7 @@
     if (h.shieldUp) {
       if (s.t - h.shieldAt <= MINI.SHIELD.parryWindow) { // parade parfaite : aucun dégât, coup renvoyé
         ev(s, 'parry', { x: h.x, y: h.y });
-        if (src.mob && !src.proj) damageMob(s, src.mob, raw, { parry: true });
+        if (src.mob && !src.proj) damageMob(s, src.mob, raw, { parry: true, from: h });
         return 'parry';
       }
       const b = Math.min(h.shield, raw);
@@ -419,7 +471,7 @@
     }
     if (d <= 0) return 'guard';
     h.hp -= d; s.taken += d; h.iframes = 0.25; h.hurt = 0.25; // taken : dégâts subis dans la salle (rapport)
-    ev(s, 'hurt', { x: h.x, y: h.y, n: d });
+    ev(s, 'hurt', { x: h.x, y: h.y, n: d, by: src.mob ? src.mob.type : null });
     if (src.mob && src.mob.dot && Math.random() < 0.5) h.dot = { k: src.mob.dot, dps: Math.max(1, src.mob.dmg * 0.15), t: 2 };
     if (s.hv) finishHarvest(s, true, true); // un coup interrompt la récolte
     if (h.hp <= 0) { h.hp = 0; h.dead = true; s.dead = true; ev(s, 'death', { x: h.x, y: h.y }); }
@@ -483,22 +535,24 @@
       pierce: o.pierce || 0, splash: o.splash || 0, freeze: o.freeze || 0, burn: o.burn || 0 });
   }
   function spawnReinf(s, n) {
-    for (let k = 0; k < n; k++) {
-      const m = reinfSpec(s.mode, s.room.seed, s.room.room, s.room.tier, s.reinfN++);
-      s.mobs.push({ ...m, home: { x: m.x, y: m.y }, aggro: true, cdT: 1, wind: 0, target: -1, retarget: 0,
-        frozen: 0, stun: 0, mark: 0, markT: 0, weak: 0, weakT: 0, pdot: null, dead: false, hit: 0, wander: 0, abilT: {}, act: null });
-    }
+    for (let k = 0; k < n; k++) s.mobs.push(liveMob(reinfSpec(s.mode, s.room.seed, s.room.room, s.room.tier, s.reinfN++), { aggro: true }));
     ev(s, 'reinforce');
   }
   // colère de la forêt : des tréants surgissent des bords de la salle
   function spawnWrath(s, n) {
     if (n <= 0) return;
-    for (let k = 0; k < n; k++) {
-      const m = wrathSpec(s.mode, s.room.seed, s.room.room, s.wrathN++);
-      s.mobs.push({ ...m, home: { x: m.x, y: m.y }, aggro: true, cdT: 1, wind: 0, target: -1, retarget: 0,
-        frozen: 0, stun: 0, mark: 0, markT: 0, weak: 0, weakT: 0, pdot: null, dead: false, hit: 0, wander: 0, abilT: {}, act: null });
-    }
+    for (let k = 0; k < n; k++) s.mobs.push(liveMob(wrathSpec(s.mode, s.room.seed, s.room.room, s.wrathN++), { aggro: true }));
     ev(s, 'wrath', { n });
+  }
+  // diviseur tué : ses 2 petits jaillissent de part et d'autre (un court instant sonnés)
+  function spawnSplit(s, m) {
+    const B = MINI.BEHAVIORS.split;
+    for (let k = 0; k < B.n; k++) {
+      const c = splitSpec(s.room, SPLIT0 + m.i * 2 + k), a = (k / B.n) * Math.PI * 2 + Math.random();
+      if (!c) return;
+      s.mobs.push(liveMob(c, { x: m.x + Math.cos(a) * m.r, y: m.y + Math.sin(a) * m.r * 0.7, aggro: true, stun: B.pop, cdT: 0.6 + k * 0.3 }));
+    }
+    ev(s, 'split', { x: m.x, y: m.y });
   }
 
   // input : { mx, my (déplacement -1..1), ax, ay (visée, coordonnées de l'arène), attack, shield (maintenus), skill, potion, roll (appuis),
@@ -522,7 +576,7 @@
     /* --- héros --- */
     h.iframes = Math.max(0, h.iframes - dt); h.hurt = Math.max(0, h.hurt - dt); h.swing = Math.max(0, h.swing - dt);
     h.atkCd -= dt; h.skillCd -= dt; h.broken = Math.max(0, h.broken - dt);
-    h.rollT = Math.max(0, h.rollT - dt); h.invT = Math.max(0, h.invT - dt); h.rootT = Math.max(0, h.rootT - dt);
+    h.rollT = Math.max(0, h.rollT - dt); h.invT = Math.max(0, h.invT - dt); h.rootT = Math.max(0, h.rootT - dt); h.slowT = Math.max(0, h.slowT - dt);
     if (h.dot) { h.dot.t -= dt; if (h.invT <= 0) { h.hp -= h.dot.dps * dt; s.taken += h.dot.dps * dt; } if (h.dot.t <= 0) h.dot = null; if (h.hp <= 0) { h.hp = 0; h.dead = true; s.dead = true; ev(s, 'death', { x: h.x, y: h.y }); return; } }
     // déplacement demandé (piège de chasseur : immobilisé un instant)
     let mx = inp.mx || 0, my = inp.my || 0;
@@ -553,7 +607,7 @@
     else { h.restT += dt; if (h.restT > SP.delay) h.stamina = Math.min(h.staminaMax, h.stamina + SP.regen * dt); }
     if (rolling) { h.x += h.rollDx * RO.speed * dt; h.y += h.rollDy * RO.speed * dt; h.moving = true; }
     else {
-      const sp = h.speed * (h.shieldUp ? MINI.SHIELD.slow : 1) * (h.sprinting ? SP.mult : 1) * s.slow;
+      const sp = h.speed * (h.shieldUp ? MINI.SHIELD.slow : 1) * (h.sprinting ? SP.mult : 1) * s.slow * heroSlow(s); // (gel, toile : ralenti)
       h.x += mx * sp * dt; h.y += my * sp * dt; h.moving = ml > 0.1;
     }
     // la sortie (ouverture d'un côté) permet de franchir le mur
@@ -603,16 +657,19 @@
     /* --- monstres --- */
     s.hidden = heroHidden(s);
     for (const m of s.mobs) if (!m.dead) stepMob(s, m, dt);
-    // les monstres ne s'empilent pas
-    const alive = s.mobs.filter((m) => !m.dead);
+    // les monstres ne s'empilent pas (ceux qui sont sous terre, en l'air ou en téléportation passent)
+    const alive = s.mobs.filter(hittable);
     for (let i = 0; i < alive.length; i++) for (let j = i + 1; j < alive.length; j++) {
       const a = alive[i], b = alive[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, m = (a.r + b.r) * 0.9;
       if (d < m) { const k = (m - d) / 2 / d; a.x -= dx * k; a.y -= dy * k; b.x += dx * k; b.y += dy * k; }
     }
     /* --- familiers --- */
     for (const p of s.pets) stepPet(s, p, dt);
-    /* --- projectiles --- */
+    /* --- projectiles, attaques annoncées au sol, flaques et toiles --- */
     stepProjs(s, dt);
+    stepBlasts(s, dt);
+    if (s.dead) return;
+    stepHazards(s, dt);
     /* --- dangers et curiosités de la zone --- */
     stepZone(s, dt);
     if (s.dead) return;
@@ -635,7 +692,7 @@
       const ang = Math.abs(Math.atan2(Math.sin(Math.atan2(n.y - h.y, n.x - h.x) - h.face), Math.cos(Math.atan2(n.y - h.y, n.x - h.x) - h.face)));
       if (dAim > n.r + 34 && ang > 0.8) continue;
       // un monstre (ou un lapin voleur, une ruche) visé passe avant la récolte
-      if (s.mobs.some((m) => !m.dead && dist(h, m) < dh && Math.hypot(h.aimX - m.x, h.aimY - m.y) < m.r + 30)) continue;
+      if (s.mobs.some((m) => hittable(m) && dist(h, m) < dh && Math.hypot(h.aimX - m.x, h.aimY - m.y) < m.r + 30)) continue;
       if (s.rabbits.some((rb) => rabbitOut(rb) && Math.hypot(h.aimX - rb.x, h.aimY - rb.y) < 34)) continue;
       if (s.hives.some((hv) => !hv.broken && Math.hypot(h.aimX - hv.x, h.aimY - hv.y) < hv.r + 16)) continue;
       if (dAim < bd) { bd = dAim; best = n; }
@@ -798,7 +855,7 @@
       const dmg = heroDmg(s) * F.dmg * (1 + F.tool * lvl) * (0.6 + 0.4 * q);
       let hits = 0;
       for (const m of s.mobs) {
-        if (m.dead) continue;
+        if (!hittable(m)) continue;
         const dx = m.x - n.x, dy = m.y - n.y, along = dx * Math.cos(a) + dy * Math.sin(a), side = Math.abs(-dx * Math.sin(a) + dy * Math.cos(a));
         if (along > 0 && along < F.len + m.r && side < F.w + m.r) { damageMob(s, m, dmg, { env: 'tree' }); if (!m.dead) m.stun = Math.max(m.stun, F.stun); hits++; }
       }
@@ -827,8 +884,8 @@
       h.swing = 0.22;
       ev(s, 'swing', { x: h.x, y: h.y, a: h.face, reach: W.reach, arc: W.arc });
       for (const m of s.mobs) {
-        if (m.dead || !inArc(h, m.x, m.y, m.r, W.reach, W.arc)) continue;
-        damageMob(s, m, dmg, { crit });
+        if (!hittable(m) || !inArc(h, m.x, m.y, m.r, W.reach, W.arc)) continue;
+        damageMob(s, m, dmg, { crit, from: h });
         if (!m.dead && W.stun && Math.random() < W.stun) { m.stun = Math.max(m.stun, 0.8); ev(s, 'status', { x: m.x, y: m.y - m.r * 2, s: '💫' }); }
       }
       for (const hv of s.hives) if (!hv.broken && inArc(h, hv.x, hv.y, hv.r, W.reach, W.arc)) hitHive(s, hv);
@@ -845,7 +902,7 @@
     h.skillCd = H.skillCd; h.swing = 0.3; h.lastAtk = s.t;
     if (s.style === 'melee') { // tourbillon autour du héros
       ev(s, 'skill', { kind: 'whirl', x: h.x, y: h.y, r: 95 });
-      for (const m of s.mobs) if (!m.dead && dist(h, m) <= 95 + m.r) damageMob(s, m, base * 2.2, {});
+      for (const m of s.mobs) if (hittable(m) && dist(h, m) <= 95 + m.r) damageMob(s, m, base * 2.2, { from: h });
       for (const hv of s.hives) if (!hv.broken && dist(h, hv) <= 95 + hv.r) hitHive(s, hv);
       for (const rb of s.rabbits) if (rabbitOut(rb) && dist(h, rb) <= 105) catchRabbit(s, rb);
     } else if (s.style === 'shot') { // volée de 3 projectiles en éventail
@@ -857,7 +914,7 @@
     } else { // explosion là où l'on vise
       const d = Math.min(300, Math.hypot(h.aimX - h.x, h.aimY - h.y)), x = h.x + Math.cos(h.face) * d, y = h.y + Math.sin(h.face) * d;
       ev(s, 'skill', { kind: 'nova', x, y, r: 95 });
-      for (const m of s.mobs) if (!m.dead && Math.hypot(m.x - x, m.y - y) <= 95 + m.r) damageMob(s, m, base * 2 * W.dmg, {});
+      for (const m of s.mobs) if (hittable(m) && Math.hypot(m.x - x, m.y - y) <= 95 + m.r) damageMob(s, m, base * 2 * W.dmg, { from: { x, y } });
       for (const hv of s.hives) if (!hv.broken && Math.hypot(hv.x - x, hv.y - y) <= 95 + hv.r) hitHive(s, hv);
       for (const rb of s.rabbits) if (rabbitOut(rb) && Math.hypot(rb.x - x, rb.y - y) <= 105) catchRabbit(s, rb);
     }
@@ -866,7 +923,7 @@
   function projFx(s, q, m) {
     if (q.freeze && !m.dead && Math.random() < q.freeze) { m.frozen = Math.max(m.frozen, 0.8); ev(s, 'status', { x: m.x, y: m.y - m.r * 2, s: '❄️' }); }
     if (q.burn && !m.dead) m.pdot = { k: 'burn', dps: q.dmg * q.burn, t: 2, acc: (m.pdot && m.pdot.acc) || 0 };
-    if (q.splash) for (const o of s.mobs) if (o !== m && !o.dead && Math.hypot(o.x - m.x, o.y - m.y) <= q.splash + o.r) damageMob(s, o, q.dmg * 0.5, {});
+    if (q.splash) for (const o of s.mobs) if (o !== m && hittable(o) && Math.hypot(o.x - m.x, o.y - m.y) <= q.splash + o.r) damageMob(s, o, q.dmg * 0.5, { from: m });
   }
 
   function stepMob(s, m, dt) {
@@ -874,18 +931,30 @@
     if (m.markT > 0 && (m.markT -= dt) <= 0) m.mark = 0;
     if (m.weakT > 0 && (m.weakT -= dt) <= 0) m.weak = 0;
     if (m.pdot) { m.pdot.t -= dt; m.pdot.acc = (m.pdot.acc || 0) + m.pdot.dps * dt; if (m.pdot.acc >= 1) { const n = Math.floor(m.pdot.acc); m.pdot.acc -= n; m.hp -= n; if (m.hp <= 0) { killMob(s, m); return; } } if (m.pdot.t <= 0) m.pdot = null; }
-    if (m.frozen > 0) { m.frozen -= dt; m.wind = 0; return; }
-    if (m.stun > 0) { m.stun -= dt; m.wind = 0; return; }
-    const h = s.hero, sp = m.speed * s.slow, fog = s.room.fog;
+    // renforts d'un soutien, ouverture du blindé, rage de l'enragé
+    if (m.hasteT > 0) m.hasteT -= dt;
+    if (m.buffCd > 0) m.buffCd -= dt;
+    if (m.shieldT > 0 && (m.shieldT -= dt) <= 0) m.shieldHp = 0;
+    if (m.openT > 0) m.openT -= dt;
+    if (m.beh === 'rage' && !m.rage && m.hp < m.max * BH.rage.at) { m.rage = true; ev(s, 'rage', { x: m.x, y: m.y - m.r * 2 }); }
+    if (m.frozen > 0 || m.stun > 0) {
+      if (m.frozen > 0) m.frozen -= dt; else m.stun -= dt;
+      m.wind = 0; m.burst = null;
+      if (m.cast && !m.boss) cancelCast(m); // un monstre gelé ou sonné perd sa capacité en cours
+      return;
+    }
+    const h = s.hero, sp = m.speed * s.slow * spdMul(m), fog = s.room.fog;
     if (!m.aggro) {
       // brouillard : les monstres voient moins loin ; héros caché dans un buisson : ils ne le voient pas
       const wakeR = fog ? Z.foret.fogWake : 280;
-      if (!s.hidden && (dist(m, h) < wakeR || m.hit > 0 || s.t >= m.wake + (fog ? 4 : 0))) { m.aggro = true; m.target = chooseTarget(s, m); ev(s, 'aggro', { x: m.x, y: m.y }); }
+      if (!s.hidden && (dist(m, h) < wakeR || m.hit > 0 || s.t >= m.wake + (fog ? 4 : 0))) { m.aggro = true; m.target = chooseTarget(s, m); m.face = Math.atan2(h.y - m.y, h.x - m.x); ev(s, 'aggro', { x: m.x, y: m.y }); }
       else { m.wander += dt; moveToward(m, m.home.x + Math.cos(m.wander * 0.7) * 40, m.home.y + Math.sin(m.wander * 0.9) * 30, sp * 0.25, dt); keepIn(s, m, m.r); return; }
     }
+    // capacité en cours (charge, bond, sous terre, téléportation…) : elle va au bout
+    if (m.cast && !m.boss) { behCast(s, m, dt); if (!m.dead) keepIn(s, m, m.r); return; }
     if ((m.retarget -= dt) <= 0) { m.retarget = 3; m.target = chooseTarget(s, m); }
     const tg = targetOf(s, m), d = dist(m, tg);
-    m.cdT -= dt;
+    m.cdT -= dt / cdMul(m);
     // héros caché dans un buisson : les monstres perdent sa trace (sauf s'ils sont tout près)
     if (s.hidden && tg === h && d > 75 && !m.boss) {
       if (!m.lost) m.lost = { x: h.x + (Math.random() - 0.5) * 160, y: h.y + (Math.random() - 0.5) * 120, t: 0 };
@@ -897,15 +966,38 @@
     m.lost = null;
     // capacités des gardiens (charge, onde de choc, salve, invocation)
     if (m.boss && bossAbility(s, m, dt, tg)) { keepIn(s, m, m.r); return; }
+    // tireur en rafale : les tirs suivants
+    if (m.burst && (m.burst.t -= dt) <= 0) {
+      ev(s, 'mobShoot', { x: m.x, y: m.y });
+      shoot(s, 'mob', m.x, m.y - m.r, tg.x, tg.y - 16, { speed: 240, range: 520, dmg: m.burst.dmg, kind: m.ranged, src: m });
+      if (--m.burst.n > 0) m.burst.t = SH.burst.gap; else m.burst = null;
+    }
+    // comportement du monstre : sa capacité est-elle prête ?
+    if (m.beh && behStart(s, m, dt, tg, d)) { keepIn(s, m, m.r); return; }
+    // blindé : il se tourne (lentement) vers sa cible ; on peut le contourner
+    if (m.beh === 'guard' && !(m.openT > 0)) m.face = turnTo(m.face, Math.atan2(tg.y - m.y, tg.x - m.x), BH.guard.turn * dt);
     const reach = m.r + (tg.r || 14) + 22;
     if (m.wind > 0) {
       m.wind -= dt;
       if (m.wind <= 0) {
         m.cdT = m.cd;
-        const dmg = m.dmg * (1 - (m.weak || 0));
-        if (m.ranged) { ev(s, 'mobShoot', { x: m.x, y: m.y }); shoot(s, 'mob', m.x, m.y - m.r, tg.x, tg.y - 16, { speed: 240, range: 520, dmg, kind: m.ranged, src: m }); }
-        else if (dist(m, tg) <= reach + 18) { if (tg === h) hurtHero(s, dmg, { mob: m }); else hurtPet(s, tg, dmg); m.act = 0.2; }
+        const dmg = mobDmg(m);
+        if (m.ranged) mobShot(s, m, tg, dmg);
+        else if (dist(m, tg) <= reach + 18) {
+          if (tg === h) hurtHero(s, dmg, { mob: m }); else hurtPet(s, tg, dmg);
+          m.act = 0.2;
+          if (m.beh === 'skirmish' && !m.dead) startRetreat(m, tg); // harceleur : il mord puis recule
+        }
       }
+    } else if (m.retreat) { // harceleur : il recule, puis revient par un autre côté
+      m.retreat.t -= dt;
+      moveToward(m, m.retreat.x, m.retreat.y, sp * 1.1, dt);
+      if (m.retreat.t <= 0) m.retreat = null;
+    } else if (m.beh === 'support' && hasAllies(s, m)) { // soutien : il garde ses distances (et tourne autour)
+      const K = BH.support.keep;
+      if (d < K - 30) moveToward(m, m.x + (m.x - tg.x), m.y + (m.y - tg.y), sp * BH.support.flee, dt); // il recule moins vite qu'il ne court : on le rattrape
+      else if (d > K + 80) moveToward(m, tg.x, tg.y, sp * 0.8, dt, K);
+      else { const a = Math.atan2(m.y - tg.y, m.x - tg.x) + 0.7 * dt * (m.i % 2 ? 1 : -1); moveToward(m, tg.x + Math.cos(a) * d, tg.y + Math.sin(a) * d, sp * 0.5, dt); }
     } else if (m.ranged) {
       if (d > 260) moveToward(m, tg.x, tg.y, sp, dt);
       else if (d < 150) moveToward(m, m.x + (m.x - tg.x), m.y + (m.y - tg.y), sp * 0.8, dt);
@@ -918,7 +1010,297 @@
     keepIn(s, m, m.r);
     // le héros n'est pas traversé
     const dh = dist(m, h), mm = m.r + h.r;
-    if (dh < mm && dh > 0.01) { m.x = h.x + ((m.x - h.x) / dh) * mm; m.y = h.y + ((m.y - h.y) / dh) * mm; }
+    if (dh < mm && dh > 0.01 && hittable(m)) { m.x = h.x + ((m.x - h.x) / dh) * mm; m.y = h.y + ((m.y - h.y) / dh) * mm; }
+  }
+
+  /* ============================== Comportements des monstres ============================== */
+  // (MINI.BEHAVIORS : charge, bond, explosion, division, bouclier, soutien, terrier, zones, tirs, harcèlement, rage, téléportation)
+  const PET_AREA = 0.5; // les familiers ne savent pas esquiver : ils prennent la moitié des dégâts de zone
+  const turnTo = (a, want, step) => a + clamp(Math.atan2(Math.sin(want - a), Math.cos(want - a)), -step, step);
+  // élite rapide, hâte d'un soutien, rage : vitesse, recharges, dégâts
+  const spdMul = (m) => (m.emod === 'rapide' ? EM.rapide.speed : 1) * (m.hasteT > 0 ? BH.support.haste : 1) * (m.rage ? BH.rage.speed : 1);
+  const cdMul = (m) => (m.emod === 'rapide' ? EM.rapide.cd : 1) * (m.hasteT > 0 ? 1 / BH.support.haste : 1) * (m.rage ? BH.rage.cd : 1);
+  const mobDmg = (m) => m.dmg * (1 - (m.weak || 0)) * (m.rage ? BH.rage.dmg : 1);
+  const hasAllies = (s, m) => s.mobs.some((o) => o !== m && !o.dead && !o.boss && o.beh !== 'support');
+  // un monstre déjà renforcé ne l'est pas de nouveau avant la fin de son renfort (+ buffCd) : plusieurs soutiens ne s'additionnent pas
+  const buffable = (o) => !o.dead && !o.boss && !(o.buffCd > 0);
+  // élite protectrice à côté : les monstres proches prennent moins de dégâts
+  function protectedBy(s, m) {
+    if (s.room.boss < 0 || s.room.type !== 'elite') return false;
+    for (const e of s.mobs) if (e !== m && !e.dead && e.emod === 'protecteur' && dist(e, m) <= EM.protecteur.r) return true;
+    return false;
+  }
+  function slowHero(s, k, t) {
+    const h = s.hero;
+    h.slowK = h.slowT > 0 ? Math.min(h.slowK, k) : k; h.slowT = Math.max(h.slowT, t);
+    ev(s, 'slowed', { x: h.x, y: h.y });
+  }
+  const heroSlow = (s) => (s.hero.slowT > 0 ? s.hero.slowK : 1) * (s.webbed ? BH.zone.web : 1);
+  // zone de dégâts au sol (bond, sortie de terre, explosion, bombe) : le héros (bouclier possible, roulade : évitée), les familiers,
+  // et les autres monstres si o.mobs (dégâts aux monstres)
+  function areaHit(s, src, x, y, r, dmg, o) {
+    const h = s.hero;
+    o = o || {};
+    if (Math.hypot(h.x - x, h.y - y) <= r + h.r * 0.5 && hurtHero(s, dmg, { mob: src, proj: true }) === 'hit' && o.slow) slowHero(s, o.slow[0], o.slow[1]);
+    for (const p of petsAlive(s)) if (Math.hypot(p.x - x, p.y - y) <= r + 8) hurtPet(s, p, dmg * PET_AREA);
+    if (o.mobs) for (const mm of s.mobs) if (mm !== src && hittable(mm) && Math.hypot(mm.x - x, mm.y - y) <= r + mm.r * 0.6) damageMob(s, mm, o.mobs, { env: 'boom' });
+  }
+  // attaque annoncée au sol : bombe lancée (x0, y0 : d'où elle part) ou zone qui va exploser ; puddle : flaque (ou toile) laissée
+  function addBlast(s, b) { b.T = b.t; s.blasts.push(b); }
+  function stepBlasts(s, dt) {
+    for (let i = s.blasts.length - 1; i >= 0; i--) {
+      const b = s.blasts[i];
+      if ((b.t -= dt) > 0) continue;
+      s.blasts.splice(i, 1);
+      if (b.dmg > 0) areaHit(s, b.src, b.x, b.y, b.r, b.dmg, {});
+      if (b.puddle) addHazard(s, { x: b.x, y: b.y, r: b.puddle.r, life: b.puddle.life, el: b.el, dps: b.puddle.dps, web: !!b.puddle.web });
+      ev(s, 'blast', { x: b.x, y: b.y, r: b.r, el: b.el });
+      if (s.dead) return;
+    }
+  }
+  // flaques (feu, poison, lave) : dégâts tant qu'on reste dedans ; toiles : ralentissent
+  function addHazard(s, z) { z.T = z.life; s.hazards.push(z); if (s.hazards.length > 40) s.hazards.shift(); }
+  function stepHazards(s, dt) {
+    const h = s.hero;
+    let dps = 0, el = null;
+    s.webbed = false;
+    for (let i = s.hazards.length - 1; i >= 0; i--) {
+      const z = s.hazards[i];
+      if ((z.life -= dt) <= 0) { s.hazards.splice(i, 1); continue; }
+      if (h.invT > 0 || Math.hypot(h.x - z.x, h.y - z.y) > z.r) continue;
+      if (z.web) s.webbed = true;
+      else if (z.dps > dps) { dps = z.dps; el = z.el; }
+    }
+    if (dps <= 0) { s.hzAcc = 0; return; }
+    s.hzAcc += dps * dt;
+    if ((s.hzTick -= dt) > 0 || s.hzAcc < 1) return;
+    s.hzTick = 0.5;
+    const k = Math.floor(s.hzAcc);
+    s.hzAcc -= k;
+    envHurt(s, k, { kind: el });
+  }
+  function cancelCast(m) { m.cast = null; m.air = false; m.z = 0; m.under = false; m.phase = false; }
+  // période de la capacité d'un monstre ([min, max] secondes) ou null (déclenchée autrement)
+  function everyOf(m) {
+    if (m.beh === 'shooter') { const S = SH[(MINI.MOB_BEHAVIOR[m.type] || {}).sh]; return S && S.every ? S.every : null; }
+    const B = BH[m.beh];
+    return B && B.every ? B.every : null;
+  }
+  // lance la capacité du monstre si elle est prête ; renvoie true s'il ne fait rien d'autre ce pas-ci
+  function behStart(s, m, dt, tg, d) {
+    const b = m.beh, B = BH[b], E = MINI.MOB_BEHAVIOR[m.type] || {}, every = everyOf(m), h = s.hero;
+    if (every) {
+      if (m.bt === undefined) m.bt = rnd2(every) * (0.35 + Math.random() * 0.4);
+      m.bt -= dt / cdMul(m);
+      if (m.bt > 0 || m.wind > 0) return false;
+    } else if (m.bt > 0) { m.bt -= dt; return false; }
+    switch (b) {
+      case 'charge': {
+        if (d < B.range[0] || d > B.range[1]) return false;
+        m.cast = { kind: 'charge', phase: 0, t: B.warn * (E.dive ? 0.7 : 1), a: Math.atan2(tg.y - m.y, tg.x - m.x), len: E.dive ? Math.min(B.len, d + 70) : B.len, w: m.r + 6, fire: E.el === 'fire', dive: !!E.dive };
+        break;
+      }
+      case 'leap': {
+        if (d < B.range[0] || d > B.range[1]) return false;
+        m.cast = { kind: 'leap', phase: 0, t: B.warn, x: clamp(tg.x, IN.x0 + 10, IN.x1 - 10), y: clamp(tg.y, IN.y0 + 10, IN.y1 - 10), r: B.r, el: E.el || null };
+        break;
+      }
+      case 'bomb':
+        if (d > B.trigger) return false;
+        m.cast = { kind: 'fuse', t: B.fuse, r: B.r };
+        if (m.elite) m.bt = 3.5; // l'élite regonfle, puis recommence
+        break;
+      case 'guard':
+        if (d < B.range[0] || d > B.range[1]) return false;
+        m.cast = { kind: 'cone', t: B.warn, a: m.face, len: B.len, half: B.half };
+        break;
+      case 'support':
+        if (!hasAllies(s, m) || !s.mobs.some((o) => o !== m && buffable(o) && dist(o, m) <= B.r)) { m.bt = 1; return false; }
+        m.cast = { kind: 'buff', t: B.cast, buff: E.buff };
+        break;
+      case 'burrow':
+        if (d > 420) return false;
+        m.cast = { kind: 'dig', phase: 0, t: 0.35 };
+        break;
+      case 'zone': {
+        if (d > 440) return false;
+        if (E.el === 'lava') { // l'élémentaire fait jaillir la lave sous sa cible et autour
+          const L = B.lava;
+          for (let k = 0; k < L.n; k++) {
+            const a = Math.random() * Math.PI * 2, r = k === 0 ? 0 : L.spread * (0.6 + Math.random() * 0.6);
+            addBlast(s, { x: clamp(tg.x + Math.cos(a) * r, IN.x0, IN.x1), y: clamp(tg.y + Math.sin(a) * r * 0.75, IN.y0, IN.y1), r: L.r, t: L.warn + k * 0.18,
+              dmg: m.dmg * L.dmg, src: m, el: 'lava', puddle: { r: L.r, life: L.life, dps: B.dps * m.dmg } });
+          }
+          m.cast = { kind: 'channel', t: 0.6 };
+        } else { // boule de feu ou toile lancée sur la cible
+          const web = E.el === 'web', r = web ? B.r + 10 : B.r;
+          addBlast(s, { x: tg.x, y: tg.y, x0: m.x, y0: m.y - m.r * 1.5, r, t: B.warn, dmg: web ? 0 : m.dmg * B.hit, src: m, el: E.el,
+            puddle: { r: web ? r : Math.round(r * B.pool), life: web ? B.life + 1.5 : B.life, dps: web ? 0 : B.dps * m.dmg, web } });
+          m.cast = { kind: 'throw', t: 0.35 };
+        }
+        break;
+      }
+      case 'shooter': {
+        if (d > 460) return false;
+        const S = SH[E.sh];
+        if (E.sh === 'cross') m.cast = { kind: 'cross', t: S.warn, a: Math.random() < 0.5 ? 0 : Math.PI / 4 };
+        else if (E.sh === 'beam') m.cast = { kind: 'beam', t: S.warn, a: Math.atan2(tg.y - m.y, tg.x - m.x), len: S.len, w: S.w };
+        else return false;
+        break;
+      }
+      case 'blink': { // disparaît, et réapparaît près de sa cible (une lueur annonce où)
+        if (d > 520) return false;
+        let to = null;
+        for (let k = 0; k < 10 && !to; k++) {
+          const a = Math.random() * Math.PI * 2, r = rnd2(B.dist), x = tg.x + Math.cos(a) * r, y = tg.y + Math.sin(a) * r * 0.8;
+          if (x > IN.x0 + 20 && x < IN.x1 - 20 && y > IN.y0 + 20 && y < IN.y1 - 20) to = { x, y };
+        }
+        if (!to) return false;
+        ev(s, 'blinkOut', { x: m.x, y: m.y });
+        m.cast = { kind: 'blink', t: B.warn, x: to.x, y: to.y }; m.phase = true;
+        break;
+      }
+      default: return false;
+    }
+    if (every) m.bt = rnd2(every);
+    m.wind = 0;
+    m.cast.T = m.cast.t;
+    ev(s, 'telegraph', { kind: m.cast.kind, x: m.x, y: m.y, mob: true });
+    return true;
+  }
+  // capacité en cours d'un monstre
+  function behCast(s, m, dt) {
+    const c = m.cast, h = s.hero, B = BH[m.beh];
+    c.t -= dt;
+    switch (c.kind) {
+      case 'charge': { // il fonce tout droit ; contre un mur (ou un obstacle) il reste sonné
+        if (c.phase === 0) { if (c.t <= 0) { c.phase = 1; c.t = c.len / B.speed; c.hitH = false; c.hitP = []; c.trail = 0; ev(s, 'dash', { x: m.x, y: m.y, a: c.a }); } return; }
+        const step = B.speed * dt;
+        m.x += Math.cos(c.a) * step; m.y += Math.sin(c.a) * step;
+        const bx = m.x, by = m.y;
+        keepIn(s, m, m.r);
+        const bump = Math.hypot(m.x - bx, m.y - by) > 2;
+        if (c.fire && (c.trail += step) >= B.trail) { c.trail = 0; addHazard(s, { x: m.x, y: m.y, r: 26, life: 2.6, el: 'fire', dps: BH.zone.dps * m.dmg }); }
+        if (!c.hitH && Math.hypot(h.x - m.x, h.y - m.y) < m.r + h.r + 6) { c.hitH = true; hurtHero(s, mobDmg(m) * B.dmg, { mob: m }); }
+        for (const p of petsAlive(s)) if (!c.hitP.includes(p.idx) && dist(m, p) < m.r + 16) { c.hitP.push(p.idx); hurtPet(s, p, mobDmg(m) * B.dmg * PET_AREA); }
+        if (m.dead) return; // parade parfaite fatale
+        if (bump && !c.dive) { m.cast = null; m.stun = B.wallStun; ev(s, 'wallHit', { x: m.x, y: m.y }); }
+        else if (c.t <= 0 || bump) { m.cast = null; m.cdT = Math.max(m.cdT, 0.5); }
+        return;
+      }
+      case 'leap': { // il s'accroupit, bondit, et retombe sur la zone marquée
+        if (c.phase === 0) { if (c.T - c.t >= 0.2) { c.phase = 1; m.air = true; c.fx = m.x; c.fy = m.y; c.fl = Math.max(0.1, c.t); } return; }
+        const k = clamp(1 - c.t / c.fl, 0, 1);
+        m.x = c.fx + (c.x - c.fx) * k; m.y = c.fy + (c.y - c.fy) * k; m.z = Math.sin(k * Math.PI) * 70;
+        if (c.t > 0) return;
+        cancelCast(m); m.x = c.x; m.y = c.y;
+        areaHit(s, m, c.x, c.y, c.r, mobDmg(m) * B.dmg, { slow: c.el === 'frost' ? B.slow : null });
+        if (c.el === 'poison') addHazard(s, { x: c.x, y: c.y, r: B.puddle, life: BH.zone.life, el: 'poison', dps: BH.zone.dps * m.dmg });
+        ev(s, 'land', { x: c.x, y: c.y, r: c.r, el: c.el });
+        m.cdT = Math.max(m.cdT, 0.6);
+        return;
+      }
+      case 'fuse': { // il gonfle… et explose (les monstres autour aussi en prennent)
+        if (c.t > 0) return;
+        m.cast = null;
+        areaHit(s, m, m.x, m.y, c.r, mobDmg(m) * B.dmg, { mobs: m.dmg * B.mobDmg });
+        ev(s, 'boom', { x: m.x, y: m.y, r: c.r });
+        if (m.dead) return;
+        if (m.elite) { m.stun = 1.2; return; } // l'élite y survit
+        m.dead = true; m.hp = 0; s.boom.add(m.i); // ni butin ni XP : il s'est fait exploser tout seul
+        return;
+      }
+      case 'cone': { // grosse frappe devant lui, puis il reste exposé
+        if (c.t > 0) return;
+        m.cast = null; m.openT = B.open; m.act = 0.3;
+        if (Math.hypot(h.x - m.x, h.y - m.y) <= c.len + h.r * 0.5 && angDiff(Math.atan2(h.y - m.y, h.x - m.x), c.a) <= c.half) hurtHero(s, mobDmg(m) * B.dmg, { mob: m, proj: true });
+        for (const p of petsAlive(s)) if (dist(m, p) <= c.len && angDiff(Math.atan2(p.y - m.y, p.x - m.x), c.a) <= c.half) hurtPet(s, p, mobDmg(m) * B.dmg * PET_AREA);
+        ev(s, 'cone', { x: m.x, y: m.y, a: c.a, len: c.len, half: c.half });
+        return;
+      }
+      case 'buff': { // le soutien renforce les monstres autour de lui (lui compris ; jamais un gardien)
+        if (c.t > 0) return;
+        m.cast = null;
+        const to = [];
+        for (const o of s.mobs) {
+          if (!buffable(o) || dist(o, m) > B.r) continue;
+          if (c.buff === 'haste') o.hasteT = B.dur; else { o.shieldHp = Math.round(o.max * B.shield); o.shieldT = B.dur; }
+          o.buffCd = B.dur + B.again;
+          to.push([Math.round(o.x), Math.round(o.y)]);
+        }
+        ev(s, 'buff', { x: m.x, y: m.y, kind: c.buff, to });
+        return;
+      }
+      case 'dig': { // il creuse, file sous terre vers sa cible, puis ressort (le sol tremble avant)
+        if (c.phase === 0) { if (c.t <= 0) { c.phase = 1; c.t = B.travel; m.under = true; ev(s, 'dig', { x: m.x, y: m.y }); } return; }
+        if (c.phase === 1) {
+          const tg = targetOf(s, m);
+          moveToward(m, tg.x, tg.y, m.speed * 1.25 * spdMul(m) * s.slow, dt, 6);
+          if (c.t <= 0 || dist(m, tg) < 12) { c.phase = 2; c.t = c.T2 = B.warn; c.x = m.x; c.y = m.y; c.r = B.r; ev(s, 'telegraph', { kind: 'erupt', x: m.x, y: m.y, mob: true }); }
+          return;
+        }
+        if (c.t > 0) return;
+        cancelCast(m); m.stun = B.out;
+        areaHit(s, m, m.x, m.y, B.r, mobDmg(m) * B.dmg, {});
+        ev(s, 'erupt', { x: m.x, y: m.y, r: B.r });
+        return;
+      }
+      case 'beam': { // la sentinelle suit sa cible, se fige, puis frappe toute la ligne
+        const S = SH.beam;
+        if (c.t > S.lock) { const tg = targetOf(s, m); c.a = turnTo(c.a, Math.atan2(tg.y - m.y, tg.x - m.x), 1.6 * dt); return; }
+        if (c.t > 0) return;
+        m.cast = null; m.act = 0.3; m.cdT = Math.max(m.cdT, 0.8);
+        const onLine = (u, rr) => { const dx = u.x - m.x, dy = u.y - m.y, al = dx * Math.cos(c.a) + dy * Math.sin(c.a); return al > 0 && al < c.len && Math.abs(-dx * Math.sin(c.a) + dy * Math.cos(c.a)) < c.w / 2 + rr; };
+        if (onLine(h, h.r * 0.6) && hurtHero(s, mobDmg(m) * S.dmg, { mob: m, proj: true }) === 'hit') slowHero(s, S.slow[0], S.slow[1]);
+        for (const p of petsAlive(s)) if (onLine(p, 8)) hurtPet(s, p, mobDmg(m) * S.dmg * PET_AREA);
+        ev(s, 'beam', { x: m.x, y: m.y, a: c.a, len: c.len, w: c.w });
+        return;
+      }
+      case 'cross': { // 4 tirs en croix (ou en X)
+        if (c.t > 0) return;
+        m.cast = null; m.act = 0.2;
+        const S = SH.cross;
+        ev(s, 'mobShoot', { x: m.x, y: m.y });
+        for (let k = 0; k < 4; k++) { const a = c.a + (k * Math.PI) / 2; shoot(s, 'mob', m.x, m.y - m.r, m.x + Math.cos(a) * 100, m.y - m.r + Math.sin(a) * 100, { speed: S.speed, range: 560, dmg: mobDmg(m) * S.dmg, kind: m.ranged || 'frost', src: m }); }
+        return;
+      }
+      case 'blink': { // il réapparaît… et tire aussitôt en éventail
+        if (c.t > 0) return;
+        cancelCast(m); m.x = c.x; m.y = c.y;
+        ev(s, 'blink', { x: m.x, y: m.y });
+        fanShot(s, m, targetOf(s, m), SH.fan.n, SH.fan.spread, mobDmg(m) * B.dmg);
+        m.cdT = m.cd;
+        return;
+      }
+      default: // lancer, incantation : une courte pose
+        if (c.t <= 0) m.cast = null;
+    }
+  }
+  // tir d'un monstre à distance (le tireur a sa façon : bombe, éventail, rafale)
+  function mobShot(s, m, tg, dmg) {
+    const sh = m.beh === 'shooter' ? (MINI.MOB_BEHAVIOR[m.type] || {}).sh : null;
+    if (sh === 'lob') { // bombe lancée en cloche : elle tombe là où était la cible (zone marquée)
+      const L = SH.lob;
+      ev(s, 'mobShoot', { x: m.x, y: m.y, lob: true });
+      addBlast(s, { x: clamp(tg.x, IN.x0, IN.x1), y: clamp(tg.y, IN.y0, IN.y1), x0: m.x, y0: m.y - m.r * 1.6, r: L.r, t: L.flight, dmg: dmg * L.dmg, src: m, el: 'bomb' });
+      m.act = 0.25;
+      return;
+    }
+    if (sh === 'fan') { fanShot(s, m, tg, SH.fan.n, SH.fan.spread, dmg * SH.fan.dmg); return; }
+    ev(s, 'mobShoot', { x: m.x, y: m.y });
+    const k = sh === 'burst' ? SH.burst.dmg : 1;
+    shoot(s, 'mob', m.x, m.y - m.r, tg.x, tg.y - 16, { speed: 240, range: 520, dmg: dmg * k, kind: m.ranged, src: m });
+    if (sh === 'burst') m.burst = { n: SH.burst.n - 1, t: SH.burst.gap, dmg: dmg * k };
+  }
+  function fanShot(s, m, tg, n, spread, dmg) {
+    ev(s, 'mobShoot', { x: m.x, y: m.y });
+    const y0 = m.y - m.r, base = Math.atan2(tg.y - 16 - y0, tg.x - m.x);
+    for (let k = 0; k < n; k++) { const a = base + (k - (n - 1) / 2) * spread; shoot(s, 'mob', m.x, y0, m.x + Math.cos(a) * 100, y0 + Math.sin(a) * 100, { speed: 240, range: 520, dmg, kind: m.ranged || 'fire', src: m }); }
+  }
+  // harceleur : après sa morsure, il recule vers un autre côté de sa cible
+  function startRetreat(m, tg) {
+    const B = BH.skirmish, a = Math.atan2(m.y - tg.y, m.x - tg.x) + (Math.random() < 0.5 ? -1 : 1) * (0.9 + Math.random() * 0.8), r = rnd2(B.back);
+    m.retreat = { x: clamp(tg.x + Math.cos(a) * r, IN.x0 + 20, IN.x1 - 20), y: clamp(tg.y + Math.sin(a) * r, IN.y0 + 20, IN.y1 - 20), t: rnd2(B.rest) };
   }
   // renvoie true si le gardien est occupé par une capacité
   function bossAbility(s, m, dt, tg) {
@@ -963,7 +1345,7 @@
     const h = s.hero;
     // cible : le monstre éveillé le plus proche du héros
     let tg = null, bd = 240;
-    for (const m of s.mobs) if (!m.dead && m.aggro) { const d = dist(m, h); if (d < bd) { bd = d; tg = m; } }
+    for (const m of s.mobs) if (hittable(m) && m.aggro) { const d = dist(m, h); if (d < bd) { bd = d; tg = m; } }
     const fx = p.fx;
     const spot = { x: h.x - Math.cos(h.face) * (40 + p.idx * 34) + (p.idx ? 18 : -18), y: h.y - Math.sin(h.face) * (40 + p.idx * 34) + 12 };
     if (tg && (fx.bite || fx.poison || fx.burn || fx.mark || fx.weaken || fx.freeze || fx.stun)) {
@@ -977,7 +1359,7 @@
       }
     } else moveToward(p, spot.x, spot.y, 200, dt, 14);
     // frappe de zone
-    if (fx.aoe && (p.aoeT -= dt) <= 0) { p.aoeT = 3; let any = false; for (const m of s.mobs) if (!m.dead && dist(p, m) < 120) { any = true; damageMob(s, m, heroDmg(s) * fx.aoe, { pet: true }); } if (any) ev(s, 'petAoe', { x: p.x, y: p.y, r: 120 }); }
+    if (fx.aoe && (p.aoeT -= dt) <= 0) { p.aoeT = 3; let any = false; for (const m of s.mobs) if (hittable(m) && dist(p, m) < 120) { any = true; damageMob(s, m, heroDmg(s) * fx.aoe, { pet: true, from: p }); } if (any) ev(s, 'petAoe', { x: p.x, y: p.y, r: 120 }); }
     // soin du héros
     if (fx.heal && (p.healT -= dt) <= 0) { p.healT = 4; if (h.hp < h.max) { const n = Math.max(1, Math.round(h.max * fx.heal)); h.hp = Math.min(h.max, h.hp + n); ev(s, 'petHeal', { x: h.x, y: h.y, n }); } }
     // récolte automatique (écureuil, mulot) : pas sur le point que le héros est en train de récolter
@@ -989,10 +1371,10 @@
     keepIn(s, p, 12);
   }
   function petHit(s, p, m) {
-    if (m.dead) return;
+    if (!hittable(m)) return;
     const fx = p.fx, base = heroDmg(s);
     if (fx.mark) { m.mark = Math.max(m.mark || 0, fx.mark); m.markT = 4; }
-    if (fx.bite) damageMob(s, m, base * fx.bite, { pet: true });
+    if (fx.bite) damageMob(s, m, base * fx.bite, { pet: true, from: p });
     if (m.dead) return;
     if (fx.poison || fx.burn) m.pdot = { k: fx.burn ? 'burn' : 'poison', dps: base * (fx.poison || fx.burn), t: 2 };
     if (fx.weaken) { m.weak = Math.max(m.weak || 0, fx.weaken); m.weakT = 4; }
@@ -1011,9 +1393,9 @@
           if (!done) for (const rb of s.rabbits) if (rabbitOut(rb) && Math.hypot(rb.x - q.x, rb.y - 8 - q.y) < 14 + q.r) { catchRabbit(s, rb); done = true; break; }
         }
         if (!done) for (const m of s.mobs) {
-          if (m.dead || (q.hits && q.hits.includes(m.i)) || Math.hypot(m.x - q.x, m.y - m.r - q.y) > m.r + q.r) continue;
+          if (!hittable(m) || (q.hits && q.hits.includes(m.i)) || Math.hypot(m.x - q.x, m.y - m.r - q.y) > m.r + q.r) continue;
           if (q.owner === 'pet') { petHit(s, q.pet, m); done = true; break; }
-          damageMob(s, m, q.dmg, { crit: q.crit, parry: q.reflected });
+          damageMob(s, m, q.dmg, { crit: q.crit, parry: q.reflected, from: { x: q.x - q.vx, y: q.y - q.vy } });
           projFx(s, q, m);
           if (q.pierce > 0) { q.pierce--; (q.hits || (q.hits = [])).push(m.i); continue; } // carreau qui traverse
           done = true; break;
@@ -1080,7 +1462,7 @@
         s.rocks.splice(i, 1);
         ev(s, 'rock', { x: r.x, y: r.y, r: r.r });
         if (Math.hypot(h.x - r.x, h.y - r.y) <= r.r + h.r * 0.5) envHurt(s, RK.hero * h.max, { kind: 'rock' });
-        for (const m of s.mobs) if (!m.dead && Math.hypot(m.x - r.x, m.y - r.y) <= r.r + m.r * 0.6) { damageMob(s, m, heroDmg(s) * RK.mob, { env: 'rock' }); if (!m.dead) m.stun = Math.max(m.stun, RK.stun); }
+        for (const m of s.mobs) if (hittable(m) && Math.hypot(m.x - r.x, m.y - r.y) <= r.r + m.r * 0.6) { damageMob(s, m, heroDmg(s) * RK.mob, { env: 'rock' }); if (!m.dead) m.stun = Math.max(m.stun, RK.stun); }
         if (s.dead) return;
       }
     }
@@ -1102,7 +1484,7 @@
         if (s.dead) return;
         continue;
       }
-      for (const m of s.mobs) if (!m.dead && Math.hypot(m.x - tp.x, m.y - tp.y) < 18 + m.r * 0.4) {
+      for (const m of s.mobs) if (hittable(m) && Math.hypot(m.x - tp.x, m.y - tp.y) < 18 + m.r * 0.4) {
         tp.armed = false;
         ev(s, 'trap', { x: tp.x, y: tp.y });
         damageMob(s, m, heroDmg(s) * TR.mob, { env: 'trap' });
@@ -1130,7 +1512,7 @@
         if ((w.tick -= dt) > 0) continue;
         w.tick = SW.every;
         if (Math.hypot(w.x - h.x, w.y - h.y + 10) < SW.r) envHurt(s, SW.hero * h.max, { kind: 'sting' });
-        for (const m of s.mobs) if (!m.dead && Math.hypot(w.x - m.x, w.y - m.y) < SW.r + m.r) damageMob(s, m, heroDmg(s) * SW.mob, { env: 'sting' });
+        for (const m of s.mobs) if (hittable(m) && Math.hypot(w.x - m.x, w.y - m.y) < SW.r + m.r) damageMob(s, m, heroDmg(s) * SW.mob, { env: 'sting' });
         if (s.dead) return;
       }
       s.swarms = s.swarms.filter((w) => w.t > 0);
@@ -1197,6 +1579,7 @@
   const nearMerchant = (s) => !!(s.room.merchant && dist(s.hero, s.room.merchant) < 90);
 
   return { roomType, sidesFor, genRoom, mobStats, bagCap, cartCap, hasPocket, carrySlots, addRes, resRoom, addTrophy, takeRes, takeTrophies, moveSlot, moveAll, totals, deathSplit,
-    heroStyle, weaponFromClass, createSim, stepSim, startMobs, reinfAfter, nearCart, nearMerchant, startMobsLeft, openExit, SLOT, REINF0, WRATH0, reinfSpec, wrathSpec, wrathNeed, mobAt,
+    heroStyle, weaponFromClass, createSim, stepSim, startMobs, reinfAfter, nearCart, nearMerchant, startMobsLeft, openExit, SLOT, REINF0, WRATH0, SPLIT0, reinfSpec, wrathSpec, wrathNeed, mobAt,
+    splitSpec, splitParent, hittable,
     cartsAt, BERRY_SLOTS, mineCursor, fallAngle, harvestScore, startHarvest, finishHarvest, heroHidden };
 });

@@ -158,7 +158,7 @@ test('zones : génération — particularités de chaque zone, salles d’évén
 test('zones : dangers — éboulement (héros et monstres), piège de chasseur, essaim de la ruche, wagonnet, manque d’air ; lapin voleur', () => {
   // éboulement : une ombre, puis la pierre blesse le héros et les monstres dessous
   let s = arena('mine', null, { rocks: true });
-  s.mobs.push({ ...mobAt('gobelin', 520, 300), home: { x: 520, y: 300 }, aggro: false, wake: 99, cdT: 9, wind: 0, target: -1, retarget: 9, frozen: 0, stun: 0, mark: 0, markT: 0, weak: 0, weakT: 0, pdot: null, dead: false, hit: 0, wander: 0, abilT: {}, act: null });
+  s.mobs.push({ ...mobAt('gelee_caverne', 520, 300), home: { x: 520, y: 300 }, aggro: false, wake: 99, cdT: 9, wind: 0, target: -1, retarget: 9, frozen: 0, stun: 0, mark: 0, markT: 0, weak: 0, weakT: 0, pdot: null, dead: false, hit: 0, wander: 0, abilT: {}, act: null });
   s.rockT = 0;
   X.stepSim(s, 0.05, {});
   assert.ok(s.rocks.length >= 1 && s.rocks[0].t > 1, 'une ombre annonce la chute');
@@ -303,7 +303,7 @@ test('armes d’expédition : épée pour tous, fabrication, déblocage par reco
   assert.strictEqual(run.weapon, 'arc');
   assert.throws(() => mini.setWeapon(u, 'dagues'), /pendant une expédition/);
   // la simulation : l'arc tire (60 % des dégâts), l'épée frappe en arc, le marteau étourdit parfois
-  const R = { mode: 'mine', room: 1, type: 'normal', tier: 0, seed: 1, decor: 0, sub: 0, entry: { x: 480, y: 300, side: null }, exit: { kind: 'hole', x: 820, y: 480, r: 30 }, fountain: null, nodes: [], mobs: [mobAt('gobelin', 540, 300)], exitDelay: 10, boss: -1 };
+  const R = { mode: 'mine', room: 1, type: 'normal', tier: 0, seed: 1, decor: 0, sub: 0, entry: { x: 480, y: 300, side: null }, exit: { kind: 'hole', x: 820, y: 480, r: 30 }, fountain: null, nodes: [], mobs: [mobAt('gelee_caverne', 540, 300)], exitDelay: 10, boss: -1 }; // un monstre au corps à corps (le gobelin lance des bombes de loin)
   const sim = (weapon) => X.createSim({ room: R, weapon, hp: 100, max: 100, dmg: 10, crit: 0, armor: 0, shield: 20, pets: [], potions: 0, bag: [], bagCap: 5, cart: null });
   const a = sim('arc');
   for (let i = 0; i < 10; i++) X.stepSim(a, 0.05, { attack: true, ax: 540, ay: 300 });

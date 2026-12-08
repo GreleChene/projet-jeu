@@ -2,12 +2,15 @@
 /*
  * Mini-jeux en temps réel : un bot joue des expéditions complètes (moteur shared/expedition.js + serveur server/mini.js)
  * et mesure la salle atteinte, les morts, ce qui est rapporté (ressources, butins) et la durée.
- *   node tools/sim/minijeux.js [--mode=mine|foret|champ|tous] [--n=30] [--arme=epee] [--parade=0.4] [--adresse=0.6]
- *                              [--rapide] [--familiers=k_loup,araignee:3] [--rentrer=15] [--defi[=AAAA-MM-JJ]]
+ *   node tools/sim/minijeux.js [--mode=mine|foret|champ|tous] [--n=30] [--arme=epee] [--parade=0.4] [--adresse=0.6] [--esquive=0.7]
+ *                              [--rapide] [--familiers=k_loup,araignee:3] [--rentrer=15] [--palier=0.5,1] [--defi[=AAAA-MM-JJ]]
+ * --palier : niveaux d'amélioration joués (part du maximum ; 0, 0,25, 0,5, 0,75 et 1 par défaut).
  * --defi : défis du jour (server/daily.js) — N jours à partir de la date donnée (aujourd'hui par défaut), chacun avec son
  *   zone, son arme, son héros imposé et sa contrainte ; repère : un joueur moyen atteint ≈ salles 8-15, la mort reste probable.
- * Le bot : se bat contre le monstre le plus proche (compétence dès qu'elle est prête), lève le bouclier au bon moment,
- * roule (Espace) pour esquiver les attaques annoncées des gardiens ou quand ses PV sont bas,
+ * Le bot : se bat contre le monstre le plus proche (un soutien d'abord ; un blindé, il le contourne ; compétence dès qu'elle
+ * est prête), lève le bouclier au bon moment, roule (Espace) pour esquiver les attaques annoncées des gardiens ou quand ses PV
+ * sont bas, sort des zones annoncées des monstres (bond, explosion, bombe, cône, charge, rayon, sortie de terre) avec la
+ * probabilité --esquive (tirée une fois par attaque) et ne reste pas dans les flaques,
  * avec une probabilité --parade (habileté du joueur) ; récolte en jouant aux mini-jeux de récolte avec l'habileté --adresse
  * quand aucun monstre éveillé n'est tout près, et lâche la récolte (Espace) si un monstre, un tir, un éboulement ou un essaim
  * arrive (--rapide : réglage « récolte rapide », sans mini-jeu) ; vide le sac dans le seau, renvoie le seau presque plein,
@@ -23,6 +26,7 @@ const { args } = require('./lib');
 const A = args();
 const MODES = !A.mode || A.mode === 'tous' ? Object.keys(GD.MINI.MODES) : [A.mode];
 const N = Number(A.n || 30), PARRY = A.parade === undefined ? 0.4 : Number(A.parade), SKILL = A.adresse === undefined ? 0.6 : Number(A.adresse);
+const DODGE = A.esquive === undefined ? 0.7 : Number(A.esquive); // chance de voir (et d'esquiver) une attaque annoncée d'un monstre
 const WEAPON = A.arme || (A.classe ? X.weaponFromClass(A.classe) : 'epee'), FAST = !!A.rapide;
 const HOME_AT = A.rentrer ? Number(A.rentrer) : Infinity;
 const PETS = A.familiers ? String(A.familiers).split(',') : [];
@@ -51,7 +55,7 @@ function expedition(mode, tier, D) {
   const run = D ? mini.start(u, null, {}, { now, daily: { ...D.mini, day: D.day } }) : mini.start(u, mode, {}, { now });
   const st = { deposits: 0, sends: 0, parries: 0, hurt: 0, roomTime: 0, games: 0, quality: 0, felled: 0, wrath: 0, events: 0, trades: 0, rabbits: 0, rocks: 0 };
   let s = null, roomNo = 0;
-  const report = () => ({ k: [...s.killed], ops: s.ops.splice(0), hp: Math.round(s.hero.hp), tk: Math.round(s.taken || 0), pets: s.pets.map((p) => Math.max(0, Math.round(p.hp))), zc: { ...s.zc } });
+  const report = () => ({ k: [...s.killed], x: [...s.boom], ops: s.ops.splice(0), hp: Math.round(s.hero.hp), tk: Math.round(s.taken || 0), pets: s.pets.map((p) => Math.max(0, Math.round(p.hp))), zc: { ...s.zc } });
   const act = (action, extra) => mini.act(u, { action, report: report(), ...(extra || {}) }, { now, grantXp: () => 0 });
   // salle simulée à partir de l'état du serveur (comme la page)
   function build() {
@@ -59,7 +63,7 @@ function expedition(mode, tier, D) {
     s = X.createSim({ room, weapon: run.weapon, tool: run.tool, hvSkip: FAST, hp: run.hp, max: run.max, dmg: run.dmg, crit: run.crit, armor: run.armor, shield: run.shield, speed: run.speed, haste: run.haste, stamina: run.stamina,
       buff: { dmg: run.buff.dmg, crit: run.buff.crit }, pets: clone(run.pets), potions: run.potions, bag: clone(run.bag), bagCap: X.bagCap(run.up || u.mini.up, run.pets),
       cart: { items: clone(run.cart.items), cap: X.cartCap(run.up || u.mini.up), here: !run.cart.back, skin: run.cart.skin },
-      killed: run.cur.killed, harv: run.cur.harv, picked: run.cur.picked, extra: run.cur.extra, rewardDone: run.cur.reward === 'done' });
+      killed: run.cur.killed, boom: run.cur.boom, harv: run.cur.harv, picked: run.cur.picked, extra: run.cur.extra, rewardDone: run.cur.reward === 'done' });
     roomNo = run.room;
     if (room.event) st.events++;
     // marchand perdu : un échange utile s'il est abordable (le serveur fait foi)
@@ -158,10 +162,12 @@ function decide(s) {
   // récolte en cours : on joue au mini-jeu (la forêt : l'arbre tombe sur le monstre le plus proche) ;
   // un monstre qui arrive, un tir, un éboulement ou un essaim : on lâche tout (Espace) en roulant à l'écart
   if (s.hv) {
-    const threat = s.mobs.find((m) => !m.dead && m.aggro && dist(m, h) < m.r + h.r + 70)
+    const threat = s.mobs.find((m) => X.hittable(m) && m.aggro && dist(m, h) < m.r + h.r + 70)
       || s.projs.find((q) => q.owner === 'mob' && Math.hypot(q.x - h.x, q.y - h.y + 16) < 90)
       || s.rocks.find((r) => Math.hypot(h.x - r.x, h.y - r.y) < r.r + h.r + 12) || s.swarms.find((w) => Math.hypot(w.x - h.x, w.y - h.y) < 90);
     if (threat) { const a = Math.atan2(h.y - threat.y, h.x - threat.x) || 0; inp.mx = Math.cos(a); inp.my = Math.sin(a); inp.roll = true; return inp; }
+    const esc = escape(s); // une attaque annoncée (ou une flaque) sous ses pieds : il lâche tout
+    if (esc) { inp.mx = esc.mx; inp.my = esc.my; inp.roll = true; return inp; }
     inp.hv = harvestGestures(s);
     if (s.hv.mode === 'foret') {
       const n = s.hv.node, m = s.mobs.filter((x) => !x.dead).sort((a, b) => dist(a, n) - dist(b, n))[0];
@@ -198,15 +204,24 @@ function decide(s) {
       if (along > 0 && Math.abs(side) < m.r + h.r + 20) { const k = side >= 0 ? 1 : -1; inp.mx = px * k; inp.my = py * k; if (c.t < 0.25 && h.stamina >= M.ROLL.cost) inp.roll = true; return inp; }
     }
   }
+  // esquive des attaques annoncées des monstres (bond, explosion, bombe, cône, couloir de charge, rayon) et des flaques
+  const esc = escape(s);
+  if (esc) { inp.mx = esc.mx; inp.my = esc.my; if (esc.roll && h.stamina >= M.ROLL.cost) inp.roll = true; return inp; }
   const exitOpen = s.exitOpen, reinf = s.room.boss < 0 && !s.room.noReinf ? X.reinfAfter(s.room.room) : Infinity, since = s.t + 25 - reinf; // since > 25 - n : renforts dans n s
   const melee = s.style === 'melee', W = s.weapon;
   const attackTo = (x, y, d, reach) => { inp.ax = x; inp.ay = y; if (d <= reach + 6) inp.attack = true; };
-  // combat : le monstre le plus proche (éveillé ou à moins de 300 px)
-  let tg = null, bd = 1e9;
-  for (const m of mobs) { const d = dist(m, h); if ((m.aggro || d < 300) && d < bd) { bd = d; tg = m; } }
+  // combat : le monstre le plus proche (éveillé ou à moins de 300 px) ; un soutien passe avant
+  let tg = null, bd = 1e9, bp = 1e9;
+  for (const m of mobs) { if (!X.hittable(m)) continue; const d = dist(m, h), pr = d - (m.beh === 'support' ? 160 : 0); if ((m.aggro || d < 300) && pr < bp) { bp = pr; bd = d; tg = m; } }
   if (tg && !(exitOpen && since > 25 - 8 && !tg.boss && !tg.elite)) {
     const reach = melee ? tg.r + (W.reach || 64) - 20 : Math.min(230, (W.range || 380) * 0.6);
-    go(tg.x, tg.y, reach - 12);
+    // blindé de face : on le contourne (en courant) pour frapper sur le côté ou dans le dos
+    const a = Math.atan2(h.y - tg.y, h.x - tg.x);
+    if (tg.beh === 'guard' && !(tg.openT > 0) && angDiff(a, tg.face) < 1.25 && bd < reach + 90) {
+      const side = Math.sin(a - tg.face) >= 0 ? 1 : -1, b = a + side * 1.1, r = Math.max(40, Math.min(reach - 8, bd));
+      go(tg.x + Math.cos(b) * r, tg.y + Math.sin(b) * r, 2);
+      if (h.stamina > 60) inp.sprint = true;
+    } else go(tg.x, tg.y, reach - 12);
     attackTo(tg.x, tg.y, bd, reach);
     if (h.skillCd <= 0 && bd < (melee ? 100 : 260)) inp.skill = true;
     return inp;
@@ -247,9 +262,51 @@ function decide(s) {
   }
   // rien d'autre à faire (élite, gardien, ou sortie pas encore ouverte) : on va chercher le monstre le plus proche
   let far = null, fd = 1e9;
-  for (const m of mobs) { const d = dist(m, h); if (d < fd) { fd = d; far = m; } }
+  for (const m of mobs) { const d = dist(m, h); if (X.hittable(m) && d < fd) { fd = d; far = m; } }
   if (far) { go(far.x, far.y, 30); inp.ax = far.x; inp.ay = far.y; }
   return inp;
+}
+// Attaques annoncées des monstres (pas celles des gardiens, esquivées plus haut) : zones au sol et temps restant
+const angDiff = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+function threats(s) {
+  const out = [];
+  for (const m of s.mobs) {
+    const c = m.cast;
+    if (m.dead || !c || m.boss) continue;
+    if (c.kind === 'leap') out.push({ k: c, circle: [c.x, c.y, c.r], t: c.t });
+    else if (c.kind === 'fuse') out.push({ k: c, circle: [m.x, m.y, c.r], t: c.t });
+    else if (c.kind === 'dig' && c.phase === 2) out.push({ k: c, circle: [c.x, c.y, c.r], t: c.t });
+    else if (c.kind === 'cone') out.push({ k: c, cone: [m.x, m.y, c.a, c.len, c.half], t: c.t });
+    else if (c.kind === 'charge' && c.phase === 0) out.push({ k: c, line: [m.x, m.y, c.a, c.len, c.w], t: c.t });
+    else if (c.kind === 'beam') out.push({ k: c, line: [m.x, m.y, c.a, c.len, c.w / 2], t: c.t });
+  }
+  for (const b of s.blasts) if (b.dmg > 0 || (b.puddle && b.puddle.web)) out.push({ k: b, circle: [b.x, b.y, b.r], t: b.t });
+  return out;
+}
+// direction pour sortir d'une zone (ou null si le héros n'y est pas)
+function escapeDir(z, h) {
+  const pad = h.r + 10;
+  if (z.circle) { const [x, y, r] = z.circle; return Math.hypot(h.x - x, h.y - y) < r + pad ? Math.atan2(h.y - y, h.x - x) || Math.random() * 6 : null; }
+  if (z.cone) {
+    const [x, y, a, len, half] = z.cone, ang = Math.atan2(h.y - y, h.x - x);
+    if (Math.hypot(h.x - x, h.y - y) > len + pad || angDiff(ang, a) > half + 0.25) return null;
+    const side = Math.sin(ang - a) >= 0 ? 1 : -1;
+    return a + side * (Math.PI / 2 + 0.4); // sur le côté, un peu en arrière (vers son dos)
+  }
+  const [x, y, a, len, w] = z.line, dx = h.x - x, dy = h.y - y, al = dx * Math.cos(a) + dy * Math.sin(a), sd = -dx * Math.sin(a) + dy * Math.cos(a);
+  return al > -10 && al < len + 20 && Math.abs(sd) < w + pad ? a + (sd >= 0 ? 1 : -1) * (Math.PI / 2) : null;
+}
+// esquive : le bot voit l'attaque avec la probabilité --esquive (tirée une fois par attaque), et sort des flaques
+function escape(s) {
+  const h = s.hero;
+  for (const z of threats(s)) {
+    if (z.k._d === undefined) z.k._d = Math.random() < DODGE;
+    if (!z.k._d) continue;
+    const e = escapeDir(z, h);
+    if (e !== null) return { mx: Math.cos(e), my: Math.sin(e), roll: z.t < 0.3 };
+  }
+  for (const zz of s.hazards) if (!zz.web && Math.hypot(h.x - zz.x, h.y - zz.y) < zz.r + 4) { const a = Math.atan2(h.y - zz.y, h.x - zz.x) || 0; return { mx: Math.cos(a), my: Math.sin(a), roll: false }; }
+  return null;
 }
 // wagonnets fous : un wagonnet arrive-t-il sur la voie au point (x, y) ?
 function laneDanger(s, x, y) {
@@ -288,7 +345,7 @@ Défis du jour : salle moy. ${(rooms.reduce((a, b) => a + b, 0) / N).toFixed(1)}
 for (const mode of MODES) {
   const R = GD.MINI.MODES[mode], icon = GD.RESOURCES[R.res].icon, loot = M.TROPHIES[R.loot];
   console.log(`\n${R.icon} ${R.name}`);
-  for (const tier of [0, 0.25, 0.5, 0.75, 1]) {
+  for (const tier of A.palier !== undefined ? String(A.palier).split(',').map(Number) : [0, 0.25, 0.5, 0.75, 1]) {
     const rs = Array.from({ length: N }, () => expedition(mode, tier));
     const avg = (f) => rs.reduce((a, r) => a + f(r), 0) / rs.length;
     const rooms = rs.map((r) => r.room).sort((a, b) => a - b);

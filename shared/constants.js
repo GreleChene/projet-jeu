@@ -1481,6 +1481,51 @@
         goldBerry: 0.2                // 20 % des buissons cachent une baie dorée (soin)
       }
     },
+    /* Comportements des monstres des expéditions : chaque monstre a le sien (MOB_BEHAVIOR), et toute attaque dangereuse
+     * est annoncée au sol (zone rouge qui se remplit) : un héros sorti à temps de la zone n'est jamais touché.
+     * dmg : multiplicateur des dégâts du monstre ; every : recharge (s) ; range : distance à sa cible pour se lancer ;
+     * warn : durée de l'annonce (s). Les gardiens ont leurs propres attaques. */
+    BEHAVIORS: {
+      charge: { icon: '🐗', name: 'Chargeur', desc: 'S’arrête, montre son couloir, puis fonce tout droit ; contre un mur, il reste étourdi.', every: [4.5, 6.5], range: [110, 340], warn: 0.8, speed: 540, len: 320, dmg: 1.4, wallStun: 1.8, trail: 34 },
+      leap: { icon: '🐸', name: 'Sauteur', desc: 'Bondit sur une zone marquée au sol : sors du cercle.', every: [4.5, 6.5], range: [90, 330], warn: 0.85, r: 58, dmg: 1.2, slow: [0.55, 1.6], puddle: 48 },
+      bomb: { icon: '💥', name: 'Explosif', desc: 'S’approche, gonfle puis explose (les autres monstres aussi en prennent) : éloigne-toi, ou tue-le avant.', trigger: 75, fuse: 1.1, r: 90, dmg: 2.2, mobDmg: 1.2 },
+      split: { icon: '🧫', name: 'Diviseur', desc: 'Se sépare en 2 petits à sa mort.', n: 2, hp: 0.4, size: 0.72, dmg: 0.6, pop: 0.45 },
+      guard: { icon: '🛡️', name: 'Blindé', desc: 'Son bouclier arrête les coups de face : contourne-le, ou frappe juste après sa grosse frappe.', front: 1.15, cut: 0.75, turn: 2.2, every: [5, 7], range: [0, 150], warn: 0.9, len: 135, half: 0.75, dmg: 1.5, open: 1.8 },
+      support: { icon: '📯', name: 'Soutien', desc: 'Renforce les monstres proches et fuit le héros : à tuer en premier.', every: [5, 6.5], cast: 0.5, r: 240, dur: 4.5, again: 2.5, keep: 140, flee: 0.55, haste: 1.35, shield: 0.25 },
+      burrow: { icon: '🕳️', name: 'Fouisseur', desc: 'S’enfouit (intouchable), puis ressort sous le héros : bouge quand le sol tremble.', every: [6, 8], travel: 2.5, warn: 0.8, r: 52, dmg: 1.3, out: 0.6 },
+      zone: { icon: '🔥', name: 'Poseur de zones', desc: 'Couvre le sol de flaques (feu, lave) ou de toiles qui ralentissent : n’y reste pas.', every: [7.5, 10], warn: 1, r: 60, pool: 0.7, life: 3.5, dps: 0.3, hit: 0.3, web: 0.5, lava: { n: 3, r: 46, spread: 75, warn: 1.1, dmg: 0.9, life: 3 } },
+      shooter: { icon: '🎯', name: 'Tireur', desc: 'Tire à sa façon : en éventail, en croix, en rafale, des bombes ou un rayon.' },
+      skirmish: { icon: '🐺', name: 'Harceleur', desc: 'Mord puis recule, et revient par un autre côté.', back: [150, 190], rest: [0.9, 1.4] },
+      rage: { icon: '😡', name: 'Enragé', desc: 'Sous la moitié de ses PV, il devient plus rapide et plus fort.', at: 0.5, speed: 1.45, dmg: 1.3, cd: 0.7 },
+      blink: { icon: '✨', name: 'Téléporteur', desc: 'Disparaît et réapparaît près du héros (une lueur annonce où), puis tire en éventail.', every: [5.5, 7], warn: 0.6, dist: [150, 200], dmg: 0.45 }
+    },
+    // tirs des tireurs (dmg : multiplicateur des dégâts par projectile ; every : capacité à part, en plus du tir normal ; slow : [vitesse, durée])
+    SHOTS: {
+      fan: { name: 'en éventail', n: 3, spread: 0.24, dmg: 0.65 },
+      cross: { name: 'en croix', every: [3.5, 4.5], warn: 0.5, speed: 200, dmg: 0.7 },
+      burst: { name: 'en rafale', n: 3, gap: 0.16, dmg: 0.55 },
+      lob: { name: 'des bombes', flight: 1, r: 48, dmg: 1.1 },
+      beam: { name: 'un rayon', every: [5, 6.5], warn: 1.4, lock: 0.55, len: 720, w: 12, dmg: 1.4, slow: [0.65, 1.2] }
+    },
+    // comportement de chaque monstre des zones (sh : tir ; el : élément ; buff : renfort du soutien ; child : nom des petits ;
+    // melee : se bat au corps à corps ici même s'il tire dans la défense de tour)
+    MOB_BEHAVIOR: {
+      gobelin: { b: 'shooter', sh: 'lob' }, araignee: { b: 'leap' }, gelee_caverne: { b: 'split', child: 'Petite gelée' },
+      golem_glace: { b: 'guard' }, esprit_givre: { b: 'shooter', sh: 'cross' }, araignee_cristal: { b: 'zone', el: 'web' },
+      chien_infernal: { b: 'charge', el: 'fire' }, elementaire: { b: 'zone', el: 'lava' }, sentinelle_obsidienne: { b: 'shooter', sh: 'beam' },
+      loup: { b: 'skirmish' }, sanglier: { b: 'charge' }, renard: { b: 'support', buff: 'haste' },
+      loup_neige: { b: 'leap', el: 'frost' }, treant: { b: 'guard' }, ours_noir: { b: 'rage' },
+      mutant: { b: 'split', child: 'Rejeton mutant' }, champignon: { b: 'bomb' }, squelette_maudit: { b: 'shooter', sh: 'burst' },
+      corbeau: { b: 'charge', dive: true }, gobelin_archer: { b: 'shooter', sh: 'fan' }, mulot: { b: 'burrow' },
+      crapaud: { b: 'leap', el: 'poison', melee: true }, rampant: { b: 'split', child: 'Larve putride' }, lievre: { b: 'skirmish' },
+      diablotin: { b: 'support', buff: 'shield' }, salamandre: { b: 'zone', el: 'fire' }, feu_follet: { b: 'blink' }
+    },
+    // atout d'une élite (en plus de son comportement), tiré au hasard avec la salle ; affiché avec son nom
+    ELITE_MODS: {
+      rapide: { icon: '⚡', name: 'rapide', desc: 'plus rapide, attaques et recharges plus courtes', speed: 1.3, cd: 0.7 },
+      volatile: { icon: '💥', name: 'volatile', desc: 'explose à sa mort (zone annoncée)', r: 95, fuse: 1.1, dmg: 2 },
+      protecteur: { icon: '🛡️', name: 'protecteur', desc: 'les monstres proches subissent 40 % de dégâts en moins', r: 220, cut: 0.4 }
+    },
     // Salles d'événement (une par zone)
     EVENTS: {
       mine: { key: 'rails', name: 'Les wagonnets fous', icon: '🛤️', exit: 6, nodes: [0, 0], desc: 'Traverse les voies sans te faire renverser : du minerai et une gemme traînent entre les rails.',

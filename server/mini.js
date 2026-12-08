@@ -158,7 +158,8 @@ function start(u, mode, gear, opts = {}) {
 const ZC_STAT = { pf: 'perfectStrikes', ln: 'lanterns', th: 'treeHits', rb: 'rabbits', gb: 'goldBerries' };
 
 /* Rapport de la page (depuis le dernier envoi) :
- *   k : index des monstres tués dans la salle (liste complète)
+ *   k : index des monstres tués dans la salle (liste complète, petits des diviseurs compris)
+ *   x : index des monstres qui ont explosé d'eux-mêmes (liste complète)
  *   ops : opérations dans l'ordre — ['h', point, n] récolte · ['p', butin, n] ramassage · ['pot'] potion
  *   hp : PV du héros · pets : PV des familiers · pa / ro : parades et roulades · zc : compteurs de la zone (cumulés) */
 function applyReport(u, run, rep, rnd = Math.random, now = Date.now()) {
@@ -172,20 +173,38 @@ function applyReport(u, run, rep, rnd = Math.random, now = Date.now()) {
   // arbres déjà entamés (dans ce rapport compris) : la colère de la forêt fait venir des tréants
   const felled = R.mode === 'foret' ? R.nodes.filter((n) => (cur.harv[n.i] || 0) > 0 || ops.some((op) => Array.isArray(op) && op[0] === 'h' && (op[1] | 0) === n.i && (op[2] | 0) > 0)).length : 0;
   // --- monstres tués : pas plus vite que les dégâts possibles du héros, et un renfort pas avant d'être apparu ---
-  const want = [...new Set((Array.isArray(rep.k) ? rep.k : []).filter(Number.isInteger))].filter((i) => i >= 0 && !cur.killed.includes(i));
-  const cand = want.map((i) => {
-    if (i < X.REINF0) return R.mobs[i] ? { i, mob: R.mobs[i], t0: 0 } : null;
+  cur.boom ||= [];
+  // un monstre de la salle par son numéro : { mob, t0 : moment le plus tôt où il peut exister, parent (petit d'un diviseur) } ou null
+  const specOf = (i) => {
+    if (i < X.REINF0) return R.mobs[i] ? { mob: R.mobs[i], t0: 0 } : null;
+    if (i >= X.SPLIT0) { // petit d'un diviseur : son parent (pas lui-même un petit) doit être un diviseur, et être mort avant
+      const p = X.splitParent(i), P = p < X.SPLIT0 ? specOf(p) : null;
+      return P && P.mob.beh === 'split' && !P.mob.child && i - X.SPLIT0 - 2 * p < MINI.BEHAVIORS.split.n ? { mob: X.splitSpec(R, i), t0: P.t0 + P.mob.max / L.dps, parent: p } : null;
+    }
     if (i >= X.WRATH0) { // tréant en colère : seulement après assez d'arbres abattus dans la salle
       const j = i - X.WRATH0;
-      return R.mode === 'foret' && j < GD.MINI.ZONES.foret.wrath.max && felled >= X.wrathNeed(j) ? { i, mob: X.mobAt(R, i), t0: X.wrathNeed(j) } : null;
+      return R.mode === 'foret' && j < GD.MINI.ZONES.foret.wrath.max && felled >= X.wrathNeed(j) ? { mob: X.mobAt(R, i), t0: X.wrathNeed(j) } : null;
     }
     const j = i - X.REINF0, t0 = AC.reinfEarliest(R, j, X);
-    return j < 800 && isFinite(t0) ? { i, mob: X.mobAt(R, i), t0 } : null;
-  }).filter(Boolean);
-  if (cand.length < want.length) AC.flag(u, 'rapport', `${want.length - cand.length} monstre(s) inexistant(s), salle ${run.room}`, now);
-  cand.sort((a, b) => a.mob.max - b.mob.max);
-  let sumHp = cur.killed.reduce((a, i) => a + X.mobAt(R, i).max, 0), refused = 0;
+    return j < 800 && isFinite(t0) ? { mob: X.mobAt(R, i), t0 } : null;
+  };
+  const ids = (l) => [...new Set((Array.isArray(l) ? l : []).filter(Number.isInteger))].filter((i) => i >= 0 && !cur.killed.includes(i)).slice(0, 300);
+  let bad = 0, refused = 0;
+  // monstres qui ont explosé d'eux-mêmes (champignons) : la salle en est débarrassée, mais ni XP ni butin
+  for (const i of ids(rep.x)) {
+    const c = specOf(i);
+    if (!c || c.mob.beh !== 'bomb' || c.mob.elite || c.mob.boss) { bad++; continue; }
+    if (c.t0 + MINI.BEHAVIORS.bomb.fuse > elapsed + GRACE) { refused++; continue; } // la mèche dure au moins ça
+    cur.killed.push(i); cur.boom.push(i);
+  }
+  const want = ids(rep.k);
+  const cand = want.map((i) => { const c = specOf(i); return c ? { i, ...c } : null; }).filter(Boolean);
+  bad += want.length - cand.length;
+  // les petits des diviseurs après leurs parents, puis du plus fragile au plus solide
+  cand.sort((a, b) => (a.parent !== undefined) - (b.parent !== undefined) || a.mob.max - b.mob.max);
+  let sumHp = cur.killed.filter((i) => !cur.boom.includes(i)).reduce((a, i) => a + X.mobAt(R, i).max, 0);
   for (const c of cand) {
+    if (c.parent !== undefined && !cur.killed.includes(c.parent)) { if (want.includes(c.parent)) refused++; else bad++; continue; } // parent pas (encore) tué
     // le plus tôt possible : son apparition + ses PV au rythme maximal ; et tous les PV tués, au plus 4 monstres touchés à la fois
     const need = L.contact + Math.max(c.t0 + c.mob.max / L.dps, (sumHp + c.mob.max) / (L.dps * L.aoe));
     if (need > elapsed + GRACE) { refused++; continue; } // refusé pour l'instant (la page le renverra)
@@ -193,6 +212,7 @@ function applyReport(u, run, rep, rnd = Math.random, now = Date.now()) {
     cur.killed.push(c.i); run.kills++; run.xp += c.mob.xp;
     ach.add(u, 'miniKills'); if (c.mob.boss) ach.add(u, 'guardians'); else if (c.mob.elite) ach.add(u, 'elites');
   }
+  if (bad) AC.flag(u, 'rapport', `${bad} monstre(s) inexistant(s), salle ${run.room}`, now);
   if (refused) AC.flag(u, 'kills', `${refused} monstre(s) tué(s) trop vite (${elapsed.toFixed(1)} s dans la salle ${run.room})`, now);
   // --- opérations : récolte (pas plus vite que possible, ni plus que ce que donne le point), ramassages, potions ---
   let harvested = Object.values(cur.harv).reduce((a, n) => a + n, 0), capped = 0, pots = 0;
@@ -215,7 +235,7 @@ function applyReport(u, run, rep, rnd = Math.random, now = Date.now()) {
       const id = String(op[1]);
       let mm;
       if ((mm = /^m(\d+)_(\d+)$/.exec(id))) {
-        const mi = mm[1] | 0, mob = cur.killed.includes(mi) ? X.mobAt(R, mi) : null, t = mob && mob.drops[mm[2] | 0];
+        const mi = mm[1] | 0, mob = cur.killed.includes(mi) && !cur.boom.includes(mi) ? X.mobAt(R, mi) : null, t = mob && mob.drops[mm[2] | 0];
         if (!t || !cur.killed.includes(mob.i) || cur.picked[id]) continue;
         if (X.addTrophy(run.bag, cap, t)) cur.picked[id] = 1;
       } else if ((mm = /^g(\d+)$/.exec(id))) { // gemme d'un point de récolte de la caverne (coup parfait)

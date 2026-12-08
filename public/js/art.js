@@ -1004,7 +1004,7 @@
     const t = o.t || 0;
     ctx.save();
     ctx.translate(x, y);
-    shadow(ctx, 0, 1, s * 1.1, s * 0.38);
+    if (!o.noShadow) shadow(ctx, 0, 1, s * 1.1, s * 0.38); // noShadow : en l'air (l'ombre est dessinée au sol à part)
     if (o.boss || o.elite) {
       ctx.save();
       ctx.globalAlpha = 0.25 + Math.sin(t * 5) * 0.1;
