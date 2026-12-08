@@ -1342,6 +1342,7 @@
     for (const q of s.projs) {
       ctx.save();
       if (q.reflected) glowAt(ctx, q.x, q.y, '#ffd23a', 14);
+      else if (q.owner === 'pet') glowAt(ctx, q.x, q.y, PET_COL, 12); // tirs des familiers : lueur verte
       if (q.scale && q.scale !== 1) { ctx.translate(q.x, q.y); ctx.scale(q.scale, q.scale); A.drawProjectile(ctx, q.kind, 0, 0, Math.atan2(q.vy, q.vx), t); }
       else A.drawProjectile(ctx, q.kind, q.x, q.y, Math.atan2(q.vy, q.vx), t);
       ctx.restore();
@@ -1421,15 +1422,34 @@
     A.drawCart(ctx, L.x, L.y, { skin: run.cart.skin, fill: 0.8, res: M.MODES[run.mode].res, t, moving: true });
     ctx.restore();
   }
+  // repère au sol : vert sous les familiers, rouge sous les monstres (on les distingue d'un coup d'œil)
+  function groundRing(ctx, x, y, rx, col, fill) {
+    ctx.save(); ctx.fillStyle = fill; ctx.beginPath(); ctx.ellipse(x, y + 1, rx, rx * 0.38, 0, 0, TAU); ctx.fill();
+    ctx.lineWidth = 4.5; ctx.strokeStyle = 'rgba(18,12,10,.55)'; ctx.stroke(); ctx.lineWidth = 2.5; ctx.strokeStyle = col; ctx.stroke(); ctx.restore();
+  }
+  const PET_COL = '#5cff7a';
   function drawPetU(ctx, p, t) {
     const info = ((state.pets && state.pets.list) || []).find((q) => q.id === p.id);
-    const sx = p.hurt > 0 ? Math.sin(t * 80) * 3 : 0;
-    A.drawPet(ctx, GD.petSprite(p.kind), p.x + sx, p.y, { size: A.mobFit(GD.petSprite(p.kind), 40, 54), t: t + p.idx, facing: p._face || 0, stage: GD.petStage(info ? info.level : 1), moving: !!p._mv, attack: p.swing > 0 ? 1 : 0, ko: p.hp <= 0 });
-    if (p.hp > 0 && p.hp < p.max) bar(ctx, p.x - 15, p.y - 50, 30, 6, p.hp / p.max, '#5cb84a');
+    const sx = p.hurt > 0 ? Math.sin(t * 80) * 3 : 0, sprite = GD.petSprite(p.kind), size = A.mobFit(sprite, 40, 54), stage = GD.petStage(info ? info.level : 1), alive = p.hp > 0;
+    if (alive) groundRing(ctx, p.x, p.y, size * 1.25 + 4, PET_COL, 'rgba(92,255,122,.22)');
+    A.drawPet(ctx, sprite, p.x + sx, p.y, { size, t: t + p.idx, facing: p._face || 0, stage, moving: !!p._mv, attack: p.swing > 0 ? 1 : 0, ko: !alive, ring: PET_COL });
+    if (!alive) return;
+    // 🐾 et barre de vie verte, toujours affichées (les monstres ont une barre rouge)
+    const top = p.y - size * [1, 1.12, 1.25][stage] * (A.mobTop(sprite) || 2.2) - (stage === 2 ? 16 : 9);
+    bar(ctx, p.x - 11, top - 3, 32, 7, p.hp / p.max, '#5cb84a');
+    pawBadge(ctx, p.x - 19, top);
+  }
+  // petite pastille verte avec une patte blanche
+  function pawBadge(ctx, x, y) {
+    A.circle(ctx, x, y, 7.5, '#2fae4e', 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.ellipse(x, y + 1.9, 2.7, 2.1, 0, 0, TAU); ctx.fill();
+    for (const [dx, dy] of [[-3.3, -1], [-1.2, -3.3], [1.2, -3.3], [3.3, -1]]) { ctx.beginPath(); ctx.arc(x + dx, y + dy, 1.2, 0, TAU); ctx.fill(); }
   }
   function drawMobU(ctx, m, t) {
     const h = G.sim.hero, size = mobSize(m), hh = Math.min(m.r * 3.3, size * (A.mobTop(m.type) || 2.2));
     const sx = m.hit > 0 ? Math.sin(t * 90) * 2.5 : 0;
+    if (!m.elite && !m.boss) groundRing(ctx, m.x, m.y, size * 1.15 + 2, 'rgba(240,60,45,.9)', 'rgba(220,40,30,.2)');
     A.drawMob(ctx, m.type, m.x + sx, m.y, { size, t: t * (m.aggro ? 1 : 0.5) + (m.i + 1) * 0.37 + (m.reinf ? 0.5 : 0), facing: h.x < m.x ? Math.PI : 0, elite: m.elite, boss: m.boss, attack: m.act > 0 || m.wind > 0 ? 1 : 0, frozen: m.frozen > 0 });
     const headY = m.y - hh - 8;
     if (m.elite && !m.boss) { txt(ctx, m.name, m.x, headY - 12, 12, '#f2c14e'); bar(ctx, m.x - 30, headY - 4, 60, 8, m.hp / m.max, '#f2c14e'); }

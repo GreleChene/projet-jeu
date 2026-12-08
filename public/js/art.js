@@ -901,39 +901,44 @@
     if (!sp) return null;
     return { key: k + (v ? ':' + v : ''), sp, pal: v && sp.variants && sp.variants[v] ? { ...sp.pal, ...sp.variants[v] } : sp.pal };
   }
-  function pixelCanvas(key, sp, pal, fi, p) {
-    const ck = key + '|' + fi + '|' + p;
+  // ring : couleur d'un second contour, à l'extérieur du contour sombre (familiers des mini-jeux : vert)
+  function pixelCanvas(key, sp, pal, fi, p, ring) {
+    const ck = key + '|' + fi + '|' + p + (ring ? '|' + ring : '');
     let c = PX_CACHE.get(ck);
     if (c) return c;
     if (PX_CACHE.size > 1500) PX_CACHE.clear();
     const rows = sp.frames[fi], H = rows.length, W = Math.max(...rows.map((r) => r.length));
-    const lo = document.createElement('canvas'); lo.width = W + 2; lo.height = H + 2;
-    const x = lo.getContext('2d'), img = x.createImageData(W + 2, H + 2), D = img.data;
-    const solid = (i, j) => { const r = rows[j - 1]; if (!r) return false; const ch = r[i - 1]; return ch !== undefined && ch !== ' ' && ch !== '.'; };
-    const set = (i, j, hex) => { const n = parseInt(hex.slice(1), 16), o = (j * (W + 2) + i) * 4; D[o] = (n >> 16) & 255; D[o + 1] = (n >> 8) & 255; D[o + 2] = n & 255; D[o + 3] = 255; };
-    for (let j = 0; j < H + 2; j++) for (let i = 0; i < W + 2; i++) {
-      if (solid(i, j)) set(i, j, pal[rows[j - 1][i - 1]] || '#ff00ff');
-      else if (solid(i + 1, j) || solid(i - 1, j) || solid(i, j + 1) || solid(i, j - 1)) set(i, j, '#120c0a');
+    const pad = ring ? 2 : 1, LW = W + 2 * pad, LH = H + 2 * pad;
+    const lo = document.createElement('canvas'); lo.width = LW; lo.height = LH;
+    const x = lo.getContext('2d'), img = x.createImageData(LW, LH), D = img.data;
+    const solid = (i, j) => { const r = rows[j - pad]; if (!r) return false; const ch = r[i - pad]; return ch !== undefined && ch !== ' ' && ch !== '.'; };
+    const near4 = (i, j, f) => f(i + 1, j) || f(i - 1, j) || f(i, j + 1) || f(i, j - 1);
+    const edge = (i, j) => !solid(i, j) && near4(i, j, solid);
+    const set = (i, j, hex) => { const n = parseInt(hex.slice(1), 16), o = (j * LW + i) * 4; D[o] = (n >> 16) & 255; D[o + 1] = (n >> 8) & 255; D[o + 2] = n & 255; D[o + 3] = 255; };
+    for (let j = 0; j < LH; j++) for (let i = 0; i < LW; i++) {
+      if (solid(i, j)) set(i, j, pal[rows[j - pad][i - pad]] || '#ff00ff');
+      else if (near4(i, j, solid)) set(i, j, '#120c0a');
+      else if (ring && (near4(i, j, edge) || edge(i + 1, j + 1) || edge(i - 1, j + 1) || edge(i + 1, j - 1) || edge(i - 1, j - 1))) set(i, j, ring);
     }
     x.putImageData(img, 0, 0);
-    c = document.createElement('canvas'); c.width = (W + 2) * p; c.height = (H + 2) * p;
+    c = document.createElement('canvas'); c.width = LW * p; c.height = LH * p;
     const cx = c.getContext('2d'); cx.imageSmoothingEnabled = false; cx.drawImage(lo, 0, 0, c.width, c.height);
-    c.p = p;
+    c.p = p; c.pad = pad;
     PX_CACHE.set(ck, c);
     return c;
   }
-  function drawPixelMob(ctx, ps, s, t, a) {
+  function drawPixelMob(ctx, ps, s, t, a, ring) {
     const sp = ps.sp, rows = sp.frames[0].length;
     const p = Math.max(2, Math.round(s * sp.h / rows));
     const fi = a > 0.3 && sp.atk !== undefined ? sp.atk : sp.walk[Math.floor(t * 6) % sp.walk.length];
-    const c = pixelCanvas(ps.key, sp, ps.pal, fi, p);
+    const c = pixelCanvas(ps.key, sp, ps.pal, fi, p, ring);
     const fy = sp.float ? Math.round(Math.sin(t * 2.5) * 2) * p - 3 * p : 0;
-    ctx.drawImage(c, -Math.round(c.width / 2), -c.height + p + fy);
+    ctx.drawImage(c, -Math.round(c.width / 2), -c.height + c.pad * p + fy);
   }
 
   /* Familier (mini-jeux, et petit compagnon du héros sur le stream) : sprite + évolution purement esthétique
    * stage 1 (niv. 10) : un peu plus grand, étincelles argentées ; stage 2 (niv. 20) : aura et couronne dorées.
-   * o : { size, maxH (hauteur max en px), t, facing, stage, attack, moving, ko } */
+   * o : { size, maxH (hauteur max en px), t, facing, stage, attack, moving, ko, ring (contour extérieur coloré) } */
   function drawPet(ctx, sprite, x, y, o) {
     const ps = pixelSprite(sprite);
     if (!ps) return;
@@ -947,7 +952,7 @@
     ctx.save(); ctx.scale(flip, 1);
     if (o.ko) { ctx.globalAlpha = 0.5; ctx.translate(0, -s * 0.2); ctx.rotate(-1.3); }
     else ctx.translate(0, -Math.abs(Math.sin(t * 4)) * (o.moving ? s * 0.08 : 0));
-    drawPixelMob(ctx, ps, s, o.moving === false || o.ko ? 0 : t, o.attack || 0);
+    drawPixelMob(ctx, ps, s, o.moving === false || o.ko ? 0 : t, o.attack || 0, o.ko ? null : o.ring);
     ctx.restore();
     const top = -s * ps.sp.h;
     if (o.ko) { ctx.font = `${Math.round(s * 0.9)}px sans-serif`; ctx.textAlign = 'center'; ctx.fillStyle = '#000'; ctx.fillText('💤', s * 0.6, top * 0.5); }
