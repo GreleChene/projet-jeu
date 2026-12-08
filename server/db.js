@@ -217,6 +217,14 @@ function migrateUser(u) {
     if (u.ach && u.ach.got && u.ach.got.betaTester_1) require('./pets').addMysteryEgg(u);
     u.betaEggV1 = true;
   }
+  // Cadeau aux joueurs déjà inscrits (mise à jour des compétences d'armes) : 2 énergies de mini-jeux, au-delà du maximum.
+  // Un nouveau compte naît avec le drapeau (newUser) ; il est gardé à la réinitialisation (KEEP_ON_RESET) : jamais deux fois.
+  if (!u.energyGiftV1) {
+    const m = require('./mini').ensure(u);
+    m.energy = Math.min(99, m.energy + 2);
+    require('./profile').pushNotif(u, '🎁 Cadeau : +2 ⚡ énergies de mini-jeux pour la mise à jour des compétences d’armes !');
+    u.energyGiftV1 = true;
+  }
   return u;
 }
 
@@ -261,7 +269,7 @@ function newUser(pseudo, passHash, role) {
   const rnd = (n) => Math.floor(Math.random() * n);
   const u = migrateUser({
     id, pseudo, pseudoLower: pseudo.toLowerCase(), passHash, role, createdAt: Date.now(), banned: false,
-    look: randomLook()
+    look: randomLook(), energyGiftV1: true
   });
   data.users[id] = u;
   markDirty();
@@ -275,7 +283,7 @@ function newUser(pseudo, passHash, role) {
  * quêtes… Ses annonces de la place marchande, ses échanges et ses entrées des défis du jour disparaissent aussi.
  * L'objet est vidé sur place (les autres modules gardent la même référence).
  */
-const KEEP_ON_RESET = ['id', 'pseudo', 'pseudoLower', 'passHash', 'role', 'createdAt', 'banned', 'look', 'cheat', 'iph', 'linkOk', 'chatMute'];
+const KEEP_ON_RESET = ['id', 'pseudo', 'pseudoLower', 'passHash', 'role', 'createdAt', 'banned', 'look', 'cheat', 'iph', 'linkOk', 'chatMute', 'energyGiftV1'];
 function resetUser(u) {
   const keep = {};
   for (const k of Object.keys(u)) if (KEEP_ON_RESET.includes(k) || k.startsWith('twitch')) keep[k] = u[k];
