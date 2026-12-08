@@ -356,7 +356,7 @@
     return { ...m, home: { x: m.x, y: m.y }, aggro: false, wake: 0, cdT: 1, wind: 0, target: -1, retarget: 0, frozen: 0, stun: 0,
       mark: 0, markT: 0, weak: 0, weakT: 0, pdot: null, dead: false, hit: 0, wander: 0, abilT: {}, act: null,
       // comportements : capacité en cours (cast), sous terre, en téléportation, en l'air, orientation du bouclier, renforts reçus, rage, repli
-      cast: null, under: false, phase: false, air: false, z: 0, face: 0, openT: 0, hasteT: 0, shieldHp: 0, shieldT: 0, buffCd: 0, rage: false, retreat: null, burst: null,
+      cast: null, under: false, phase: false, air: false, z: 0, face: 0, openT: 0, hasteT: 0, chillT: 0, chillK: 1, shieldHp: 0, shieldT: 0, buffCd: 0, rage: false, retreat: null, burst: null,
       // gardien : entrée en scène, phase 2, recharges de ses attaques, pause entre deux attaques, soins de ses sbires
       intro: m.boss ? GU.intro : 0, p2: false, gt: null, gcd: 0, healAcc: 0, healShow: 0, healT: 0, ...o };
   }
@@ -364,15 +364,19 @@
     const R = o.room, W = GD.miniWeapon(o.weapon || weaponFromClass(o.cls));
     const killed = new Set(o.killed || []), boom = new Set(o.boom || []), picked = o.picked || {}, harv = o.harv || {};
     const s = {
-      t: 0, taken: 0, room: R, mode: R.mode, weapon: W, style: W.style, proj: W.proj || null, timeScale: 1, tool: o.tool || 0, hvSkip: !!o.hvSkip, hv: null, prevAtk: false,
+      t: 0, taken: 0, room: R, mode: R.mode, weapon: W, sk: GD.miniSkill(W), style: W.style, proj: W.proj || null, timeScale: 1, tool: o.tool || 0, hvSkip: !!o.hvSkip, hv: null, prevAtk: false,
       hero: { x: R.entry.x, y: R.entry.y, r: H.radius, hp: o.hp, max: o.max, dmg: o.dmg, crit: o.crit, armor: o.armor, buff: o.buff || { dmg: 0, crit: 0 },
         speed: o.speed || MINI.BASE.speed, haste: o.haste || 0, staminaMax: o.stamina || MINI.BASE.stamina, stamina: o.stamina || MINI.BASE.stamina, sprinting: false, restT: 9, rollT: 0, invT: 0, rollDx: 1, rollDy: 0, shieldMax: o.shield, shield: o.shield, shieldUp: false, shieldAt: -9, broken: 0, idle: 9, atkCd: 0.3, skillCd: 0, face: 0, aimX: R.entry.x + 1, aimY: R.entry.y,
-        iframes: 0, swing: 0, hurt: 0, moving: false, dead: false, guardUsed: false, lootFrac: 0, rootT: 0, lastAtk: -9, slowT: 0, slowK: 1 },
+        iframes: 0, swing: 0, hurt: 0, moving: false, dead: false, guardUsed: false, lootFrac: 0, rootT: 0, lastAtk: -9, slowT: 0, slowK: 1,
+        // compétence en cours : moulinet (spinT, spinN, spinTick), ruée (dash), sauts de l'ombre (blink), arc bandé (charge, en s)
+        spinT: 0, spinN: 0, spinTick: 0, dash: null, blink: null, charge: null },
       mobs: R.mobs.map((m) => liveMob(m, { wake: 0.6 + m.i * 0.25, cdT: 0.5 + Math.random() * 0.6, dead: killed.has(m.i) || boom.has(m.i), wander: Math.random() * 6 })),
       nodes: R.nodes.map((n) => ({ ...n, left: Math.max(0, n.amt - (harv[n.i] || 0)), shake: 0, gemOut: !!picked['g' + n.i], sapOut: !!picked['s' + n.i] })),
       drops: [], pets: [], projs: [], events: [], ops: [],
       // attaques annoncées au sol (bombes lancées, zones qui vont exploser), flaques et toiles, monstres qui ont explosé d'eux-mêmes
       blasts: [], hazards: [], boom, hzAcc: 0, hzTick: 0,
+      // zones des compétences du héros (onde du séisme, pluie de flèches, blizzard, météore)
+      heroFx: [],
       exitOpen: false, exitAt: R.boss >= 0 ? (o.rewardDone ? 0 : Infinity) : R.exitDelay, exitOpenedAt: 0, reinfT: 0, reinfN: 0,
       fountainLeft: R.fountain ? MINI.FOUNTAIN.time : 0,
       bag: o.bag, bagCap: o.bagCap, cart: o.cart, potions: o.potions || 0, killed,
@@ -479,6 +483,7 @@
       if (raw <= 0) return 'block';
     }
     let d = Math.max(1, Math.round(raw * (1 - h.armor)));
+    if (h.spinT > 0 && s.sk.ward) d = Math.max(1, Math.round(d * (1 - s.sk.ward))); // moulinet : la hache qui tournoie dévie une partie des coups
     if (!h.guardUsed) {
       const g = Math.min(1, fxSum(s, 'guard'));
       if (g > 0) { h.guardUsed = true; const a = Math.round(d * g); d -= a; ev(s, 'guard', { x: h.x, y: h.y, n: a }); }
@@ -546,7 +551,7 @@
   function shoot(s, owner, x, y, tx, ty, o) {
     const a = Math.atan2(ty - y, tx - x), sp = o.speed;
     s.projs.push({ owner, x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: o.range / sp, dmg: o.dmg, kind: o.kind, crit: o.crit, src: o.src, pet: o.pet, r: o.r || 8, scale: o.scale || 1,
-      pierce: o.pierce || 0, splash: o.splash || 0, freeze: o.freeze || 0, burn: o.burn || 0 });
+      pierce: o.pierce || 0, splash: o.splash || 0, freeze: o.freeze || 0, burn: o.burn || 0, boom: o.boom || null, charged: o.charged || 0 });
   }
   function spawnReinf(s, n) {
     for (let k = 0; k < n; k++) s.mobs.push(liveMob(reinfSpec(s.mode, s.room.seed, s.room.room, s.room.tier, s.reinfN++), { aggro: true }));
@@ -592,15 +597,20 @@
     h.atkCd -= dt; h.skillCd -= dt; h.broken = Math.max(0, h.broken - dt);
     h.rollT = Math.max(0, h.rollT - dt); h.invT = Math.max(0, h.invT - dt); h.rootT = Math.max(0, h.rootT - dt); h.slowT = Math.max(0, h.slowT - dt);
     if (h.dot) { h.dot.t -= dt; if (h.invT <= 0) { h.hp -= h.dot.dps * dt; s.taken += h.dot.dps * dt; } if (h.dot.t <= 0) h.dot = null; if (h.hp <= 0) { h.hp = 0; h.dead = true; s.dead = true; ev(s, 'death', { x: h.x, y: h.y }); return; } }
+    const SK = s.sk, busy = !!(h.dash || h.blink); // ruée, sauts de l'ombre : le héros ne fait rien d'autre
+    // arc bandé (tir chargé) : il se charge tant que E est maintenu, la flèche part quand on relâche
+    if (h.charge !== null) { if (inp.skillHold && !busy) h.charge = Math.min(SK.full * 2, h.charge + dt); else releaseCharge(s); }
     // déplacement demandé (piège de chasseur : immobilisé un instant)
-    let mx = inp.mx || 0, my = inp.my || 0;
+    let mx = busy ? 0 : inp.mx || 0, my = busy ? 0 : inp.my || 0;
     if (h.rootT > 0) { mx = 0; my = 0; }
     const ml = Math.hypot(mx, my);
     if (ml > 1) { mx /= ml; my /= ml; }
     // roulade (Espace) : bond dans la direction du déplacement (ou vers la visée), puis invulnérable
     const RO = MINI.ROLL;
-    if (inp.roll && h.rollT <= 0 && h.rootT <= 0) {
+    if (inp.roll && h.rollT <= 0 && h.rootT <= 0 && !busy) {
       if (h.stamina >= RO.cost) {
+        if (h.spinT > 0) h.spinT = 0; // la roulade arrête le moulinet…
+        if (h.charge !== null) cancelCharge(s); // … et détend l'arc
         let dx = mx, dy = my;
         if (ml < 0.1) { dx = Math.cos(h.face); dy = Math.sin(h.face); }
         const dl = Math.hypot(dx, dy) || 1;
@@ -611,7 +621,8 @@
     }
     const rolling = h.rollT > 0;
     // bouclier (clic droit maintenu) : parade parfaite si un coup arrive juste après l'avoir levé
-    if (inp.shield && h.broken <= 0 && h.shield > 0 && !rolling) { if (!h.shieldUp) { h.shieldUp = true; h.shieldAt = s.t; ev(s, 'raise'); } }
+    if (inp.shield && h.charge !== null) cancelCharge(s); // lever le bouclier détend l'arc
+    if (inp.shield && h.broken <= 0 && h.shield > 0 && !rolling && !busy && h.spinT <= 0) { if (!h.shieldUp) { h.shieldUp = true; h.shieldAt = s.t; ev(s, 'raise'); } }
     else h.shieldUp = false;
     if (!h.shieldUp) { h.idle += dt; if (h.idle > MINI.SHIELD.regenDelay) h.shield = Math.min(h.shieldMax, h.shield + h.shieldMax * MINI.SHIELD.regen * dt); }
     // sprint (Maj) : ×1,5 tant qu'il reste de l'endurance ; elle remonte après une courte pause (pas pendant l'invulnérabilité d'une roulade)
@@ -619,9 +630,11 @@
     h.sprinting = !rolling && !!inp.sprint && ml > 0.1 && !h.shieldUp && h.stamina > (h.sprinting ? 0 : SP.min);
     if (h.sprinting || h.invT > 0) { if (h.sprinting) h.stamina = Math.max(0, h.stamina - SP.drain * dt); h.restT = 0; }
     else { h.restT += dt; if (h.restT > SP.delay) h.stamina = Math.min(h.staminaMax, h.stamina + SP.regen * dt); }
-    if (rolling) { h.x += h.rollDx * RO.speed * dt; h.y += h.rollDy * RO.speed * dt; h.moving = true; }
+    if (h.dash) dashStep(s, dt); // ruée de la lance
+    else if (rolling) { h.x += h.rollDx * RO.speed * dt; h.y += h.rollDy * RO.speed * dt; h.moving = true; }
     else {
-      const sp = h.speed * (h.shieldUp ? MINI.SHIELD.slow : 1) * (h.sprinting ? SP.mult : 1) * s.slow * heroSlow(s); // (gel, toile : ralenti)
+      const skMove = h.spinT > 0 || h.charge !== null ? SK.move : 1; // moulinet, arc bandé : plus lent
+      const sp = h.speed * skMove * (h.shieldUp ? MINI.SHIELD.slow : 1) * (h.sprinting ? SP.mult : 1) * s.slow * heroSlow(s); // (gel, toile : ralenti)
       h.x += mx * sp * dt; h.y += my * sp * dt; h.moving = ml > 0.1;
     }
     // la sortie (ouverture d'un côté) permet de franchir le mur
@@ -633,16 +646,19 @@
       if (along < ex.w / 2 - 8) { h.x = clamp(h.x, 4, A.W - 4); h.y = clamp(h.y, 4, A.H - 4); } else keepIn(s, h, h.r);
     } else keepIn(s, h, h.r);
     if (s.exitOpen && ex.kind === 'hole' && dist(h, ex) < ex.r - 4) { s.exitReached = true; ev(s, 'leave'); return; }
-    if (inp.ax !== undefined) { h.aimX = inp.ax; h.aimY = inp.ay; }
-    h.face = s.hv ? Math.atan2(s.hv.node.y - h.y, s.hv.node.x - h.x) : Math.atan2(h.aimY - h.y, h.aimX - h.x);
+    if (inp.ax !== undefined && !busy) { h.aimX = inp.ax; h.aimY = inp.ay; }
+    h.face = s.hv ? Math.atan2(s.hv.node.y - h.y, s.hv.node.x - h.x) : h.dash ? h.dash.a : Math.atan2(h.aimY - h.y, h.aimX - h.x);
     // attaque / récolte (même bouton) : un nouveau clic sur un point de récolte lance le mini-jeu de récolte
-    if (inp.attack && !h.shieldUp && !rolling && !s.hv) {
+    if (inp.attack && !h.shieldUp && !rolling && !s.hv && !busy && h.spinT <= 0 && h.charge === null) {
       const node = harvestTarget(s);
       if (node && !s.hvSkip) { if (press) startHarvest(s, node); }
       else if (h.atkCd <= 0) { if (node) harvest(s, node); else attack(s); }
     }
-    // compétence (E)
-    if (inp.skill && h.skillCd <= 0 && !h.shieldUp && !rolling && !s.hv) skill(s);
+    // compétence (E) ; celles qui durent (moulinet, ruée, sauts de l'ombre) avancent ici
+    if (inp.skill && h.skillCd <= 0 && !h.shieldUp && !rolling && !s.hv && !busy && h.spinT <= 0 && h.charge === null) skill(s);
+    if (h.spinT > 0) spinStep(s, dt);
+    if (h.blink) blinkStep(s, dt);
+    if (s.dead) return;
     // potion (A)
     if (inp.potion && s.potions > 0 && h.hp < h.max) {
       s.potions--; h.hp = Math.min(h.max, h.hp + Math.round(h.max * MINI.POTION_HEAL)); s.ops.push(['pot']);
@@ -681,6 +697,7 @@
     for (const p of s.pets) stepPet(s, p, dt);
     /* --- projectiles, attaques annoncées au sol, flaques et toiles --- */
     stepProjs(s, dt);
+    stepHeroFx(s, dt);
     stepBlasts(s, dt);
     if (s.dead) return;
     stepHazards(s, dt);
@@ -911,26 +928,207 @@
         { speed: W.speed, range: W.range, dmg, kind: W.proj, crit, pierce: W.pierce, splash: W.splash, freeze: W.freeze, burn: W.burn });
     }
   }
+  /* ============================== Compétences des armes (E) ==============================
+   * Une par arme (MINI.SKILLS, s.sk). Dégâts en multiples des dégâts du héros (sans le multiplicateur de l'arme) ;
+   * étourdissement et gel moitié moins longs sur un gardien. */
+  const ccOn = (m, v) => (m.boss ? v * 0.5 : v);
+  // compétence de zone : touche les monstres (fn), les ruches et les lapins dans la zone test(x, y, r) ; renvoie le nombre de monstres
+  function skillHit(s, test, fn) {
+    let n = 0;
+    for (const m of s.mobs) if (hittable(m) && test(m.x, m.y, m.r)) { fn(m); n++; }
+    for (const hv of s.hives) if (!hv.broken && test(hv.x, hv.y, hv.r)) hitHive(s, hv);
+    for (const rb of s.rabbits) if (rabbitOut(rb) && test(rb.x, rb.y, 12)) catchRabbit(s, rb);
+    return n;
+  }
+  const inCircle = (x, y, r) => (px, py, pr) => Math.hypot(px - x, py - y) <= r + pr;
+  // point visé, ramené à la portée de la compétence
+  function aimAt(s, range) {
+    const h = s.hero, d = Math.min(range, Math.hypot(h.aimX - h.x, h.aimY - h.y));
+    return { x: clamp(h.x + Math.cos(h.face) * d, IN.x0, IN.x1), y: clamp(h.y + Math.sin(h.face) * d, IN.y0, IN.y1) };
+  }
   function skill(s) {
-    const h = s.hero, base = heroDmg(s), W = s.weapon;
-    h.skillCd = H.skillCd; h.swing = 0.3; h.lastAtk = s.t;
-    if (s.style === 'melee') { // tourbillon autour du héros
-      ev(s, 'skill', { kind: 'whirl', x: h.x, y: h.y, r: 95 });
-      for (const m of s.mobs) if (hittable(m) && dist(h, m) <= 95 + m.r) damageMob(s, m, base * 2.2, { from: h });
-      for (const hv of s.hives) if (!hv.broken && dist(h, hv) <= 95 + hv.r) hitHive(s, hv);
-      for (const rb of s.rabbits) if (rabbitOut(rb) && dist(h, rb) <= 105) catchRabbit(s, rb);
-    } else if (s.style === 'shot') { // volée de 3 projectiles en éventail
-      ev(s, 'skill', { kind: 'volley', x: h.x, y: h.y });
-      for (let k = -1; k <= 1; k++) {
-        const a = h.face + k * 0.16;
-        shoot(s, 'hero', h.x, h.y - 18, h.x + Math.cos(a) * 300, h.y - 18 + Math.sin(a) * 300, { speed: W.speed, range: W.range, dmg: base * 1.1 * W.dmg, kind: s.proj, scale: 1.4, pierce: W.pierce });
+    const h = s.hero, SK = s.sk, base = heroDmg(s);
+    if (SK.id === 'ombre' && !shadowTargets(s).length) { h.skillCd = 0.4; ev(s, 'noTarget', { x: h.x, y: h.y }); return; } // personne à portée
+    h.skillCd = SK.cd; h.swing = 0.3; h.lastAtk = s.t;
+    switch (SK.id) {
+      case 'seisme': { // une onde part devant le héros et fend le sol (voir stepHeroFx)
+        s.heroFx.push({ k: 'quake', x: h.x, y: h.y, a: h.face, half: SK.half, len: SK.len, d: 0, dmg: base * SK.dmg, hit: [], hh: [] });
+        ev(s, 'skill', { kind: SK.id, x: h.x, y: h.y, a: h.face, len: SK.len, half: SK.half });
+        break;
       }
-    } else { // explosion là où l'on vise
-      const d = Math.min(300, Math.hypot(h.aimX - h.x, h.aimY - h.y)), x = h.x + Math.cos(h.face) * d, y = h.y + Math.sin(h.face) * d;
-      ev(s, 'skill', { kind: 'nova', x, y, r: 95 });
-      for (const m of s.mobs) if (hittable(m) && Math.hypot(m.x - x, m.y - y) <= 95 + m.r) damageMob(s, m, base * 2 * W.dmg, { from: { x, y } });
-      for (const hv of s.hives) if (!hv.broken && Math.hypot(hv.x - x, hv.y - y) <= 95 + hv.r) hitHive(s, hv);
-      for (const rb of s.rabbits) if (rabbitOut(rb) && Math.hypot(rb.x - x, rb.y - y) <= 105) catchRabbit(s, rb);
+      case 'moulinet': // il tournoie (spinStep) : la première frappe tout de suite
+        h.spinT = SK.dur; h.spinN = SK.n; h.spinTick = 0;
+        ev(s, 'skill', { kind: SK.id, x: h.x, y: h.y, r: SK.r });
+        break;
+      case 'percee': // ruée vers la visée (dashStep), invulnérable pendant ce temps
+        h.dash = { a: h.face, left: SK.len, hit: [] }; h.invT = Math.max(h.invT, SK.len / SK.speed + 0.1);
+        h.shieldUp = false; h.sprinting = false;
+        ev(s, 'skill', { kind: SK.id, x: h.x, y: h.y, a: h.face, len: SK.len });
+        break;
+      case 'ombre': // 3 sauts dans le dos des monstres proches (blinkStep), invulnérable pendant ce temps
+        h.blink = { k: 0, t: 0, last: -1 }; h.invT = Math.max(h.invT, SK.gap * SK.n + 0.15);
+        h.shieldUp = false; h.sprinting = false;
+        ev(s, 'skill', { kind: SK.id, x: h.x, y: h.y });
+        break;
+      case 'moisson': { // grand cercle autour du héros ; chaque monstre touché soigne
+        const n = skillHit(s, inCircle(h.x, h.y, SK.r), (m) => damageMob(s, m, base * SK.dmg, { from: h }));
+        const heal = Math.min(n, SK.healMax) * Math.max(1, Math.round(h.max * SK.heal)), got = Math.min(heal, h.max - h.hp);
+        if (got > 0) { h.hp += got; ev(s, 'skillHeal', { x: h.x, y: h.y, n: got }); }
+        ev(s, 'skill', { kind: SK.id, x: h.x, y: h.y, r: SK.r, n });
+        break;
+      }
+      case 'pluie': { // les flèches tombent après un court instant, plusieurs fois
+        const p = aimAt(s, SK.range);
+        s.heroFx.push({ k: 'rain', x: p.x, y: p.y, r: SK.r, t: -SK.delay, n: SK.n, tick: 0, dmg: base * SK.dmg });
+        ev(s, 'skill', { kind: SK.id, x: p.x, y: p.y, r: SK.r });
+        break;
+      }
+      case 'explosif': // un carreau qui explose au premier contact (stepProjs)
+        ev(s, 'skill', { kind: SK.id, x: h.x, y: h.y });
+        shoot(s, 'hero', h.x + Math.cos(h.face) * 16, h.y - 18 + Math.sin(h.face) * 16, h.aimX, h.aimY - 18,
+          { speed: SK.speed, range: SK.range, dmg: 0, kind: 'bolt', scale: 1.5, boom: { r: SK.r, dmg: base * SK.dmg } });
+        break;
+      case 'tircharge': // l'arc se bande tant que E est maintenu (stepSim), la flèche part au relâchement (releaseCharge)
+        h.charge = 0; h.skillCd = 0; h.swing = 0;
+        ev(s, 'chargeStart', { x: h.x, y: h.y });
+        break;
+      case 'nova': { // explosion là où l'on vise
+        const p = aimAt(s, SK.range);
+        skillHit(s, inCircle(p.x, p.y, SK.r), (m) => damageMob(s, m, base * SK.dmg, { from: p }));
+        ev(s, 'skill', { kind: SK.id, x: p.x, y: p.y, r: SK.r });
+        break;
+      }
+      case 'blizzard': { // tempête de neige : ralentit, puis gèle ceux qui y restent
+        const p = aimAt(s, SK.range);
+        s.heroFx.push({ k: 'blizzard', x: p.x, y: p.y, r: SK.r, t: 0, dur: SK.dur, n: SK.n, tick: 0, dmg: base * SK.dmg, inT: {}, froze: [] });
+        ev(s, 'skill', { kind: SK.id, x: p.x, y: p.y, r: SK.r });
+        break;
+      }
+      case 'meteore': { // annoncé au sol, puis il s'écrase
+        const p = aimAt(s, SK.range);
+        s.heroFx.push({ k: 'meteor', x: p.x, y: p.y, r: SK.r, t: SK.delay, T: SK.delay, dmg: base * SK.dmg });
+        ev(s, 'skill', { kind: SK.id, x: p.x, y: p.y, r: SK.r, delay: SK.delay });
+        break;
+      }
+      default: // tourbillon autour du héros
+        skillHit(s, inCircle(h.x, h.y, SK.r), (m) => damageMob(s, m, base * SK.dmg, { from: h }));
+        ev(s, 'skill', { kind: 'tourbillon', x: h.x, y: h.y, r: SK.r });
+    }
+  }
+  // moulinet : une frappe tout autour toutes les dur / n secondes, en avançant (plus lentement)
+  function spinStep(s, dt) {
+    const h = s.hero, SK = s.sk;
+    h.spinTick -= dt;
+    if (h.spinTick <= 0 && h.spinN > 0) {
+      h.spinN--; h.spinTick += SK.dur / SK.n; h.swing = 0.2; h.lastAtk = s.t;
+      skillHit(s, inCircle(h.x, h.y, SK.r), (m) => damageMob(s, m, heroDmg(s) * SK.dmg, { from: h }));
+      ev(s, 'spinHit', { x: h.x, y: h.y, r: SK.r });
+    }
+    h.spinT -= dt;
+    if (h.spinT <= 0 || h.spinN <= 0) { h.spinT = 0; h.spinN = 0; }
+  }
+  // ruée de la lance : tout droit, elle transperce les monstres sur son passage ; un mur ou un obstacle l'arrête
+  function dashStep(s, dt) {
+    const h = s.hero, SK = s.sk, D = h.dash, step = Math.min(D.left, SK.speed * dt);
+    const x0 = h.x, y0 = h.y, ca = Math.cos(D.a), sa = Math.sin(D.a);
+    h.x += ca * step; h.y += sa * step; h.moving = true;
+    const onPath = (px, py, pr) => { // distance au segment parcouru pendant ce pas
+      const al = clamp((px - x0) * ca + (py - y0) * sa, 0, step);
+      return Math.hypot(px - (x0 + ca * al), py - (y0 + sa * al)) <= SK.w / 2 + pr;
+    };
+    for (const m of s.mobs) if (hittable(m) && !D.hit.includes(m.i) && onPath(m.x, m.y, m.r)) { D.hit.push(m.i); damageMob(s, m, heroDmg(s) * SK.dmg, { from: { x: x0, y: y0 } }); }
+    for (const hv of s.hives) if (!hv.broken && onPath(hv.x, hv.y, hv.r)) hitHive(s, hv);
+    for (const rb of s.rabbits) if (rabbitOut(rb) && onPath(rb.x, rb.y, 12)) catchRabbit(s, rb);
+    D.left -= step;
+    const bx = h.x, by = h.y;
+    keepIn(s, h, h.r);
+    if (D.left <= 0.5 || Math.hypot(h.x - bx, h.y - by) > step * 0.6) { h.dash = null; ev(s, 'dashEnd', { x: h.x, y: h.y }); }
+  }
+  // monstres que le Pas de l'ombre peut atteindre, du plus proche au plus loin
+  function shadowTargets(s) {
+    const h = s.hero, R2 = s.sk.range || 0;
+    return s.mobs.filter((m) => hittable(m) && dist(m, h) <= R2).sort((a, b) => dist(a, h) - dist(b, h));
+  }
+  // sauts de l'ombre : dans le dos d'un monstre proche (un autre à chaque fois s'il y en a), un coup critique
+  function blinkStep(s, dt) {
+    const h = s.hero, SK = s.sk, B = h.blink;
+    B.t -= dt;
+    if (B.t > 0) return;
+    const list = shadowTargets(s);
+    if (!list.length) { h.blink = null; return; }
+    const m = list.find((o) => o.i !== B.last) || list[0], a = Math.atan2(m.y - h.y, m.x - h.x);
+    const x0 = h.x, y0 = h.y, r = m.r + h.r + 6;
+    h.x = m.x + Math.cos(a) * r; h.y = m.y + Math.sin(a) * r;
+    keepIn(s, h, h.r);
+    h.aimX = m.x; h.aimY = m.y; h.face = Math.atan2(m.y - h.y, m.x - h.x); h.swing = 0.18; h.lastAtk = s.t;
+    ev(s, 'shadow', { x0, y0, x: h.x, y: h.y });
+    damageMob(s, m, heroDmg(s) * SK.dmg * 2, { crit: true, from: h }); // dans son dos : le bouclier d'un blindé ne protège pas
+    B.last = m.i; B.k++; B.t = SK.gap;
+    if (B.k >= SK.n) h.blink = null;
+  }
+  // tir chargé : la flèche part (plus forte si l'arc est bien bandé) et transperce tout sur sa ligne
+  function releaseCharge(s) {
+    const h = s.hero, SK = s.sk, k = clamp(h.charge / SK.full, 0, 1);
+    h.charge = null; h.skillCd = SK.cd; h.swing = 0.25; h.lastAtk = s.t;
+    shoot(s, 'hero', h.x + Math.cos(h.face) * 16, h.y - 18 + Math.sin(h.face) * 16, h.aimX, h.aimY - 18,
+      { speed: SK.speed, range: SK.range, dmg: heroDmg(s) * (SK.min + (SK.max - SK.min) * k), kind: 'arrow', scale: 1.3 + 0.7 * k, pierce: 99, charged: k });
+    ev(s, 'skill', { kind: SK.id, x: h.x, y: h.y, k: Math.round(k * 100) / 100 });
+  }
+  function cancelCharge(s) { s.hero.charge = null; s.hero.skillCd = Math.max(s.hero.skillCd, 1); ev(s, 'chargeCancel', { x: s.hero.x, y: s.hero.y }); }
+  // carreau explosif : explosion autour de (x, y)
+  function heroBoom(s, x, y, B) {
+    skillHit(s, inCircle(x, y, B.r), (m) => damageMob(s, m, B.dmg, { from: { x, y } }));
+    ev(s, 'heroBoom', { x, y, r: B.r });
+  }
+  // zones des compétences : onde du séisme, pluie de flèches, blizzard, météore
+  function stepHeroFx(s, dt) {
+    const SK = s.sk;
+    for (let i = s.heroFx.length - 1; i >= 0; i--) {
+      const f = s.heroFx[i];
+      if (f.k === 'quake') { // l'onde avance : chaque monstre est touché une fois, et étourdi
+        const d0 = f.d;
+        f.d = Math.min(f.len, f.d + SK.speed * dt);
+        const inWave = (x, y, r) => { const dd = Math.hypot(x - f.x, y - f.y); return dd - r <= f.d && dd + r >= d0 && (dd < r + 8 || angDiff(Math.atan2(y - f.y, x - f.x), f.a) <= f.half + r / Math.max(dd, 1)); };
+        for (const m of s.mobs) if (hittable(m) && !f.hit.includes(m.i) && inWave(m.x, m.y, m.r)) {
+          f.hit.push(m.i);
+          damageMob(s, m, f.dmg, { from: { x: f.x, y: f.y } });
+          if (!m.dead) { m.stun = Math.max(m.stun, ccOn(m, SK.stun)); if (m.cast && !m.boss) cancelCast(m); ev(s, 'status', { x: m.x, y: m.y - m.r * 2, s: '💫' }); }
+        }
+        s.hives.forEach((hv, j) => { if (!hv.broken && !f.hh.includes(j) && inWave(hv.x, hv.y, hv.r)) { f.hh.push(j); hitHive(s, hv); } });
+        for (const rb of s.rabbits) if (rabbitOut(rb) && inWave(rb.x, rb.y, 12)) catchRabbit(s, rb);
+        if (f.d >= f.len) s.heroFx.splice(i, 1);
+      } else if (f.k === 'rain') { // une volée de flèches toutes les every secondes
+        f.t += dt;
+        if (f.t < 0) continue;
+        f.tick -= dt;
+        if (f.tick <= 0 && f.n > 0) {
+          f.n--; f.tick += SK.every;
+          skillHit(s, inCircle(f.x, f.y, f.r), (m) => damageMob(s, m, f.dmg));
+          ev(s, 'rainHit', { x: f.x, y: f.y, r: f.r });
+        }
+        if (f.n <= 0) s.heroFx.splice(i, 1);
+      } else if (f.k === 'blizzard') { // ralentit tout ce qui est dedans ; gèle ce qui y reste assez longtemps
+        f.t += dt; f.tick -= dt;
+        const tick = f.tick <= 0 && f.n > 0;
+        if (tick) { f.n--; f.tick += f.dur / SK.n; }
+        for (const m of s.mobs) {
+          if (!hittable(m) || Math.hypot(m.x - f.x, m.y - f.y) > f.r + m.r) continue;
+          m.chillT = 0.25; m.chillK = 1 - SK.slow;
+          f.inT[m.i] = (f.inT[m.i] || 0) + dt;
+          if (f.inT[m.i] >= SK.after && !f.froze.includes(m.i)) { f.froze.push(m.i); m.frozen = Math.max(m.frozen, ccOn(m, SK.freeze)); if (m.cast && !m.boss) cancelCast(m); ev(s, 'status', { x: m.x, y: m.y - m.r * 2, s: '❄️' }); }
+        }
+        if (tick) skillHit(s, inCircle(f.x, f.y, f.r), (m) => damageMob(s, m, f.dmg));
+        if (f.t >= f.dur) s.heroFx.splice(i, 1);
+      } else if (f.k === 'meteor') { // il s'écrase au bout de l'annonce : dégâts et brûlure
+        f.t -= dt;
+        if (f.t > 0) continue;
+        s.heroFx.splice(i, 1);
+        skillHit(s, inCircle(f.x, f.y, f.r), (m) => {
+          damageMob(s, m, f.dmg, { from: { x: f.x, y: f.y } });
+          if (!m.dead) m.pdot = { k: 'burn', dps: f.dmg * SK.burn, t: 2, acc: (m.pdot && m.pdot.acc) || 0 };
+        });
+        ev(s, 'meteor', { x: f.x, y: f.y, r: f.r });
+      }
     }
   }
   // effets de l'arme à l'impact d'un projectile du héros (éclat, gel, brûlure)
@@ -947,6 +1145,7 @@
     if (m.pdot) { m.pdot.t -= dt; m.pdot.acc = (m.pdot.acc || 0) + m.pdot.dps * dt; if (m.pdot.acc >= 1) { const n = Math.floor(m.pdot.acc); m.pdot.acc -= n; m.hp -= n; if (m.hp <= 0) { killMob(s, m); return; } } if (m.pdot.t <= 0) m.pdot = null; }
     // renforts d'un soutien, ouverture du blindé, rage de l'enragé
     if (m.hasteT > 0) m.hasteT -= dt;
+    if (m.chillT > 0) m.chillT -= dt;
     if (m.buffCd > 0) m.buffCd -= dt;
     if (m.shieldT > 0 && (m.shieldT -= dt) <= 0) m.shieldHp = 0;
     if (m.openT > 0) m.openT -= dt;
@@ -1041,7 +1240,7 @@
   const PET_AREA = 0.5; // les familiers ne savent pas esquiver : ils prennent la moitié des dégâts de zone
   const turnTo = (a, want, step) => a + clamp(Math.atan2(Math.sin(want - a), Math.cos(want - a)), -step, step);
   // élite rapide, hâte d'un soutien, rage : vitesse, recharges, dégâts
-  const spdMul = (m) => (m.emod === 'rapide' ? EM.rapide.speed : 1) * (m.hasteT > 0 ? BH.support.haste : 1) * (m.rage ? BH.rage.speed : 1) * (m.p2 ? guardP2(m).speed : 1);
+  const spdMul = (m) => (m.emod === 'rapide' ? EM.rapide.speed : 1) * (m.hasteT > 0 ? BH.support.haste : 1) * (m.rage ? BH.rage.speed : 1) * (m.p2 ? guardP2(m).speed : 1) * (m.chillT > 0 ? m.chillK : 1); // (blizzard : ralenti)
   const cdMul = (m) => (m.emod === 'rapide' ? EM.rapide.cd : 1) * (m.hasteT > 0 ? 1 / BH.support.haste : 1) * (m.rage ? BH.rage.cd : 1) * (m.p2 ? guardP2(m).cd : 1);
   const mobDmg = (m) => m.dmg * (1 - (m.weak || 0)) * (m.rage ? BH.rage.dmg : 1);
   const hasAllies = (s, m) => s.mobs.some((o) => o !== m && !o.dead && !o.boss && o.beh !== 'support');
@@ -1552,6 +1751,7 @@
         if (!done) for (const m of s.mobs) {
           if (!hittable(m) || (q.hits && q.hits.includes(m.i)) || Math.hypot(m.x - q.x, m.y - m.r - q.y) > m.r + q.r) continue;
           if (q.owner === 'pet') { petHit(s, q.pet, m); done = true; break; }
+          if (q.boom) { done = true; break; } // carreau explosif : il explose au contact (plus bas)
           damageMob(s, m, q.dmg, { crit: q.crit, parry: q.reflected, from: { x: q.x - q.vx, y: q.y - q.vy } });
           projFx(s, q, m);
           if (q.pierce > 0) { q.pierce--; (q.hits || (q.hits = [])).push(m.i); continue; } // carreau qui traverse
@@ -1566,7 +1766,7 @@
           for (const p of petsAlive(s)) { if (Math.hypot(p.x - q.x, p.y - 12 - q.y) < 16 + q.r) { hurtPet(s, p, q.dmg); done = true; break; } }
         }
       }
-      if (done) { s.projs.splice(i, 1); ev(s, 'impact', { x: q.x, y: q.y, kind: q.kind }); }
+      if (done) { s.projs.splice(i, 1); if (q.boom) heroBoom(s, clamp(q.x, IN.x0, IN.x1), clamp(q.y + 18, IN.y0, IN.y1), q.boom); else ev(s, 'impact', { x: q.x, y: q.y, kind: q.kind }); }
     }
   }
 
@@ -1737,6 +1937,6 @@
 
   return { roomType, sidesFor, genRoom, mobStats, bagCap, cartCap, hasPocket, carrySlots, addRes, resRoom, addTrophy, takeRes, takeTrophies, moveSlot, moveAll, totals, deathSplit,
     heroStyle, weaponFromClass, createSim, stepSim, startMobs, reinfAfter, nearCart, nearMerchant, startMobsLeft, openExit, SLOT, REINF0, WRATH0, SPLIT0, reinfSpec, wrathSpec, wrathNeed, mobAt,
-    splitSpec, splitParent, hittable, MINION0, minionSpec, guardDef,
+    splitSpec, splitParent, hittable, hurtHero, MINION0, minionSpec, guardDef,
     cartsAt, BERRY_SLOTS, mineCursor, fallAngle, harvestScore, startHarvest, finishHarvest, heroHidden };
 });

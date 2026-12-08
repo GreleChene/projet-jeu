@@ -128,11 +128,13 @@ function miniLimits(run, R) {
   const atkPerSec = haste / Math.min(W.cd, H.atkCd, H.shotCd);
   // arme : dégâts par coup (au moins ceux de l'épée), brûlure et carreaux qui traversent
   const hit = base * Math.max(1, W.dmg) * critMul * markMul * (1 + (W.burn || 0) + (W.pierce ? 0.5 : 0));
-  // coups, compétence, familiers (morsure, zone, poison / brûlure), dangers de la zone (arbres, éboulements, pièges, essaims),
+  // coups, compétence de l'arme, familiers (morsure, zone, poison / brûlure), dangers de la zone (arbres, éboulements, pièges, essaims),
   // marge de sécurité ×1,5
   const pets = base * ((fx.bite || 0) / 1.2 + (fx.aoe || 0) / 3 + (fx.poison || 0) + (fx.burn || 0));
   const env = R && (R.rocks || (R.traps || []).length || (R.hives || []).length || R.mode === 'foret') ? base * 2 : 0;
-  const dps = (hit * (atkPerSec + 2.2 / H.skillCd) + pets + env) * 1.5;
+  // compétence de l'arme (E) : ses dégâts au plus sur un même monstre, à chaque recharge (critiques compris)
+  const SK = GD.miniSkill(W), skill = (base * critMul * markMul * GD.miniSkillPeak(SK)) / SK.cd;
+  const dps = (hit * atkPerSec + skill + pets + env) * 1.5;
   // récolte : coup après coup (récolte rapide), ou un point entier par mini-jeu (×1,5 au mieux, plus avec l'outil de la zone)
   const loot = 1 + Math.min(0.5, fx.loot || 0), sniff = fx.sniff ? 0.5 * (run.pets || []).length : 0;
   const perHit = MINI.HARVEST.perHit * loot * (haste / H.atkCd);
@@ -141,7 +143,8 @@ function miniLimits(run, R) {
   const perGame = (nodeMax * capMul) / (HV.MIN_TIME[run.mode] || 2);
   const harvestRate = (Math.max(perHit, perGame) + sniff) * 1.5;
   // contact : les monstres et les points de récolte sont loin de l'entrée ; il faut au moins s'approcher ou que le tir arrive
-  return { dps, harvestRate, aoe: 4, contact: 0.4 };
+  // (sauf avec une compétence qui traverse la salle d'un coup : ruée de la lance, sauts des dagues)
+  return { dps, harvestRate, aoe: 4, contact: SK.fast ? 0 : 0.4 };
 }
 // Moment le plus tôt (en secondes depuis l'entrée dans la salle) où un renfort numéro j peut exister
 function reinfEarliest(room, j, X) {

@@ -92,6 +92,18 @@ function petHealBank(run, sinceRep) {
   return (run.healBank === undefined ? per + 2 : run.healBank) + (per / 4) * 1.25 * sinceRep;
 }
 const petHealKeep = (run, left) => { const per = petHealPer(run); run.healBank = per ? Math.max(0, Math.min(per + 2, left)) : 0; };
+// Soins de la compétence de l'arme (Moisson de la faux : PV par monstre touché, healMax monstres au plus) : même principe,
+// une utilisation au plus par recharge
+function skillHealPer(run) {
+  const SK = GD.miniSkill(run.weapon);
+  return SK.heal ? Math.max(1, Math.round(run.max * SK.heal)) * (SK.healMax || 1) : 0;
+}
+function skillHealBank(run, sinceRep) {
+  const per = skillHealPer(run);
+  if (!per) return 0;
+  return (run.skHealBank === undefined ? per + 2 : run.skHealBank) + (per / GD.miniSkill(run.weapon).cd) * 1.25 * sinceRep;
+}
+const skillHealKeep = (run, left) => { const per = skillHealPer(run); run.skHealBank = per ? Math.max(0, Math.min(per + 2, left)) : 0; };
 const petLoot = (run) => (run.pets || []).reduce((a, p) => a + (GD.petPower(p.kind, p.rarity).loot || 0), 0);
 // ce qu'un point de récolte peut donner au plus (tout parfait, outil de la zone, familiers « butin »), avec une petite marge d'arrondi
 const nodeCap = (run, node) => Math.ceil(node.amt * MINI.HV.MAX * (1 + MINI.HV.TOOL * (run.tool || 0)) * (1 + Math.min(0.5, petLoot(run)))) + 2;
@@ -304,6 +316,9 @@ function applyReport(u, run, rep, rnd = Math.random, now = Date.now()) {
     const bank = petHealBank(run, sinceRep);
     const use = hp > allowed ? Math.min(bank, hp - allowed) : 0;
     petHealKeep(run, bank - use); allowed += use;
+    // soins de la compétence de l'arme (Moisson) : de même, une réserve qui se remplit au rythme de sa recharge
+    const skBank = skillHealBank(run, sinceRep), skUse = hp > allowed ? Math.min(skBank, hp - allowed) : 0;
+    skillHealKeep(run, skBank - skUse); allowed += skUse;
     if (hp > allowed) {
       if (hp - allowed > Math.max(5, run.max * 0.05)) AC.flag(u, 'pv', `${Math.round(allowed)} → ${hp} PV sans soin (salle ${run.room})`, now);
       hp = Math.floor(allowed);
@@ -311,10 +326,10 @@ function applyReport(u, run, rep, rnd = Math.random, now = Date.now()) {
       cur.hpFix = hp; cur.hpFixN = (cur.hpFixN || 0) + 1;
     }
     if (hp < run.hp) run.dmgTaken = (run.dmgTaken || 0) + (run.hp - hp);
-    // dégâts subis dans la salle selon la page (tk) : seulement avec un familier soigneur, dont les soins peuvent effacer
+    // dégâts subis dans la salle selon la page (tk) : seulement avec un familier soigneur ou la Moisson de la faux, dont les soins peuvent effacer
     // les coups entre deux rapports ; ne sert qu'à l'alerte « aucun dégât subi » (borné, ne rend jamais de PV)
     const tk = Number(rep.tk);
-    if (petHealPer(run) > 0 && isFinite(tk) && tk > (cur.tk || 0)) { const v = Math.min(tk, (cur.tk || 0) + run.max * 20); run.dmgTaken = (run.dmgTaken || 0) + v - (cur.tk || 0); cur.tk = v; }
+    if ((petHealPer(run) > 0 || skillHealPer(run) > 0) && isFinite(tk) && tk > (cur.tk || 0)) { const v = Math.min(tk, (cur.tk || 0) + run.max * 20); run.dmgTaken = (run.dmgTaken || 0) + v - (cur.tk || 0); cur.tk = v; }
     run.hp = Math.max(0, Math.min(run.max, hp));
   }
   // héros qui ne prend jamais le moindre coup, même en profondeur : très improbable

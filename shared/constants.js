@@ -1588,20 +1588,41 @@
      * au camp (ressources + butins des monstres) ou se débloquent avec un record de profondeur.
      * style : melee (coup en arc devant le héros), shot (projectile), magic (projectile ; compétence : explosion)
      * dmg : × dégâts d'expédition ; cd : secondes entre deux coups ; reach / arc : portée et largeur du coup ;
-     * range / speed : portée et vitesse du projectile ; effets : stun, crit, pierce, splash, freeze, burn ; px : dessin. */
+     * range / speed : portée et vitesse du projectile ; effets : stun, crit, pierce, splash, freeze, burn ; px : dessin ;
+     * sk : sa compétence (touche E, MINI.SKILLS). */
     WEAPONS: {
-      epee: { name: 'Épée courte', icon: '🗡️', px: 'sword', style: 'melee', dmg: 1, cd: 0.42, reach: 64, arc: 1.1, start: true, desc: 'Équilibrée et fiable : l’arme de départ de tout aventurier.' },
-      marteau: { name: 'Marteau de guerre', icon: '🔨', px: 'hammer', style: 'melee', dmg: 1.35, cd: 0.62, reach: 66, arc: 1.0, stun: 0.18, craft: { pierre: 220, os: 6 }, desc: 'Lent mais lourd : 18 % de chances d’étourdir 0,8 s.' },
-      hache: { name: 'Grande hache', icon: '🪓', px: 'greataxe', style: 'melee', dmg: 1.2, cd: 0.56, reach: 68, arc: 1.6, craft: { bois: 220, croc: 6 }, desc: 'Coups très larges : touche tout ce qui est devant toi.' },
-      lance: { name: 'Lance', icon: '🔱', px: 'lance', style: 'melee', dmg: 1.05, cd: 0.46, reach: 96, arc: 0.5, craft: { bois: 160, pierre: 80, peau: 6 }, desc: 'Longue portée mais coup étroit : garde les monstres à distance.' },
-      dagues: { name: 'Dagues jumelles', icon: '🔪', px: 'daggers', style: 'melee', dmg: 0.62, cd: 0.27, reach: 56, arc: 1.0, crit: 0.12, unlock: { best: 15 }, desc: 'Très rapides, +12 % de chances de critique.' },
-      faux: { name: 'Faux du moissonneur', icon: '🌾', px: 'scythe', style: 'melee', dmg: 1.1, cd: 0.6, reach: 74, arc: 2.6, unlock: { zone: 'champ', room: 20 }, desc: 'Fauche presque tout autour du héros.' },
-      arc: { name: 'Arc court', icon: '🏹', px: 'shortbow', style: 'shot', proj: 'arrow', dmg: 0.6, cd: 0.5, range: 380, speed: 540, craft: { bois: 180, plume: 6 }, desc: 'Tire à distance (60 % des dégâts d’un coup d’épée, mais en sécurité).' },
-      arbalete: { name: 'Arbalète', icon: '🎯', px: 'crossbow', style: 'shot', proj: 'bolt', dmg: 0.95, cd: 0.85, range: 420, speed: 620, pierce: 1, craft: { bois: 200, pierre: 200, ecaille: 8 }, desc: 'Carreaux lourds qui traversent un monstre.' },
-      arclong: { name: 'Arc long', icon: '🏹', px: 'longbow', style: 'shot', proj: 'arrow', dmg: 0.72, cd: 0.58, range: 540, speed: 700, unlock: { zone: 'foret', room: 20 }, desc: 'La plus longue portée : tire de très loin.' },
-      baton: { name: 'Bâton arcanique', icon: '🪄', px: 'staff', tint: '#b48cff', style: 'magic', proj: 'orb', dmg: 0.6, cd: 0.5, range: 380, speed: 540, splash: 45, craft: { baies: 200, cristal: 6 }, desc: 'Ses orbes éclatent : la moitié des dégâts aux monstres tout proches.' },
-      givre: { name: 'Bâton de givre', icon: '❄️', px: 'staff', tint: '#6ec6ff', style: 'magic', proj: 'ice', dmg: 0.55, cd: 0.5, range: 380, speed: 520, freeze: 0.2, unlock: { zone: 'mine', room: 20 }, desc: '20 % de chances de geler la cible 0,8 s.' },
-      feu: { name: 'Bâton de feu', icon: '🔥', px: 'staff', tint: '#ff6a1a', style: 'magic', proj: 'fire', dmg: 0.55, cd: 0.5, range: 380, speed: 520, burn: 0.3, craft: { baies: 300, plume: 8, braise: 1 }, desc: 'Brûle la cible : 30 % des dégâts par seconde pendant 2 s.' }
+      epee: { name: 'Épée courte', icon: '🗡️', px: 'sword', sk: 'tourbillon', style: 'melee', dmg: 1, cd: 0.42, reach: 64, arc: 1.1, start: true, desc: 'Équilibrée et fiable : l’arme de départ de tout aventurier.' },
+      marteau: { name: 'Marteau de guerre', icon: '🔨', px: 'hammer', sk: 'seisme', style: 'melee', dmg: 1.35, cd: 0.62, reach: 66, arc: 1.0, stun: 0.18, craft: { pierre: 220, os: 6 }, desc: 'Lent mais lourd : 18 % de chances d’étourdir 0,8 s.' },
+      hache: { name: 'Grande hache', icon: '🪓', px: 'greataxe', sk: 'moulinet', style: 'melee', dmg: 1.2, cd: 0.56, reach: 68, arc: 1.6, craft: { bois: 220, croc: 6 }, desc: 'Coups très larges : touche tout ce qui est devant toi.' },
+      lance: { name: 'Lance', icon: '🔱', px: 'lance', sk: 'percee', style: 'melee', dmg: 1.05, cd: 0.46, reach: 96, arc: 0.5, craft: { bois: 160, pierre: 80, peau: 6 }, desc: 'Longue portée mais coup étroit : garde les monstres à distance.' },
+      dagues: { name: 'Dagues jumelles', icon: '🔪', px: 'daggers', sk: 'ombre', style: 'melee', dmg: 0.62, cd: 0.27, reach: 56, arc: 1.0, crit: 0.12, unlock: { best: 15 }, desc: 'Très rapides, +12 % de chances de critique.' },
+      faux: { name: 'Faux du moissonneur', icon: '🌾', px: 'scythe', sk: 'moisson', style: 'melee', dmg: 1.1, cd: 0.6, reach: 74, arc: 2.6, unlock: { zone: 'champ', room: 20 }, desc: 'Fauche presque tout autour du héros.' },
+      arc: { name: 'Arc court', icon: '🏹', px: 'shortbow', sk: 'pluie', style: 'shot', proj: 'arrow', dmg: 0.6, cd: 0.5, range: 380, speed: 540, craft: { bois: 180, plume: 6 }, desc: 'Tire à distance (60 % des dégâts d’un coup d’épée, mais en sécurité).' },
+      arbalete: { name: 'Arbalète', icon: '🎯', px: 'crossbow', sk: 'explosif', style: 'shot', proj: 'bolt', dmg: 0.95, cd: 0.85, range: 420, speed: 620, pierce: 1, craft: { bois: 200, pierre: 200, ecaille: 8 }, desc: 'Carreaux lourds qui traversent un monstre.' },
+      arclong: { name: 'Arc long', icon: '🏹', px: 'longbow', sk: 'tircharge', style: 'shot', proj: 'arrow', dmg: 0.72, cd: 0.58, range: 540, speed: 700, unlock: { zone: 'foret', room: 20 }, desc: 'La plus longue portée : tire de très loin.' },
+      baton: { name: 'Bâton arcanique', icon: '🪄', px: 'staff', tint: '#b48cff', sk: 'nova', style: 'magic', proj: 'orb', dmg: 0.6, cd: 0.5, range: 380, speed: 540, splash: 45, craft: { baies: 200, cristal: 6 }, desc: 'Ses orbes éclatent : la moitié des dégâts aux monstres tout proches.' },
+      givre: { name: 'Bâton de givre', icon: '❄️', px: 'staff', tint: '#6ec6ff', sk: 'blizzard', style: 'magic', proj: 'ice', dmg: 0.55, cd: 0.5, range: 380, speed: 520, freeze: 0.2, unlock: { zone: 'mine', room: 20 }, desc: '20 % de chances de geler la cible 0,8 s.' },
+      feu: { name: 'Bâton de feu', icon: '🔥', px: 'staff', tint: '#ff6a1a', sk: 'meteore', style: 'magic', proj: 'fire', dmg: 0.55, cd: 0.5, range: 380, speed: 520, burn: 0.3, craft: { baies: 300, plume: 8, braise: 1 }, desc: 'Brûle la cible : 30 % des dégâts par seconde pendant 2 s.' }
+    },
+    /* Compétences des armes (touche E) : une par arme. cd : recharge (s) ; dmg : × dégâts d'expédition du héros (sans le
+     * multiplicateur de dégâts de l'arme) ; r : rayon ; range : portée de la visée ; stun / freeze : durée (s), moitié moins
+     * sur un gardien ; ward : part des dégâts subis évitée pendant la compétence ; desc : texte de l'armurerie et de l'aide ;
+     * fast : le héros traverse la salle d'un coup (l'anti-triche
+     * n'attend pas qu'il s'approche des monstres). Dégâts au plus sur un même monstre par utilisation : miniSkillPeak
+     * (borne de l'anti-triche). */
+    SKILLS: {
+      tourbillon: { name: 'Tourbillon', icon: '🌀', cd: 6, r: 95, dmg: 2.2, desc: 'frappe tous les monstres autour du héros' },
+      seisme: { name: 'Séisme', icon: '💥', cd: 7, len: 280, half: 0.55, speed: 700, dmg: 1.9, stun: 1.2, desc: 'une onde fend le sol devant le héros : dégâts et monstres étourdis 1,2 s (leurs attaques préparées sont interrompues)' },
+      moulinet: { name: 'Moulinet', icon: '🌪️', cd: 7, dur: 1.5, n: 6, r: 90, dmg: 0.85, move: 1, ward: 0.4, desc: 'le héros tournoie 1,5 s en avançant et frappe tout autour de lui 6 fois ; −40 % de dégâts subis pendant ce temps (la roulade l’arrête)' },
+      percee: { name: 'Percée', icon: '💨', cd: 6, len: 250, speed: 1100, w: 56, dmg: 2, fast: true, desc: 'une ruée vers la souris qui transperce les monstres sur son passage (invulnérable pendant la ruée)' },
+      ombre: { name: 'Pas de l’ombre', icon: '🌑', cd: 8, n: 3, range: 330, gap: 0.2, dmg: 0.6, fast: true, desc: '3 sauts dans le dos des monstres proches, chacun un coup critique (invulnérable pendant ce temps)' },
+      moisson: { name: 'Moisson', icon: '🌙', cd: 8, r: 145, dmg: 1.6, heal: 0.01, healMax: 3, desc: 'un grand cercle fauche tout autour du héros ; chaque monstre touché rend 1 % des PV (3 au plus)' },
+      pluie: { name: 'Pluie de flèches', icon: '🌧️', cd: 7, range: 420, r: 95, delay: 0.35, n: 6, every: 0.3, dmg: 0.45, desc: 'des flèches pleuvent pendant 1,8 s sur la zone visée' },
+      explosif: { name: 'Carreau explosif', icon: '💣', cd: 6, speed: 650, range: 460, r: 90, dmg: 2.2, desc: 'un carreau qui explose au premier monstre touché (ou au bout de sa course)' },
+      tircharge: { name: 'Tir chargé', icon: '🎯', cd: 6, full: 1, min: 1.2, max: 4, speed: 1100, range: 720, move: 0.5, hold: true, desc: 'maintiens E pour bander l’arc (1 s), relâche : une flèche qui transperce tout sur sa ligne (plus forte bien chargée)' },
+      nova: { name: 'Nova', icon: '🔮', cd: 6, range: 300, r: 95, dmg: 1.2, desc: 'une explosion là où tu vises' },
+      blizzard: { name: 'Blizzard', icon: '🌨️', cd: 8, range: 400, r: 110, dur: 3, n: 6, dmg: 0.25, slow: 0.5, after: 1.5, freeze: 1.2, desc: 'une tempête de neige de 3 s sur la zone visée : les monstres dedans sont ralentis, puis gelés 1,2 s au bout de 1,5 s' },
+      meteore: { name: 'Météore', icon: '☄️', cd: 7, range: 420, r: 100, delay: 0.8, dmg: 2.2, burn: 0.25, desc: 'un météore s’écrase sur la zone visée, annoncée au sol : gros dégâts et brûlure' }
     },
     GRELONS_REWARD: { base: 45, per: 6 }, // récompense « Bourse de Grêlons » (élite, gardien) : 45 + 6 × salle (75 à la 1re élite, salle 5)
     DROPS: { normal: 0.2, eliteCommons: 2, eliteRare: 0.25, bossCommons: 3, petPotion: { elite: 0.1, boss: 0.25 } }, // butins : 20 % par monstre ; élite 2 (+ rare 25 %) ; gardien : rare + 3 ; potion de familier : élite 10 %, gardien 25 %
@@ -1699,6 +1720,20 @@
   const miniHarvestCap = (mode, up, petLoot) => MINI.HV.MAX * (1 + MINI.HV.TOOL * miniToolLvl(mode, up)) * (1 + Math.min(0.5, petLoot || 0));
   // Armes d'expédition
   const miniWeapon = (id) => MINI.WEAPONS[id] || MINI.WEAPONS.epee;
+  // compétence d'une arme (identifiant ou arme) : { id, ...MINI.SKILLS[id] }
+  const miniSkill = (w) => { const W = typeof w === 'string' ? miniWeapon(w) : w || MINI.WEAPONS.epee, id = MINI.SKILLS[W.sk] ? W.sk : 'tourbillon'; return { id, ...MINI.SKILLS[id] }; };
+  // dégâts au plus d'une compétence sur un même monstre par utilisation (× dégâts du héros ; critique compris pour le Pas de l'ombre,
+  // brûlure comprise pour le Météore) : borne de l'anti-triche
+  function miniSkillPeak(SK) {
+    switch (SK.id) {
+      case 'moulinet': return SK.dmg * SK.n;
+      case 'ombre': return SK.dmg * SK.n * 2;
+      case 'pluie': case 'blizzard': return SK.dmg * SK.n;
+      case 'tircharge': return SK.max;
+      case 'meteore': return SK.dmg * (1 + SK.burn * 2);
+      default: return SK.dmg;
+    }
+  }
   function miniWeaponUnlocked(W, best) {
     if (!W || !W.unlock) return false;
     const b = best || {};
@@ -2672,5 +2707,5 @@
     r.egg ? `${r.egg} œuf${r.egg > 1 ? 's' : ''} mystère` : '', r.petEgg ? `${r.petEgg} œuf${r.petEgg > 1 ? 's' : ''} de familier` : '',
     r.energy ? `${r.energy} énergie ⚡` : ''].filter(Boolean).join(' + ');
 
-  return { COMBO, COMBOS, COMBO_IDS, comboOf, combosFor, TWISTS, TWIST_IDS, isTwist, pickTwist, MVP, BETS, QUESTS, questDef, DAILY, dailyDef, dailyMod, dailyRule, dailyWave, dailyBastionRules, parisDay, parisWeek, dayNum, dayOfNum, msToParisMidnight, msToParisMonday, seededRand, BASTION, bastionPrice, bastionRefund, bastionMetaCost, bastionMetaVal, bastionMetaText, bastionRunes, bastionCost, bastionCostText, bastionXp, bastionPlanZone, bastionPlanName, bastionPlanKeys, ACH_CATS, ACHIEVEMENTS, COLLECTION_SIZE, achRewardText, bastionBossCap, miniCostText, isTrophyCost, miniGrelons, WARDROBE, wardrobeItem, wardrobeSeason, wardrobeCount, wardrobeCos, miniRoomInfo, miniToolLvl, miniHarvestCap, miniWeapon, miniWeaponUnlocked, miniArmory, miniUnlockText, miniStockOf, miniCanPay, PETS, petPower, petMaxHp, petStage, petName, petSprite, petFxText, MINI, miniStats, miniUpgradeCost, miniUpgradeIds, miniJackpotMul, miniDecor, RESOURCES, RES_IDS, TOWER_RES, HARVEST, upgradeResCost, canPay, costText, TOWER_SPECS, WALLS, passiveLines, summonEffects, SUMMON_EVERY, SUMMON_RESPAWN, SUMMON_SECOND_RANK, POST_ULT, SUMMONS, SUMMON_CAP, SUMMON_CAP_MAX, SUMMON_RANK_POWER, requiredRank, summonRanks, summonText, ultUnlocked, SKILL_MODS, bonusText, isConsumable, setSize, BUILDING_VARIANTS, MODES, DIFFICULTIES, equivalentWave, eraFor, HOUSE_RESPEC_REFUND, houseSpent, HOUSE_UPGRADES, HOUSE_SPECIALS, houseCost, houseOf, houseHp, houseHeal, houseSpecial, placeBuilding, SKILLS, SKILL_TREE, INITIATION, startedBranch, SKILL_MAX_RANK, skillsOfFamily, skillPoints, skillBonus, BUILDINGS, buildingPos, BALANCE, NET, WORLD, PALETTE, CLASSES, BASE_CLASSES, CLASS_IDS, specsOf, PROGRESSION, ATTRIBUTES, ATTR_IDS, emptyAttrs, computeStats, familyOf, SLOTS, SLOT_NAMES, RARITIES, rarMark, rollRarity, GLACONS, recycleValue, SETS, TEMPLATES, STAT_NAMES, canUse, itemStats, itemName, gearFor, setBonuses, itemLook, WEAPON_METAL, SET_SLOTS, SET_JEWELS, SHARDS, TRASH, GUIDE, FORGE, forgeCost, forgeShardsSpent, recycleShards, FUSION, BOSS_LOOT, STAT_WEIGHT, SLOT_BUDGET, AFFIXES, AFFIX_COUNT, JEWEL_AFFIX_COUNT, JEWEL_AFFIX_MUL, rollAffixes, itemAffixes, lineMul, forgeLines, itemPower, setTemplates, rollBossItem, BOSS_PHASE, AI_OPTIONS, DEFAULT_AI, CONTROL, harvestPrio, sectorOf, AUTO_EVERY, autoSlots, nextAutoSlot, hhmm, CHAT, LOOK_OPTIONS, DEFAULT_LOOK, randomLook, sanitizeLook, MOBS, MOB_IDS, BOSS_WAVES, UPGRADES, ERAS, eraOfWave };
+  return { COMBO, COMBOS, COMBO_IDS, comboOf, combosFor, TWISTS, TWIST_IDS, isTwist, pickTwist, MVP, BETS, QUESTS, questDef, DAILY, dailyDef, dailyMod, dailyRule, dailyWave, dailyBastionRules, parisDay, parisWeek, dayNum, dayOfNum, msToParisMidnight, msToParisMonday, seededRand, BASTION, bastionPrice, bastionRefund, bastionMetaCost, bastionMetaVal, bastionMetaText, bastionRunes, bastionCost, bastionCostText, bastionXp, bastionPlanZone, bastionPlanName, bastionPlanKeys, ACH_CATS, ACHIEVEMENTS, COLLECTION_SIZE, achRewardText, bastionBossCap, miniCostText, isTrophyCost, miniGrelons, WARDROBE, wardrobeItem, wardrobeSeason, wardrobeCount, wardrobeCos, miniRoomInfo, miniToolLvl, miniHarvestCap, miniWeapon, miniSkill, miniSkillPeak, miniWeaponUnlocked, miniArmory, miniUnlockText, miniStockOf, miniCanPay, PETS, petPower, petMaxHp, petStage, petName, petSprite, petFxText, MINI, miniStats, miniUpgradeCost, miniUpgradeIds, miniJackpotMul, miniDecor, RESOURCES, RES_IDS, TOWER_RES, HARVEST, upgradeResCost, canPay, costText, TOWER_SPECS, WALLS, passiveLines, summonEffects, SUMMON_EVERY, SUMMON_RESPAWN, SUMMON_SECOND_RANK, POST_ULT, SUMMONS, SUMMON_CAP, SUMMON_CAP_MAX, SUMMON_RANK_POWER, requiredRank, summonRanks, summonText, ultUnlocked, SKILL_MODS, bonusText, isConsumable, setSize, BUILDING_VARIANTS, MODES, DIFFICULTIES, equivalentWave, eraFor, HOUSE_RESPEC_REFUND, houseSpent, HOUSE_UPGRADES, HOUSE_SPECIALS, houseCost, houseOf, houseHp, houseHeal, houseSpecial, placeBuilding, SKILLS, SKILL_TREE, INITIATION, startedBranch, SKILL_MAX_RANK, skillsOfFamily, skillPoints, skillBonus, BUILDINGS, buildingPos, BALANCE, NET, WORLD, PALETTE, CLASSES, BASE_CLASSES, CLASS_IDS, specsOf, PROGRESSION, ATTRIBUTES, ATTR_IDS, emptyAttrs, computeStats, familyOf, SLOTS, SLOT_NAMES, RARITIES, rarMark, rollRarity, GLACONS, recycleValue, SETS, TEMPLATES, STAT_NAMES, canUse, itemStats, itemName, gearFor, setBonuses, itemLook, WEAPON_METAL, SET_SLOTS, SET_JEWELS, SHARDS, TRASH, GUIDE, FORGE, forgeCost, forgeShardsSpent, recycleShards, FUSION, BOSS_LOOT, STAT_WEIGHT, SLOT_BUDGET, AFFIXES, AFFIX_COUNT, JEWEL_AFFIX_COUNT, JEWEL_AFFIX_MUL, rollAffixes, itemAffixes, lineMul, forgeLines, itemPower, setTemplates, rollBossItem, BOSS_PHASE, AI_OPTIONS, DEFAULT_AI, CONTROL, harvestPrio, sectorOf, AUTO_EVERY, autoSlots, nextAutoSlot, hhmm, CHAT, LOOK_OPTIONS, DEFAULT_LOOK, randomLook, sanitizeLook, MOBS, MOB_IDS, BOSS_WAVES, UPGRADES, ERAS, eraOfWave };
 });

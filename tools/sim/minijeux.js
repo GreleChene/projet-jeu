@@ -114,6 +114,21 @@ function expedition(mode, tier, D) {
 
 // Mini-jeu de récolte : gestes du bot (habileté --adresse : coups parfaits, bons ou ratés)
 const plan = () => { const r = Math.random(); return r < SKILL * 0.6 ? 'perfect' : r < SKILL * 0.6 + 0.35 ? 'good' : 'miss'; };
+// compétence de l'arme (E), chacune à son moment (la visée est déjà sur la cible)
+function useSkill(s, inp, tg, bd, mobs) {
+  const h = s.hero, SK = s.sk;
+  if (h.charge !== null) { if (h.charge < SK.full) inp.skillHold = true; return; } // arc bandé : on relâche une fois bien chargé
+  if (h.skillCd > 0) return;
+  const near = (r) => mobs.some((m) => X.hittable(m) && dist(m, h) <= r + m.r);
+  switch (SK.id) {
+    case 'tourbillon': case 'moulinet': case 'moisson': if (near(SK.r * 0.9)) inp.skill = true; break;
+    case 'seisme': if (bd < SK.len * 0.7) inp.skill = true; break;
+    case 'percee': if (bd > 40 && bd < SK.len * 0.9) inp.skill = true; break;
+    case 'ombre': if (bd < SK.range * 0.9) inp.skill = true; break;
+    case 'tircharge': if (bd < SK.range * 0.7) { inp.skill = true; inp.skillHold = true; } break;
+    default: if (bd < Math.min(SK.range || 300, 320)) inp.skill = true; // pluie, carreau explosif, nova, blizzard, météore : sur la cible
+  }
+}
 function harvestGestures(s) {
   const hv = s.hv, g = [];
   if (hv.mode === 'mine') {
@@ -215,7 +230,7 @@ function decide(s) {
       if (h.stamina > 60) inp.sprint = true;
     } else go(tg.x, tg.y, reach - 12);
     attackTo(tg.x, tg.y, bd, reach);
-    if (h.skillCd <= 0 && bd < (melee ? 100 : 260)) inp.skill = true;
+    useSkill(s, inp, tg, bd, mobs);
     return inp;
   }
   // essaim : on file (en ramassant le miel s'il est tout près)

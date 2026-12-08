@@ -149,7 +149,6 @@
   function setHvSkip(on) { try { localStorage.setItem('miniHvSkip', on ? '1' : '0'); } catch (e) { /* */ } if (G && G.sim) G.sim.hvSkip = !!on; }
   const ZN = M.ZONES, HVC = M.HV;
   const WEAPON_STYLE = { melee: 'Corps à corps', shot: 'Tir', magic: 'Magie' };
-  const SKILL_NAME = { melee: 'Tourbillon', shot: 'Volée', magic: 'Explosion' };
   // ce qui rend chaque zone différente (camp et aide)
   const ZONE_LINES = {
     mine: ['⛏️ Récolte : 3 coups de pioche au bon moment (un coup parfait fait parfois tomber une 💎 gemme)', '🏮 Obscurité : seule ta torche éclaire ; allume les lanternes en passant à côté', '🪨 Éboulements : une ombre annonce la chute des pierres (elles blessent aussi les monstres)', '✨ Filons cachés qui brillent à peine contre les murs ; 🫧 air limité dans les salles profondes', '🛤️ Événement : les wagonnets fous'],
@@ -331,13 +330,14 @@
       return el('div', { class: 'pet-card' + (on ? ' on' : '') + (have ? '' : ' shop') },
         weaponThumb(W),
         el('div', { class: 'pet-name' }, el('b', {}, `${W.icon} ${W.name}`)),
-        el('div', { class: 'small muted' }, `${WEAPON_STYLE[W.style]} · compétence : ${SKILL_NAME[W.style]}`),
+        el('div', { class: 'small muted' }, WEAPON_STYLE[W.style]),
+        el('div', { class: 'small wpn-skill', title: GD.miniSkill(id).desc }, `✨ ${GD.miniSkill(id).icon} ${GD.miniSkill(id).name} (E) : ${GD.miniSkill(id).desc}`),
         el('div', { class: 'small' }, stats),
         el('div', { class: 'small muted' }, W.desc),
         el('div', { class: 'pet-btns' }, btn));
     });
     return el('div', { class: 'panel' }, el('h2', {}, '🗡️ Armurerie'),
-      el('p', { class: 'small muted' }, 'En expédition, ton arme ne dépend pas de ta classe : choisis-la ici. L’épée est donnée à tous ; les autres se fabriquent avec tes ressources et les butins des monstres, ou se débloquent en allant assez loin. Ta compétence (E) dépend du type d’arme : tourbillon au corps à corps, volée de tirs, explosion magique.'),
+      el('p', { class: 'small muted' }, 'En expédition, ton arme ne dépend pas de ta classe : choisis-la ici. L’épée est donnée à tous ; les autres se fabriquent avec tes ressources et les butins des monstres, ou se débloquent en allant assez loin. Chaque arme a sa propre compétence (E).'),
       el('div', { class: 'pet-grid' }, ...cards));
   }
 
@@ -798,7 +798,7 @@
         li('Maj (maintenue)', `sprint (vitesse ×${String(M.SPRINT.mult).replace('.', ',')}) tant qu’il reste de l’endurance`),
         li('Clic gauche (maintenu)', 'attaquer vers la souris — vise un point de récolte pour récolter'),
         li('Clic droit (maintenu)', 'bouclier ; levé juste avant un coup, c’est une parade parfaite : les dégâts sont renvoyés'),
-        li('E', 'compétence de classe'),
+        li('E', (() => { const SK = GD.miniSkill(state.run.weapon); return `${SK.icon} ${SK.name} : ${SK.desc}`; })()),
         li('A', `potion de soin (${Math.round(M.POTION_HEAL * 100)} % des PV)`),
         li('Espace', `roulade : un bond rapide, puis ${M.ROLL.invuln} s d’invulnérabilité (coûte ${M.ROLL.cost} d’endurance, qui ne remonte pas pendant ce temps)`),
         li('F', `ouvrir ${cw.the} quand tu es à côté (le temps ralentit)${MD.res === 'bois' ? ' — ou parler au marchand perdu' : ''}`),
@@ -885,10 +885,10 @@
     if (k === 'shift') { G.keys.sprint = true; return; }
     if (KEYMAP[k]) { G.keys[KEYMAP[k]] = true; e.preventDefault(); return; }
     if (e.repeat) return;
-    if (k === 'e') G.keys.skill = true;
+    if (k === 'e') { G.keys.skill = true; G.keys.skillHold = true; } // maintenu : tir chargé de l'arc long
     else if (k === 'a') G.keys.potion = true;
   });
-  window.addEventListener('keyup', (e) => { const k = e.key.toLowerCase(); if (!G) return; if (k === 'shift') G.keys.sprint = false; if (KEYMAP[k]) G.keys[KEYMAP[k]] = false; });
+  window.addEventListener('keyup', (e) => { const k = e.key.toLowerCase(); if (!G) return; if (k === 'shift') G.keys.sprint = false; if (k === 'e') G.keys.skillHold = false; if (KEYMAP[k]) G.keys[KEYMAP[k]] = false; });
   window.addEventListener('blur', releaseKeys);
 
   function setMouse(e) {
@@ -952,10 +952,18 @@
       return b;
     };
     const tap = (label, fn, title) => { const b = el('button', { class: 'mini-tbtn', title }, label); b.addEventListener('pointerdown', (e) => { e.preventDefault(); if (G) fn(); }); return b; };
+    // compétence : un appui la lance ; maintenu, il bande l'arc long (tir chargé)
+    const skillBtn = () => {
+      const b = el('button', { class: 'mini-tbtn', title: 'Compétence (maintenir : tir chargé)' }, '✨');
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); if (G && !G.panel) { G.keys.skill = true; G.touch.skillHold = true; } try { b.setPointerCapture(e.pointerId); } catch (err) { /* */ } });
+      const off = () => { if (G) G.touch.skillHold = false; };
+      b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off);
+      return b;
+    };
     return el('div', { class: 'mini-touch' }, joy,
       el('div', { class: 'mini-tbtns' },
         hold('⚔️', 'attack', 'Attaquer / récolter (cible la plus proche)'), hold('🔰', 'shield', 'Bouclier (maintenir)'), hold('🏃', 'sprint', 'Sprint (maintenir)'),
-        tap('✨', () => { if (!G.panel) G.keys.skill = true; }, 'Compétence'), tap('🧪', () => { if (!G.panel) G.keys.potion = true; }, 'Potion'),
+        skillBtn(), tap('🧪', () => { if (!G.panel) G.keys.potion = true; }, 'Potion'),
         tap('🤸', () => { if (!G.panel) G.keys.roll = true; }, 'Roulade'), tap('🛒', toggleCart, 'Seau / charrette'), tap('⏸️', () => { if (G.panel === 'help') closePanel(); else if (!G.panel) openHelp(false); }, 'Pause')));
   }
   // cible survolée par la souris : un monstre ou un point de récolte (on vise ses pieds)
@@ -996,9 +1004,9 @@
     const mx = (K.right ? 1 : 0) - (K.left ? 1 : 0) + G.joy.x, my = (K.down ? 1 : 0) - (K.up ? 1 : 0) + G.joy.y;
     if (Math.hypot(mx, my) > 0.2) G.lastDir = Math.atan2(my, mx);
     G.hover = hoverTarget();
-    const o = { mx, my, attack: !!(K.attack || T.attack), shield: !!(K.shield || T.shield), sprint: !!(K.sprint || T.sprint), roll: !!K.roll, skill: !!K.skill, potion: !!K.potion, hv: G.hvq.splice(0) };
+    const o = { mx, my, attack: !!(K.attack || T.attack), shield: !!(K.shield || T.shield), sprint: !!(K.sprint || T.sprint), roll: !!K.roll, skill: !!K.skill, skillHold: !!(K.skillHold || T.skillHold), potion: !!K.potion, hv: G.hvq.splice(0) };
     if (G.sim.hv) { if (G.mouse.in) { o.ax = G.mouse.x; o.ay = G.mouse.y; } } // récolte : la souris oriente la chute de l'arbre
-    else if (T.attack || (G.touchMode && (K.skill || T.shield) && !K.attack)) { const p = autoAim(); o.ax = p.x; o.ay = p.y; }
+    else if (T.attack || (G.touchMode && (K.skill || T.skillHold || T.shield) && !K.attack)) { const p = autoAim(); o.ax = p.x; o.ay = p.y; }
     else if (G.mouse.in) { o.ax = G.hover ? G.hover.x : G.mouse.x; o.ay = G.hover ? G.hover.y : G.mouse.y; }
     return o;
   }
@@ -1029,6 +1037,7 @@
       // traînée de silhouettes pendant le bond d'une roulade
       const hh = s.hero;
       if (hh.rollT > 0) { G.trail.push({ x: hh.x, y: hh.y, face: hh.face, rot: (1 - hh.rollT / M.ROLL.dash) * TAU * (hh.rollDx >= 0 ? 1 : -1), a: 0.42 }); if (G.trail.length > 6) G.trail.shift(); }
+      else if (hh.dash) { G.trail.push({ x: hh.x, y: hh.y, face: hh.face, rot: 0, a: 0.5 }); if (G.trail.length > 6) G.trail.shift(); } // ruée de la lance
     }
     for (const n of s.nodes) if (n.shake > 0) n.shake = Math.max(0, n.shake - dt);
     for (const g of G.trail) g.a -= dt * 2.4;
@@ -1130,7 +1139,17 @@
         case 'swing': G.fx.push({ k: 'slash', x: e.x, y: e.y - 18, a: e.a, reach: e.reach, arc: e.arc, t: 0, life: 0.18 }); Sound.play('swing', 0.05); break;
         case 'shoot': Sound.play('shoot', e.pet ? 0.25 : 0.06); break;
         case 'mobShoot': Sound.play('shoot', 0.18); break;
-        case 'skill': G.fx.push({ k: 'ring', x: e.x, y: e.y, r: e.r || 70, t: 0, life: 0.45, col: e.kind === 'nova' ? '#c9a8ff' : e.kind === 'whirl' ? '#ffffff' : '#ffe9a0', fill: true }); Sound.play('skill'); if (e.kind !== 'volley') G.shake = Math.max(G.shake, 5); break;
+        case 'skill': skillFx(e); break;
+        case 'spinHit': G.fx.push({ k: 'whirl', x: e.x, y: e.y - 16, r: e.r, t: 0, life: 0.32 }); Sound.play('swing', 0.03); break;
+        case 'shadow': puff(e.x0, e.y0 - 16, '#4a3a6a', 10); puff(e.x, e.y - 16, '#8a6aff', 8); G.fx.push({ k: 'streak', x0: e.x0, y0: e.y0 - 22, x: e.x, y: e.y - 22, t: 0, life: 0.28, col: '#a88aff' }); Sound.play('swing', 0.02); break;
+        case 'dashEnd': puff(e.x, e.y, '#e8dcc0', 6); break;
+        case 'skillHeal': floatTxt(e.x, e.y - 66, `🌙 +${e.n} PV`, '#7fe07a', 18); for (let i = 0; i < 8; i++) G.parts.push({ x: e.x + (Math.random() - 0.5) * 30, y: e.y, z: 10 + Math.random() * 30, vx: 0, vy: 0, vz: 60 + Math.random() * 50, life: 0.6, t: 0, c: '#7fe07a', s: 4, round: true, float: true }); break;
+        case 'noTarget': floatTxt(e.x, e.y - 74, 'Aucun monstre à portée', '#ffd0a0', 15, 0.9); Sound.play('full', 0.5); break;
+        case 'chargeStart': Sound.play('cart', 0.1); break;
+        case 'chargeCancel': floatTxt(e.x, e.y - 74, 'Tir annulé', '#ffd0a0', 14, 0.7); break;
+        case 'rainHit': for (let i = 0; i < 6; i++) { const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * e.r; G.fx.push({ k: 'arrowfall', x: e.x + Math.cos(a) * r, y: e.y + Math.sin(a) * r * 0.8, t: 0, life: 0.22 + Math.random() * 0.08 }); } Sound.play('shoot', 0.03); break;
+        case 'heroBoom': G.fx.push({ k: 'ring', x: e.x, y: e.y, r: e.r, t: 0, life: 0.45, col: '#ffb04a', fill: true }); puff(e.x, e.y - 10, '#ffb04a', 16); puff(e.x, e.y - 10, '#5a4a40', 8); G.shake = Math.max(G.shake, 8); Sound.play('crash', 0.05); break;
+        case 'meteor': G.fx.push({ k: 'ring', x: e.x, y: e.y, r: e.r, t: 0, life: 0.55, col: '#ff6a1a', fill: true }); puff(e.x, e.y - 10, '#ff8a2a', 20); puff(e.x, e.y - 10, '#3a2a24', 10); chips(e.x, e.y, 'pierre', 8); G.shake = Math.max(G.shake, 12); G.flash = Math.max(G.flash || 0, 0.15); Sound.play('crash'); break;
         case 'potion': floatTxt(e.x, e.y - 66, `+${Math.round(h.max * M.POTION_HEAL)} PV`, '#7fe07a', 18); for (let i = 0; i < 10; i++) G.parts.push({ x: e.x + (Math.random() - 0.5) * 30, y: e.y, z: 10 + Math.random() * 40, vx: 0, vy: 0, vz: 60 + Math.random() * 60, life: 0.7, t: 0, c: '#7fe07a', s: 4, round: true, float: true }); Sound.play('potion'); break;
         case 'heal': G.parts.push({ x: e.x + (Math.random() - 0.5) * 26, y: e.y, z: 10, vx: 0, vy: 0, vz: 50, life: 0.7, t: 0, c: '#9fffd6', s: 4, round: true, float: true }); break;
         case 'petHeal': floatTxt(e.x, e.y - 66, '+' + e.n + ' PV', '#7fe07a', 15); break;
@@ -1401,6 +1420,7 @@
     for (const tp of s.traps) drawTrap(ctx, tp);
     // flaques (feu, poison, lave) et toiles ; aura de l'élite protectrice ; zones annoncées (bombes, boules de feu, lave)
     for (const z of s.hazards) drawHazard(ctx, z, t);
+    drawHeroFx(ctx, t, true); // zones des compétences du héros (au sol)
     G.prot = room.type === 'elite' ? s.mobs.find((m) => !m.dead && m.emod === 'protecteur') || null : null;
     if (G.prot) drawProtAura(ctx, G.prot, t);
     // attaques annoncées des monstres et des gardiens, au sol (dans la caverne : par-dessus l'obscurité, voir drawTeleOver)
@@ -1433,6 +1453,7 @@
     // dans les airs : bombes et boules lancées en cloche, essaims, guirlandes du festival, wagonnets qui arrivent
     if (G.mode !== 'mine') for (const b of s.blasts) if (b.x0 !== undefined) drawLob(ctx, b, t); else if (b.fall) drawFalling(ctx, b, t);
     for (const w of s.swarms) drawSwarm(ctx, w, t);
+    if (G.mode !== 'mine') drawHeroFx(ctx, t, false); // flèches, flocons, météore (caverne : par-dessus l'obscurité)
     if (room.festival) drawBunting(ctx, t);
     if (room.lanes) drawCartWarn(ctx, t);
     // projectiles
@@ -1511,6 +1532,7 @@
     drawTethers(ctx, t);
     drawTeles(ctx, t);
     for (const b of s.blasts) if (b.x0 !== undefined) drawLob(ctx, b, t); else if (b.fall) drawFalling(ctx, b, t);
+    ctx.globalAlpha = 0.7; drawHeroFx(ctx, t, true); ctx.globalAlpha = 1; drawHeroFx(ctx, t, false); // compétences du héros, visibles dans le noir
     ctx.restore();
   }
   function drawCast(ctx, m, t) {
@@ -1756,6 +1778,10 @@
     if (m.phase && c && c.T) ctx.globalAlpha = k01(c.t / c.T); // téléportation : il s'efface
     if (z > 0) A.shadow(ctx, m.x, m.y + 1, size * 1.1 * (1 - z / 160), size * 0.38 * (1 - z / 160)); // en l'air : son ombre au sol
     else if (!m.elite && !m.boss) groundRing(ctx, m.x, m.y, size * 1.15 + 2, 'rgba(240,60,45,.9)', 'rgba(220,40,30,.2)');
+    if (m.chillT > 0 && !(m.frozen > 0) && !z) { // ralenti par le blizzard : givre bleu à ses pieds
+      ctx.save(); ctx.strokeStyle = 'rgba(120,200,255,.95)'; ctx.lineWidth = 3; ctx.setLineDash([5, 4]);
+      ctx.beginPath(); ctx.ellipse(m.x, m.y + 1, size * 1.3 + 4, (size * 1.3 + 4) * 0.4, 0, 0, TAU); ctx.stroke(); ctx.restore();
+    }
     if (m.boss && m.intro > 0) { ctx.save(); ctx.globalAlpha = 0.35 + 0.25 * Math.sin(t * 9); glowAt(ctx, m.x, m.y - hh * 0.45, '#ff3d2a', hh * 0.9); ctx.restore(); } // il s'éveille
     if (m.boss && m.p2 && !z) { // phase 2 : cercle de rage
       const p = 0.5 + 0.5 * Math.sin(t * 8);
@@ -1853,9 +1879,16 @@
     if (h.rollT > 0) { const k = 1 - h.rollT / M.ROLL.dash; spin(h.x, h.y, k * TAU * (h.rollDx >= 0 ? 1 : -1), 0.8 + 0.2 * Math.cos(k * TAU)); }
     if (s.hidden) ctx.globalAlpha *= 0.6; // caché dans un buisson
     const chop = s.hv && G.hvFlash && G.hvFlash.t < 0.15; // coup de pioche / de hache
-    if (look) A.drawHero(ctx, h.x, h.y, { ...look, weaponCol: s.weapon.tint, facing: h.rollT > 0 ? Math.atan2(h.rollDy, h.rollDx) : h.face, moving: h.moving, attack: h.swing > 0 || chop ? 0.3 : 0 });
+    const spinning = h.spinT > 0, bent = h.charge !== null; // moulinet : il tourne sur lui-même ; tir chargé : arc bandé
+    if (look) A.drawHero(ctx, h.x, h.y, { ...look, weaponCol: s.weapon.tint, facing: h.rollT > 0 ? Math.atan2(h.rollDy, h.rollDx) : spinning ? t * 16 : h.face, moving: h.moving, attack: h.swing > 0 || chop || spinning || bent ? 0.3 : 0 });
     else A.circle(ctx, h.x, h.y - 20, 14, '#f2c14e', 2);
     ctx.restore();
+    if (bent) { // arc bandé : la ligne de visée s'allonge et dore quand il est plein
+      const k = Math.min(1, h.charge / s.sk.full), a = h.face, L = 90 + 170 * k, cx = h.x + Math.cos(a) * 18, cy = h.y - 18 + Math.sin(a) * 18;
+      ctx.save(); ctx.globalAlpha = 0.35 + 0.45 * k; ctx.setLineDash([8, 6]); ctx.lineDashOffset = -t * 40; ctx.lineCap = 'round';
+      ctx.lineWidth = 2 + 2 * k; ctx.strokeStyle = k >= 1 ? '#ffd23a' : '#fff3c0'; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(h.x + Math.cos(a) * L, h.y - 18 + Math.sin(a) * L); ctx.stroke();
+      ctx.setLineDash([]); ctx.globalAlpha = k >= 1 ? 0.45 + 0.2 * Math.sin(t * 14) : 0.25 * k; glowAt(ctx, cx, cy, '#ffd23a', 14 + 10 * k); ctx.restore();
+    }
     if (h.invT > 0) for (let i = 0; i < 3; i++) { const a = t * 5 + (i * TAU) / 3, sx = h.x + Math.cos(a) * 20, sy = h.y - 30 + Math.sin(a) * 26; ctx.fillStyle = '#ffffff'; ctx.fillRect(sx - 1, sy - 4, 2, 8); ctx.fillRect(sx - 4, sy - 1, 8, 2); }
     // bouclier levé : arc devant le héros (doré pendant la fenêtre de parade parfaite)
     if (h.shieldUp) {
@@ -1872,6 +1905,73 @@
     if (slow) { ctx.font = `13px ${FONT}`; ctx.textAlign = 'center'; ctx.fillStyle = '#000'; ctx.fillText(slow, h.x - 16, h.y - 62); }
   }
 
+  // compétence lancée (E) : effet et son selon l'arme
+  function skillFx(e) {
+    switch (e.kind) {
+      case 'seisme': puff(e.x + Math.cos(e.a) * 30, e.y + Math.sin(e.a) * 30, '#c9a070', 12); G.shake = Math.max(G.shake, 9); Sound.play('slam'); break;
+      case 'moulinet': Sound.play('skill'); break;
+      case 'percee': Sound.play('roll'); Sound.play('swing', 0.02); break;
+      case 'ombre': puff(e.x, e.y - 16, '#4a3a6a', 12); Sound.play('skill'); break;
+      case 'moisson': G.fx.push({ k: 'ring', x: e.x, y: e.y, r: e.r, t: 0, life: 0.5, col: '#c8f0a8', fill: true }); G.fx.push({ k: 'slash', x: e.x, y: e.y - 18, a: 0, reach: e.r * 1.2, arc: Math.PI, t: 0, life: 0.3 }); G.shake = Math.max(G.shake, 5); Sound.play('skill'); break;
+      case 'pluie': Sound.play('shoot'); break;
+      case 'explosif': Sound.play('shoot'); G.shake = Math.max(G.shake, 2); break;
+      case 'tircharge': Sound.play('shoot'); if (e.k >= 1) { floatTxt(G.sim.hero.x, G.sim.hero.y - 74, 'Tir parfait !', '#ffd23a', 16, 0.7); G.shake = Math.max(G.shake, 4); } break;
+      case 'nova': G.fx.push({ k: 'ring', x: e.x, y: e.y, r: e.r, t: 0, life: 0.45, col: '#c9a8ff', fill: true }); G.shake = Math.max(G.shake, 5); Sound.play('skill'); break;
+      case 'blizzard': puff(e.x, e.y - 10, '#eef6ff', 12); Sound.play('skill'); break;
+      case 'meteore': Sound.play('skill'); break;
+      default: G.fx.push({ k: 'ring', x: e.x, y: e.y, r: e.r || 95, t: 0, life: 0.45, col: '#ffffff', fill: true }); G.shake = Math.max(G.shake, 5); Sound.play('skill'); // tourbillon
+    }
+  }
+  /* Zones des compétences du héros (s.heroFx) : couleurs dorées / bleutées, jamais le rouge des attaques des monstres.
+   * ground : au sol (sous les corps) ; sinon dans les airs (flèches, flocons, météore qui tombe). */
+  function drawHeroFx(ctx, t, ground) {
+    const s = G.sim;
+    for (const f of s.heroFx) {
+      ctx.save();
+      if (f.k === 'quake' && ground) { // onde du séisme : un front de poussière et des fissures
+        const a0 = f.a - f.half, a1 = f.a + f.half, d0 = Math.max(0, f.d - 34);
+        ctx.globalAlpha = 0.55; ctx.fillStyle = '#d8b880'; ctx.beginPath(); ctx.arc(f.x, f.y, f.d, a0, a1); ctx.arc(f.x, f.y, d0, a1, a0, true); ctx.closePath(); ctx.fill();
+        ctx.globalAlpha = 0.9; ctx.strokeStyle = '#5a3a1e'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+        for (let i = -2; i <= 2; i++) { const a = f.a + (i / 2) * f.half * 0.8; ctx.beginPath(); ctx.moveTo(f.x, f.y); ctx.lineTo(f.x + Math.cos(a + 0.1) * f.d * 0.5, f.y + Math.sin(a + 0.1) * f.d * 0.5); ctx.lineTo(f.x + Math.cos(a) * f.d, f.y + Math.sin(a) * f.d); ctx.stroke(); }
+      } else if (f.k === 'rain') {
+        const on = f.t >= 0;
+        if (ground) heroZone(ctx, f.x, f.y, f.r, on ? 1 : k01(1 + f.t / 0.35), '#ffd96a', t);
+        else if (on) for (let i = 0; i < 7; i++) { // flèches qui tombent
+          const ph = (t * 3.2 + i * 0.37) % 1, a = i * 2.4 + Math.floor(t * 3.2 + i * 0.37) * 1.7, r = f.r * (0.2 + 0.75 * ((i * 0.61) % 1));
+          const x = f.x + Math.cos(a) * r, y = f.y + Math.sin(a) * r * 0.8, z = (1 - ph) * 140;
+          ctx.globalAlpha = 0.9; A.line(ctx, x, y - z - 18, x, y - z, OL, 3.2); A.line(ctx, x, y - z - 18, x, y - z, '#f2e6c8', 1.6);
+        }
+      } else if (f.k === 'blizzard') {
+        const fade = k01(Math.min(f.t * 4, (f.dur - f.t) * 3));
+        if (ground) { ctx.globalAlpha = fade; heroZone(ctx, f.x, f.y, f.r, 1, '#bfe6ff', t); }
+        else for (let i = 0; i < 18; i++) { // flocons qui tourbillonnent (cernés : lisibles aussi sur l'herbe claire)
+          const a = t * (1.4 + (i % 3) * 0.3) + i * 0.9, r = f.r * (0.15 + 0.8 * ((i * 0.37) % 1)), x = Math.round(f.x + Math.cos(a) * r), y = Math.round(f.y + Math.sin(a) * r * 0.75 - 10 - (i % 4) * 6);
+          ctx.globalAlpha = 0.9 * fade; ctx.fillStyle = 'rgba(18,12,10,.45)'; ctx.fillRect(x - 3, y - 3, 6, 6);
+          ctx.fillStyle = '#ffffff'; ctx.fillRect(x - 2, y - 2, 4, 4); ctx.fillStyle = '#7cc4ff'; ctx.fillRect(x - 1, y - 1, 2, 2);
+        }
+      } else if (f.k === 'meteor') {
+        const k = 1 - f.t / f.T;
+        if (ground) heroZone(ctx, f.x, f.y, f.r, k, '#ff9a3a', t, true);
+        else { // le météore tombe en biais, de plus en plus gros
+          const z = (1 - k) * 420, x = f.x - (1 - k) * 160, y = f.y - z, rr = 10 + 14 * k;
+          ctx.globalAlpha = 0.5; glowAt(ctx, x, y, '#ffb04a', rr * 2.2); ctx.globalAlpha = 1;
+          A.line(ctx, x, y, x - 40 * (1 - k * 0.5), y - 70 * (1 - k * 0.5), '#ff8a2a', 6);
+          A.circle(ctx, x, y, rr, '#7a3a22', 2.5); A.circle(ctx, x - rr * 0.3, y - rr * 0.3, rr * 0.45, '#ff9a3a', 0.01);
+        }
+      }
+      ctx.restore();
+    }
+  }
+  // zone d'une compétence du héros : disque coloré, contour pointillé qui tourne ; k : remplissage (météore : annonce)
+  function heroZone(ctx, x, y, r, k, col, t, tele) {
+    ctx.save();
+    ctx.globalAlpha *= 0.22; ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.8, 0, 0, TAU); ctx.fill();
+    if (tele) { ctx.globalAlpha /= 0.22; ctx.globalAlpha *= 0.4; ctx.beginPath(); ctx.ellipse(x, y, r * k01(k), r * k01(k) * 0.8, 0, 0, TAU); ctx.fill(); }
+    ctx.restore(); ctx.save();
+    ctx.lineWidth = 4.5; ctx.strokeStyle = 'rgba(18,12,10,.4)'; ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.8, 0, 0, TAU); ctx.stroke();
+    ctx.setLineDash([10, 7]); ctx.lineDashOffset = -t * 30; ctx.lineWidth = 2.5; ctx.strokeStyle = tele && k >= 0.8 ? '#ffffff' : col; ctx.stroke();
+    ctx.restore();
+  }
   function drawEffects(ctx, t, dt) {
     for (let i = G.fx.length - 1; i >= 0; i--) {
       const f = G.fx[i];
@@ -1923,6 +2023,15 @@
           ctx.globalAlpha = 1 - kk; ctx.strokeStyle = f.col; ctx.lineWidth = 6 * (1 - kk) + 1;
           ctx.beginPath(); ctx.ellipse(f.x, f.y - 20, f.r * kk, f.r * kk * 0.62, 0, 0, TAU); ctx.stroke();
         }
+      } else if (f.k === 'whirl') { // moulinet : deux arcs qui tournent autour du héros
+        ctx.globalAlpha = 1 - k; ctx.lineCap = 'round';
+        for (let j = 0; j < 2; j++) { const a0 = k * TAU * 1.2 + j * Math.PI; ctx.lineWidth = 9; ctx.strokeStyle = 'rgba(18,12,10,.5)'; ctx.beginPath(); ctx.ellipse(f.x, f.y, f.r * 0.8, f.r * 0.55, 0, a0, a0 + 2); ctx.stroke(); ctx.lineWidth = 5; ctx.strokeStyle = '#ffffff'; ctx.stroke(); }
+      } else if (f.k === 'streak') { // saut de l'ombre : trait violet entre les deux positions
+        ctx.globalAlpha = 1 - k; ctx.lineCap = 'round'; ctx.lineWidth = 8 * (1 - k) + 2; ctx.strokeStyle = f.col;
+        ctx.beginPath(); ctx.moveTo(f.x0, f.y0); ctx.lineTo(f.x, f.y); ctx.stroke();
+      } else if (f.k === 'arrowfall') { // pluie de flèches : une flèche plantée
+        ctx.globalAlpha = 1 - k * 0.5; A.line(ctx, f.x, f.y - 16 * (1 - k), f.x, f.y, OL, 3); A.line(ctx, f.x, f.y - 16 * (1 - k), f.x, f.y, '#f2e6c8', 1.5);
+        if (k < 0.3) puff(f.x, f.y, '#d8c8a8', 1);
       } else if (f.k === 'parry') {
         ctx.globalAlpha = 1 - k; ctx.strokeStyle = '#ffd23a'; ctx.lineWidth = 4;
         for (let j = 0; j < 8; j++) { const a = (j / 8) * TAU, r0 = 18 + k * 20, r1 = 30 + k * 34; ctx.beginPath(); ctx.moveTo(f.x + Math.cos(a) * r0, f.y + Math.sin(a) * r0); ctx.lineTo(f.x + Math.cos(a) * r1, f.y + Math.sin(a) * r1); ctx.stroke(); }
@@ -1987,7 +2096,8 @@
     let x = 22;
     const item = (s1, col) => { txt(ctx, s1, x, 108, 14, col, 'left'); x += textW(ctx, s1, 14) + 16; };
     item(`🧪 ${s.potions} (A)`, s.potions ? '#ffffff' : '#9a90a8');
-    item(`✨ ${h.skillCd > 0 ? Math.ceil(h.skillCd) + ' s' : `${SKILL_NAME[s.style]} (E)`}`, h.skillCd > 0 ? '#b8b0c8' : '#ffe9a0');
+    const SK = s.sk, bent = h.charge !== null; // arc bandé : la charge en %
+    item(`${SK.icon} ${bent ? `${Math.round(Math.min(1, h.charge / SK.full) * 100)} %` : h.skillCd > 0 ? Math.ceil(h.skillCd) + ' s' : `${SK.name} (E)`}`, bent ? (h.charge >= SK.full ? '#ffd23a' : '#ffe9a0') : h.skillCd > 0 ? '#b8b0c8' : '#ffe9a0');
     item(`🎒 ${s.bag.length} / ${s.bagCap}`, s.bag.length >= s.bagCap ? '#ff9a8a' : '#ffffff');
     // en haut au centre : la sortie (et les renforts)
     let msg, col = '#ffffff';
