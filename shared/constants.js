@@ -1526,6 +1526,49 @@
       volatile: { icon: '💥', name: 'volatile', desc: 'explose à sa mort (zone annoncée)', r: 95, fuse: 1.1, dmg: 2 },
       protecteur: { icon: '🛡️', name: 'protecteur', desc: 'les monstres proches subissent 40 % de dégâts en moins', r: 220, cut: 0.4 }
     },
+    /* Gardiens des expéditions (une salle sur 10) : chacun a ses attaques annoncées au sol (mêmes formes que les boss de la
+     * défense de tour : cercle, anneau, cône, croix, couloir de charge, chutes), puis une phase 2 à AT des PV (cri, plus rapide,
+     * recharges plus courtes, une attaque en plus ; nom, vitesse et recharges : MOBS[type].p2) où il appelle 2 sbires, une seule
+     * fois : ils le protègent (shield : −30 % de dégâts subis chacun) ou le soignent (heal : 1,5 % de ses PV max par seconde
+     * chacun) tant qu'ils vivent, et s'enfuient à sa mort (jamais de butin ni d'XP). Un héros sorti à temps d'une zone annoncée
+     * n'est jamais touché. intro : entrée en scène (s) ; roar : cri de la phase 2 (s) ; gcd : pause entre deux attaques (s). */
+    GUARD: {
+      AT: 0.5, intro: 1.8, roar: 1.2, gcd: 1.1, minions: 2, shield: 0.3, heal: 0.015, hp: 1, // hp : × PV des gardiens
+      // every : recharge (s) ; warn : durée de l'annonce (s) ; dmg : × dégâts du gardien ; range : distance à sa cible pour la lancer
+      ATTACKS: {
+        slam: { icon: '💥', name: 'onde de choc', every: 6.5, warn: 1, r: 130, dmg: 1.3, range: [0, 150] },
+        ring: { icon: '⭕', name: 'anneau', every: 8.5, warn: 1.2, r0: 95, r1: 235, dmg: 1.2, range: [0, 420] },
+        cone: { icon: '🔺', name: 'souffle', every: 6.5, warn: 0.9, len: 270, half: 0.55, dmg: 1.3, range: [0, 280] },
+        cross: { icon: '✖️', name: 'croix', every: 8, warn: 1.1, len: 640, w: 46, dmg: 1.2, range: [0, 600] },
+        charge: { icon: '🐗', name: 'charge', every: 7.5, warn: 0.9, len: 430, speed: 560, dmg: 1.5, stun: 1.3, range: [120, 520] },
+        leap: { icon: '🐸', name: 'bond', every: 7, warn: 1, r: 95, dmg: 1.4, range: [110, 500] },
+        rocks: { icon: '☄️', name: 'chutes', every: 7.5, warn: 1.1, n: 4, r: 56, spread: 125, gap: 0.22, dmg: 1.1, range: [0, 620] },
+        webs: { icon: '🕸️', name: 'toiles', every: 8, warn: 1, n: 3, r: 62, spread: 110, gap: 0.2, dmg: 0.4, life: 5, range: [0, 560] },
+        line: { icon: '🌿', name: 'racines', every: 7, warn: 1, len: 600, w: 54, dmg: 1.3, range: [0, 600] },
+        volley: { icon: '🎯', name: 'salve', every: 5, n: 5, spread: 0.22, dmg: 0.6, range: [0, 520] }
+      },
+      // slow : [vitesse, durée] infligé par les attaques de cet élément ; pool : flaque laissée (r, durée, dps × dégâts du gardien)
+      ELEMENTS: {
+        poison: { col: 'poison', pool: { r: 46, life: 3.5, dps: 0.25 } },
+        frost: { col: 'frost', slow: [0.6, 1.4] },
+        fire: { col: 'fire', pool: { r: 40, life: 3, dps: 0.28 } },
+        lava: { col: 'lava', pool: { r: 42, life: 3, dps: 0.3 } },
+        earth: { col: 'earth', slow: [0.55, 1.3] },
+        hit: { col: 'hit' }
+      },
+      // atk : attaques de base ; p2 : attaque ajoutée en phase 2 ; minion : sbires (un monstre de la même zone) ; role : shield | heal
+      BOSSES: {
+        araignee_reine: { title: 'Reine des galeries', el: 'poison', atk: ['cone', 'webs'], p2: 'leap', minion: 'araignee', role: 'shield' },
+        golem_ancien: { title: 'Cœur de l’hiver', el: 'frost', atk: ['slam', 'volley', 'charge'], p2: 'ring', minion: 'esprit_givre', role: 'heal' },
+        golem_obsidienne: { title: 'Forgeron des abîmes', el: 'lava', atk: ['slam', 'cross', 'charge'], p2: 'rocks', minion: 'elementaire', role: 'heal' },
+        loup_alpha: { title: 'Chef de meute', el: 'frost', atk: ['charge', 'leap'], p2: 'ring', minion: 'loup', role: 'shield' },
+        treant_colossal: { title: 'Gardien des racines', el: 'earth', atk: ['slam', 'line', 'volley'], p2: 'cross', minion: 'treant', role: 'heal' },
+        abomination: { title: 'L’Indicible', el: 'poison', atk: ['charge', 'slam', 'cone'], p2: 'rocks', minion: 'squelette_maudit', role: 'shield' },
+        crapaud_roi: { title: 'Roi du marais', el: 'poison', atk: ['leap', 'volley'], p2: 'ring', minion: 'crapaud', role: 'heal' },
+        salamandre_ancienne: { title: 'Flamme ancienne', el: 'fire', atk: ['cone', 'charge', 'volley'], p2: 'rocks', minion: 'salamandre', role: 'shield' },
+        phenix_noir: { title: 'Phénix des cendres', el: 'fire', atk: ['rocks', 'cross', 'volley'], p2: 'ring', minion: 'feu_follet', role: 'heal' }
+      }
+    },
     // Salles d'événement (une par zone)
     EVENTS: {
       mine: { key: 'rails', name: 'Les wagonnets fous', icon: '🛤️', exit: 6, nodes: [0, 0], desc: 'Traverse les voies sans te faire renverser : du minerai et une gemme traînent entre les rails.',
@@ -1572,7 +1615,7 @@
           { name: 'Profondeurs de magma', subs: ['Rivière de lave', 'Forge naine en ruine', 'Salle d’obsidienne', 'Cheminée volcanique', 'Trône du roi nain', 'Gouffre ardent'] }
         ],
         mobs: [['gobelin', 'araignee', 'gelee_caverne'], ['golem_glace', 'esprit_givre', 'araignee_cristal'], ['chien_infernal', 'elementaire', 'sentinelle_obsidienne']], // 3 monstres par zone, chacun dans une seule zone
-        bosses: [{ type: 'araignee_reine', abil: ['volley'], hpMul: 1.35 }, { type: 'golem_ancien', abil: ['slam', 'charge'] }, { type: 'golem_obsidienne', abil: ['slam', 'charge'], hpMul: 1.35 }],
+        bosses: [{ type: 'araignee_reine' }, { type: 'golem_ancien' }, { type: 'golem_obsidienne' }], // gardiens (attaques : GUARD.BOSSES)
         trophies: { common: ['os', 'cristal'], rare: 'obsidienne' }, loot: 'gemme', tool: 'pioche'
       },
       foret: {
@@ -1584,7 +1627,7 @@
           { name: 'Bois maudit', subs: ['Arbres morts', 'Toiles d’araignée', 'Feux follets', 'Cimetière oublié', 'Tronc creux', 'Cœur de la forêt'] }
         ],
         mobs: [['loup', 'sanglier', 'renard'], ['loup_neige', 'treant', 'ours_noir'], ['mutant', 'champignon', 'squelette_maudit']],
-        bosses: [{ type: 'loup_alpha', abil: ['charge'], hpMul: 1.35 }, { type: 'treant_colossal', abil: ['slam'], hpMul: 1.35 }, { type: 'abomination', abil: ['charge', 'slam'] }],
+        bosses: [{ type: 'loup_alpha' }, { type: 'treant_colossal' }, { type: 'abomination' }],
         trophies: { common: ['peau', 'croc'], rare: 'crane' }, loot: 'seve', tool: 'cognee'
       },
       champ: {
@@ -1596,7 +1639,7 @@
           { name: 'Vallée crépusculaire', subs: ['Coucher de soleil', 'Champ de citrouilles', 'Buissons géants', 'Tour en ruine', 'Lucioles', 'Autel des récoltes'] }
         ],
         mobs: [['corbeau', 'gobelin_archer', 'mulot'], ['crapaud', 'rampant', 'lievre'], ['diablotin', 'salamandre', 'feu_follet']],
-        bosses: [{ type: 'crapaud_roi', abil: ['volley'], hpMul: 1.35 }, { type: 'salamandre_ancienne', abil: ['volley', 'charge'] }, { type: 'phenix_noir', abil: ['volley', 'slam'], hpMul: 1.35 }],
+        bosses: [{ type: 'crapaud_roi' }, { type: 'salamandre_ancienne' }, { type: 'phenix_noir' }],
         trophies: { common: ['plume', 'ecaille'], rare: 'braise' }, loot: 'miel', tool: 'panier'
       }
     },

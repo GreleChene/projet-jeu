@@ -882,11 +882,11 @@
    * entier (pixels nets), avec un contour sombre automatique, puis mis en cache. */
   // identifiant du monstre -> sprite[:variante de palette]
   const PX_MAP = {
-    gobelin: 'goblin', gobelin_archer: 'goblin_archer', loup: 'wolf', loup_neige: 'wolf:snow', loup_alpha: 'wolf:alpha', ally_wolf: 'wolf:ally',
-    sanglier: 'boar', sanglier_geant: 'boar:giant', ally_bear: 'bear', golem_glace: 'golem', golem_ancien: 'golem:ancient', golem_obsidienne: 'golem:obsidian',
-    yeti: 'yeti', esprit_givre: 'ghost', sorciere_givre: 'witch', liche_putride: 'lich', phenix_noir: 'phoenix', treant: 'treant', treant_colossal: 'treant:colossal',
-    rampant: 'crawler', crapaud: 'toad', crapaud_roi: 'toad:king', champignon: 'shroom', champignon_titan: 'shroom:titan', mutant: 'zombie', abomination: 'zombie:abomination',
-    araignee: 'spider', araignee_reine: 'spider:queen', diablotin: 'imp', seigneur_diablotin: 'imp:lord', salamandre: 'salamander', salamandre_ancienne: 'salamander:ancient',
+    gobelin: 'goblin', gobelin_archer: 'goblin_archer', loup: 'wolf', loup_neige: 'wolf:snow', loup_alpha: 'boss_wolf', ally_wolf: 'wolf:ally',
+    sanglier: 'boar', sanglier_geant: 'boar:giant', ally_bear: 'bear', golem_glace: 'golem', golem_ancien: 'boss_golem_frost', golem_obsidienne: 'boss_golem_lava',
+    yeti: 'yeti', esprit_givre: 'ghost', sorciere_givre: 'witch', liche_putride: 'lich', phenix_noir: 'boss_phoenix', treant: 'treant', treant_colossal: 'boss_treant',
+    rampant: 'crawler', crapaud: 'toad', crapaud_roi: 'boss_toad', champignon: 'shroom', champignon_titan: 'shroom:titan', mutant: 'zombie', abomination: 'boss_abom',
+    araignee: 'spider', araignee_reine: 'boss_spider', diablotin: 'imp', seigneur_diablotin: 'imp:lord', salamandre: 'salamander', salamandre_ancienne: 'boss_sala',
     chien_infernal: 'hound', cerbere: 'cerberus', elementaire: 'elemental', geant_magma: 'elemental:magma', mere_spore: 'mother', ally_skeleton: 'skeleton',
     pet_turtle: 'turtle', pet_rabbit: 'rabbit', pet_squirrel: 'squirrel',
     ally_rat: 'rat', ally_slime: 'slime', ally_zombie: 'zombie', ally_skelarcher: 'skeleton_archer', ally_falcon: 'bird', ally_pigeon: 'bird:pigeon', ally_eagle: 'bird:eagle', corbeau: 'bird:crow',
@@ -1022,7 +1022,8 @@
     else circle(ctx, 0, -s, s * 0.8, d.color, 2); // monstre sans sprite (ne devrait pas arriver)
     if (o.frozen) { ctx.globalAlpha = 0.45; rrect(ctx, -s, -s * 2, s * 2, s * 2, 4, P.fx.frost, 1); }
     ctx.restore();
-    if (o.boss) drawCrown(ctx, x, y - s * (mobTop(type) + 0.15), Math.max(8, s * 0.3));
+    // couronne au-dessus des boss, sauf les gardiens qui ont leur propre allure (cornes, couronne, cristaux…)
+    if (o.boss && !(ps && ps.key.startsWith('boss_'))) drawCrown(ctx, x, y - s * (mobTop(type) + 0.15), Math.max(8, s * 0.3));
   }
 
   function drawCrown(ctx, x, y, r) {

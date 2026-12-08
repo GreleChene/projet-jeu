@@ -24,7 +24,7 @@
   const SIDES = ['n', 'e', 's', 'w'];
   const OPP = { n: 's', s: 'n', e: 'w', w: 'e' };
   const IN = { x0: A.WALL + 18, x1: A.W - A.WALL - 18, y0: A.WALL + 18, y1: A.H - A.WALL - 18 }; // intérieur jouable
-  const BH = MINI.BEHAVIORS, SH = MINI.SHOTS, EM = MINI.ELITE_MODS;
+  const BH = MINI.BEHAVIORS, SH = MINI.SHOTS, EM = MINI.ELITE_MODS, GU = MINI.GUARD, GA = MINI.GUARD.ATTACKS;
   const rnd2 = (a) => a[0] + Math.random() * (a[1] - a[0]);
   const angDiff = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
   // un monstre qu'on peut toucher (ni sous terre, ni en l'air, ni en pleine téléportation)
@@ -171,9 +171,9 @@
         : kind === 'elite' ? [...Array.from({ length: D.eliteCommons }, pickC), ...(R() < D.eliteRare ? [T3.rare] : [])]
           : R() < D.normal ? [pickC()] : [];
       if ((kind === 'boss' || kind === 'elite') && R() < D.petPotion[kind]) drops.push('fiole'); // potion de familier (rare)
-      // gardien : ses capacités ; ceux qui invoquaient des monstres ont plus de PV à la place (hpMul)
-      if (kind === 'boss' && M.bosses[tier].hpMul) st.hp = st.max = Math.round(st.hp * M.bosses[tier].hpMul);
-      mobs.push({ i: mobs.length, ...st, x: Math.round(p.x), y: Math.round(p.y), drops, abil: kind === 'boss' ? M.bosses[tier].abil : null });
+      // gardien : PV × GUARD.hp (ses attaques, sa phase 2 et ses sbires : MINI.GUARD)
+      if (kind === 'boss') st.hp = st.max = Math.round(st.hp * GU.hp);
+      mobs.push({ i: mobs.length, ...st, x: Math.round(p.x), y: Math.round(p.y), drops });
     };
     if (type === 'gardien') add(M.bosses[tier].type, 'boss');
     if (type === 'elite') add(pool[Math.floor(R() * pool.length)], 'elite');
@@ -224,14 +224,14 @@
     const R = rngFor(seed, room, 1000 + idx), M = MINI.MODES[mode], pool = M.mobs[tier];
     const type = pool[Math.floor(R() * pool.length)];
     const p = sidePoint(SIDES[Math.floor(R() * 4)], (R() - 0.5) * 300, A.WALL + 30);
-    return { i: REINF0 + idx, ...mobStats(type, room, ''), xp: 0, drops: [], reinf: true, x: Math.round(p.x), y: Math.round(p.y), abil: null };
+    return { i: REINF0 + idx, ...mobStats(type, room, ''), xp: 0, drops: [], reinf: true, x: Math.round(p.x), y: Math.round(p.y) };
   }
   // Colère de la forêt : tréants numérotés à partir de WRATH0 (jamais de butin ni d'XP)
   const WRATH0 = 1000;
   function wrathSpec(mode, seed, room, idx) {
     const R = rngFor(seed, room, 3000 + idx);
     const p = sidePoint(SIDES[Math.floor(R() * 4)], (R() - 0.5) * 300, A.WALL + 30);
-    return { i: WRATH0 + idx, ...mobStats('treant', room, ''), name: 'Tréant en colère', xp: 0, drops: [], reinf: true, wrath: true, x: Math.round(p.x), y: Math.round(p.y), abil: null };
+    return { i: WRATH0 + idx, ...mobStats('treant', room, ''), name: 'Tréant en colère', xp: 0, drops: [], reinf: true, wrath: true, x: Math.round(p.x), y: Math.round(p.y) };
   }
   // nombre d'arbres abattus dans la salle pour que le tréant numéro j apparaisse
   const wrathNeed = (j) => { const W = Z.foret.wrath; return j < W.first ? W.at : W.at + (j - W.first + 1); };
@@ -245,11 +245,19 @@
     const hp = Math.max(4, Math.round(P.max * B.hp));
     return { i, type: P.type, name: MB.child || 'Petit ' + P.name, hp, max: hp, elite: false, boss: false, beh: null, child: true, reinf: true,
       dmg: Math.max(1, Math.round(P.dmg * B.dmg)), speed: Math.round(P.speed * 1.15), ranged: null, cd: P.cd, r: Math.max(8, Math.round(P.r * B.size)),
-      dot: P.dot, xp: Math.round(P.xp * 0.25), drops: [], x: P.x, y: P.y, abil: null };
+      dot: P.dot, xp: Math.round(P.xp * 0.25), drops: [], x: P.x, y: P.y };
+  }
+  // Sbires d'un gardien : 2, appelés une seule fois à sa phase 2, numérotés MINION0 + k (ni butin ni XP ; ils s'enfuient à sa mort)
+  const MINION0 = 2000;
+  function minionSpec(R, i) {
+    const B = R.mobs[0], D = B && B.boss ? GU.BOSSES[B.type] : null;
+    if (!D || i < MINION0 || i >= MINION0 + GU.minions) return null;
+    return { i, ...mobStats(D.minion, R.room, ''), xp: 0, drops: [], reinf: true, minion: D.role, master: B.i, x: B.x, y: B.y };
   }
   // monstre d'une salle par son numéro (renforts, tréants et petits des diviseurs compris)
   function mobAt(R, i) {
     if (i >= SPLIT0) return splitSpec(R, i);
+    if (i >= MINION0) return minionSpec(R, i);
     return i >= WRATH0 ? wrathSpec(R.mode, R.seed, R.room, i - WRATH0) : i >= REINF0 ? reinfSpec(R.mode, R.seed, R.room, R.tier, i - REINF0) : R.mobs[i];
   }
 
@@ -348,7 +356,9 @@
     return { ...m, home: { x: m.x, y: m.y }, aggro: false, wake: 0, cdT: 1, wind: 0, target: -1, retarget: 0, frozen: 0, stun: 0,
       mark: 0, markT: 0, weak: 0, weakT: 0, pdot: null, dead: false, hit: 0, wander: 0, abilT: {}, act: null,
       // comportements : capacité en cours (cast), sous terre, en téléportation, en l'air, orientation du bouclier, renforts reçus, rage, repli
-      cast: null, under: false, phase: false, air: false, z: 0, face: 0, openT: 0, hasteT: 0, shieldHp: 0, shieldT: 0, buffCd: 0, rage: false, retreat: null, burst: null, ...o };
+      cast: null, under: false, phase: false, air: false, z: 0, face: 0, openT: 0, hasteT: 0, shieldHp: 0, shieldT: 0, buffCd: 0, rage: false, retreat: null, burst: null,
+      // gardien : entrée en scène, phase 2, recharges de ses attaques, pause entre deux attaques, soins de ses sbires
+      intro: m.boss ? GU.intro : 0, p2: false, gt: null, gcd: 0, healAcc: 0, healShow: 0, healT: 0, ...o };
   }
   function createSim(o) {
     const R = o.room, W = GD.miniWeapon(o.weapon || weaponFromClass(o.cls));
@@ -378,7 +388,7 @@
     };
     // butins des monstres déjà tués (pas encore ramassés) et tas de ressources des récompenses
     for (const m of R.mobs) if (killed.has(m.i) && !boom.has(m.i)) m.drops.forEach((t, j) => { const id = `m${m.i}_${j}`; if (!picked[id]) s.drops.push({ id, t, x: m.x + (j - 1) * 18, y: m.y + 10 }); });
-    for (const i of killed) if (i >= REINF0 && i < SPLIT0 && !boom.has(i)) {
+    for (const i of killed) if (i >= REINF0 && i < MINION0 && !boom.has(i)) {
       const m = mobAt(R, i);
       if (i >= WRATH0) s.wrathN = Math.max(s.wrathN, i - WRATH0 + 1);
       else s.reinfN = Math.max(s.reinfN, i - REINF0 + 1);
@@ -427,6 +437,8 @@
       if (dx * dx + dy * dy > 64 && angDiff(Math.atan2(dy, dx), m.face) <= BH.guard.front) { k *= 1 - BH.guard.cut; blocked = true; }
     }
     if (protectedBy(s, m)) k *= 1 - EM.protecteur.cut; // élite protectrice à côté
+    let guarded = false;
+    if (m.boss && m.p2) { const n = minionsAlive(s, m, 'shield'); if (n) { k *= Math.max(0.1, 1 - GU.shield * n); guarded = true; } } // sbires protecteurs
     let d = Math.max(1, Math.round(dmg * k));
     m.hit = 0.15; m.aggro = true;
     if (m.shieldHp > 0) { // bouclier d'un soutien : il prend les coups d'abord
@@ -436,8 +448,9 @@
       if (d <= 0) { ev(s, 'dmg', { x: m.x, y: m.y - m.r * 2, n: a, shield: true }); return; }
     }
     m.hp -= d;
-    ev(s, 'dmg', { x: m.x, y: m.y - m.r * 2, n: d, crit: o.crit, pet: o.pet, parry: o.parry, env: o.env, blocked });
+    ev(s, 'dmg', { x: m.x, y: m.y - m.r * 2, n: d, crit: o.crit, pet: o.pet, parry: o.parry, env: o.env, blocked: blocked || guarded });
     if (m.hp <= 0) killMob(s, m);
+    else if (m.boss && !m.p2 && m.hp <= m.max * GU.AT) bossPhase2(s, m);
   }
   function killMob(s, m) {
     m.dead = true; m.hp = 0; m.cast = null;
@@ -447,6 +460,7 @@
     if ((m.boss || m.elite) && s.room.boss >= 0) s.needReward = true;
     if (m.beh === 'split' && !m.child) spawnSplit(s, m);
     if (m.emod === 'volatile') { const V = EM.volatile; addBlast(s, { x: m.x, y: m.y, r: V.r, t: V.fuse, dmg: m.dmg * V.dmg, src: m, el: 'boom' }); }
+    if (m.boss) for (const o of s.mobs) if (o.minion && o.master === m.i && !o.dead) { o.dead = true; o.fled = true; o.cast = null; ev(s, 'flee', { x: o.x, y: o.y }); } // ses sbires s'enfuient
   }
   // Coup reçu par le héros (src : { mob } ou { proj })
   function hurtHero(s, raw, src) {
@@ -937,6 +951,15 @@
     if (m.shieldT > 0 && (m.shieldT -= dt) <= 0) m.shieldHp = 0;
     if (m.openT > 0) m.openT -= dt;
     if (m.beh === 'rage' && !m.rage && m.hp < m.max * BH.rage.at) { m.rage = true; ev(s, 'rage', { x: m.x, y: m.y - m.r * 2 }); }
+    if (m.boss) {
+      if (m.p2) minionHeal(s, m, dt); // phase 2 : ses sbires soigneurs le soignent tant qu'ils vivent
+      if (m.intro > 0) { // entrée en scène : il se dresse, rugit, puis attaque
+        if (!m.introSeen) { m.introSeen = true; ev(s, 'bossIntro', { x: m.x, y: m.y, type: m.type }); }
+        if ((m.intro -= dt) <= 0) { m.aggro = true; m.target = chooseTarget(s, m); m.face = Math.atan2(s.hero.y - m.y, s.hero.x - m.x); ev(s, 'bossRoar', { x: m.x, y: m.y }); }
+        return;
+      }
+      if (m.gcd > 0) m.gcd -= dt;
+    }
     if (m.frozen > 0 || m.stun > 0) {
       if (m.frozen > 0) m.frozen -= dt; else m.stun -= dt;
       m.wind = 0; m.burst = null;
@@ -950,8 +973,8 @@
       if (!s.hidden && (dist(m, h) < wakeR || m.hit > 0 || s.t >= m.wake + (fog ? 4 : 0))) { m.aggro = true; m.target = chooseTarget(s, m); m.face = Math.atan2(h.y - m.y, h.x - m.x); ev(s, 'aggro', { x: m.x, y: m.y }); }
       else { m.wander += dt; moveToward(m, m.home.x + Math.cos(m.wander * 0.7) * 40, m.home.y + Math.sin(m.wander * 0.9) * 30, sp * 0.25, dt); keepIn(s, m, m.r); return; }
     }
-    // capacité en cours (charge, bond, sous terre, téléportation…) : elle va au bout
-    if (m.cast && !m.boss) { behCast(s, m, dt); if (!m.dead) keepIn(s, m, m.r); return; }
+    // capacité en cours (charge, bond, sous terre, téléportation… ; attaque d'un gardien) : elle va au bout
+    if (m.cast) { if (m.boss) guardCast(s, m, dt); else behCast(s, m, dt); if (!m.dead) keepIn(s, m, m.r); return; }
     if ((m.retarget -= dt) <= 0) { m.retarget = 3; m.target = chooseTarget(s, m); }
     const tg = targetOf(s, m), d = dist(m, tg);
     m.cdT -= dt / cdMul(m);
@@ -964,8 +987,8 @@
       return;
     }
     m.lost = null;
-    // capacités des gardiens (charge, onde de choc, salve, invocation)
-    if (m.boss && bossAbility(s, m, dt, tg)) { keepIn(s, m, m.r); return; }
+    // attaques des gardiens (annoncées au sol, sauf la salve)
+    if (m.boss && guardStart(s, m, dt, tg, d)) { keepIn(s, m, m.r); return; }
     // tireur en rafale : les tirs suivants
     if (m.burst && (m.burst.t -= dt) <= 0) {
       ev(s, 'mobShoot', { x: m.x, y: m.y });
@@ -1018,8 +1041,8 @@
   const PET_AREA = 0.5; // les familiers ne savent pas esquiver : ils prennent la moitié des dégâts de zone
   const turnTo = (a, want, step) => a + clamp(Math.atan2(Math.sin(want - a), Math.cos(want - a)), -step, step);
   // élite rapide, hâte d'un soutien, rage : vitesse, recharges, dégâts
-  const spdMul = (m) => (m.emod === 'rapide' ? EM.rapide.speed : 1) * (m.hasteT > 0 ? BH.support.haste : 1) * (m.rage ? BH.rage.speed : 1);
-  const cdMul = (m) => (m.emod === 'rapide' ? EM.rapide.cd : 1) * (m.hasteT > 0 ? 1 / BH.support.haste : 1) * (m.rage ? BH.rage.cd : 1);
+  const spdMul = (m) => (m.emod === 'rapide' ? EM.rapide.speed : 1) * (m.hasteT > 0 ? BH.support.haste : 1) * (m.rage ? BH.rage.speed : 1) * (m.p2 ? guardP2(m).speed : 1);
+  const cdMul = (m) => (m.emod === 'rapide' ? EM.rapide.cd : 1) * (m.hasteT > 0 ? 1 / BH.support.haste : 1) * (m.rage ? BH.rage.cd : 1) * (m.p2 ? guardP2(m).cd : 1);
   const mobDmg = (m) => m.dmg * (1 - (m.weak || 0)) * (m.rage ? BH.rage.dmg : 1);
   const hasAllies = (s, m) => s.mobs.some((o) => o !== m && !o.dead && !o.boss && o.beh !== 'support');
   // un monstre déjà renforcé ne l'est pas de nouveau avant la fin de son renfort (+ buffCd) : plusieurs soutiens ne s'additionnent pas
@@ -1052,7 +1075,7 @@
       const b = s.blasts[i];
       if ((b.t -= dt) > 0) continue;
       s.blasts.splice(i, 1);
-      if (b.dmg > 0) areaHit(s, b.src, b.x, b.y, b.r, b.dmg, {});
+      if (b.dmg > 0) areaHit(s, b.src, b.x, b.y, b.r, b.dmg, { slow: b.slow || null });
       if (b.puddle) addHazard(s, { x: b.x, y: b.y, r: b.puddle.r, life: b.puddle.life, el: b.el, dps: b.puddle.dps, web: !!b.puddle.web });
       ev(s, 'blast', { x: b.x, y: b.y, r: b.r, el: b.el });
       if (s.dead) return;
@@ -1292,51 +1315,185 @@
     shoot(s, 'mob', m.x, m.y - m.r, tg.x, tg.y - 16, { speed: 240, range: 520, dmg: dmg * k, kind: m.ranged, src: m });
     if (sh === 'burst') m.burst = { n: SH.burst.n - 1, t: SH.burst.gap, dmg: dmg * k };
   }
-  function fanShot(s, m, tg, n, spread, dmg) {
+  function fanShot(s, m, tg, n, spread, dmg, kind) {
     ev(s, 'mobShoot', { x: m.x, y: m.y });
     const y0 = m.y - m.r, base = Math.atan2(tg.y - 16 - y0, tg.x - m.x);
-    for (let k = 0; k < n; k++) { const a = base + (k - (n - 1) / 2) * spread; shoot(s, 'mob', m.x, y0, m.x + Math.cos(a) * 100, y0 + Math.sin(a) * 100, { speed: 240, range: 520, dmg, kind: m.ranged || 'fire', src: m }); }
+    for (let k = 0; k < n; k++) { const a = base + (k - (n - 1) / 2) * spread; shoot(s, 'mob', m.x, y0, m.x + Math.cos(a) * 100, y0 + Math.sin(a) * 100, { speed: 240, range: 520, dmg, kind: kind || m.ranged || 'fire', src: m }); }
   }
   // harceleur : après sa morsure, il recule vers un autre côté de sa cible
   function startRetreat(m, tg) {
     const B = BH.skirmish, a = Math.atan2(m.y - tg.y, m.x - tg.x) + (Math.random() < 0.5 ? -1 : 1) * (0.9 + Math.random() * 0.8), r = rnd2(B.back);
     m.retreat = { x: clamp(tg.x + Math.cos(a) * r, IN.x0 + 20, IN.x1 - 20), y: clamp(tg.y + Math.sin(a) * r, IN.y0 + 20, IN.y1 - 20), t: rnd2(B.rest) };
   }
-  // renvoie true si le gardien est occupé par une capacité
-  function bossAbility(s, m, dt, tg) {
-    const B = m.abilT, h = s.hero;
-    if (m.cast) {
-      const c = m.cast;
-      c.t -= dt;
-      if (c.kind === 'charge' && c.t <= 0 && c.phase === 0) { c.phase = 1; c.t = 0.5; }
-      if (c.kind === 'charge' && c.phase === 1) {
-        m.x += Math.cos(c.a) * 520 * dt; m.y += Math.sin(c.a) * 520 * dt;
-        if (!c.hitDone && dist(m, h) < m.r + h.r + 6) { c.hitDone = true; hurtHero(s, m.dmg * 1.5, { mob: m }); }
-        if (c.t <= 0) m.cast = null;
-        return true;
-      }
-      if (c.t <= 0) {
-        if (c.kind === 'slam') {
-          ev(s, 'slam', { x: m.x, y: m.y, r: 120 });
-          if (dist(m, h) <= 120 + h.r) hurtHero(s, m.dmg * 1.3, { mob: m, proj: true });
-          for (const p of petsAlive(s)) if (dist(m, p) <= 120) hurtPet(s, p, m.dmg * 1.3);
+  /* ============================== Gardiens ============================== */
+  // (MINI.GUARD : attaques annoncées au sol, phase 2 à GUARD.AT des PV, 2 sbires qui protègent ou soignent le gardien)
+  const guardDef = (type) => GU.BOSSES[type] || null;
+  // phase 2 : nom, vitesse et recharges de la phase 2 du même boss dans la défense de tour (MOBS[type].p2)
+  const guardP2 = (m) => (MOBS[m.type] && MOBS[m.type].p2) || { name: 'Rage', speed: 1.2, cd: 0.8 };
+  const VOLLEY_KIND = { poison: 'poison', frost: 'ice', fire: 'fire', lava: 'fire', earth: 'rock', hit: 'rock' };
+  // u dans le couloir parti de (x, y) dans la direction a (longueur len, largeur w), avec la tolérance rr
+  function inLane(u, x, y, a, len, w, rr) {
+    const dx = u.x - x, dy = u.y - y, al = dx * Math.cos(a) + dy * Math.sin(a);
+    return al > -rr && al < len + rr && Math.abs(-dx * Math.sin(a) + dy * Math.cos(a)) < w / 2 + rr;
+  }
+  // dégâts d'une attaque de gardien à ceux qui sont dans la zone : test(u, tolérance) ; slow : [vitesse, durée] si touché
+  function guardHit(s, m, test, dmg, slow) {
+    const h = s.hero;
+    if (test(h, h.r * 0.5) && hurtHero(s, dmg, { mob: m, proj: true }) === 'hit' && slow) slowHero(s, slow[0], slow[1]);
+    for (const p of petsAlive(s)) if (test(p, 0)) hurtPet(s, p, dmg * PET_AREA);
+  }
+  // sbires vivants d'un gardien (rôle : shield, heal)
+  const minionsAlive = (s, m, role) => s.mobs.reduce((a, o) => a + (o.minion === role && o.master === m.i && !o.dead ? 1 : 0), 0);
+  function minionHeal(s, m, dt) {
+    const n = minionsAlive(s, m, 'heal');
+    if (!n || m.hp >= m.max) return;
+    m.healAcc += m.max * GU.heal * n * dt;
+    if (m.healAcc >= 1) { const g = Math.floor(m.healAcc); m.healAcc -= g; m.hp = Math.min(m.max, m.hp + g); m.healShow += g; }
+    if ((m.healT -= dt) <= 0) { m.healT = 1; if (m.healShow) { ev(s, 'bossHeal', { x: m.x, y: m.y - m.r * 2, n: m.healShow }); m.healShow = 0; } }
+  }
+  // phase 2 : il rugit (sa capacité en cours est interrompue), puis appelle ses sbires ; plus rapide, recharges plus courtes
+  function bossPhase2(s, m) {
+    const D = guardDef(m.type);
+    m.p2 = true;
+    cancelCast(m);
+    m.cast = { kind: 'roar', t: GU.roar, T: GU.roar };
+    if (D && m.gt) m.gt[D.p2] = GA[D.p2].every * 0.35; // sa nouvelle attaque arrive vite
+    ev(s, 'roar', { x: m.x, y: m.y, name: guardP2(m).name });
+  }
+  function spawnMinions(s, m) {
+    const D = guardDef(m.type), to = [];
+    if (!D) return;
+    for (let k = 0; k < GU.minions; k++) {
+      const i = MINION0 + k;
+      if (s.killed.has(i) || s.mobs.some((o) => o.i === i)) continue;
+      const c = minionSpec(s.room, i);
+      if (!c) continue;
+      const a = m.face + (k ? 1 : -1) * Math.PI / 2, r = m.r + 42;
+      const x = clamp(m.x + Math.cos(a) * r, IN.x0 + 20, IN.x1 - 20), y = clamp(m.y + Math.sin(a) * r, IN.y0 + 20, IN.y1 - 20);
+      s.mobs.push(liveMob(c, { x, y, aggro: true, stun: 0.5, cdT: 0.8 + k * 0.4 }));
+      to.push([Math.round(x), Math.round(y)]);
+    }
+    ev(s, 'minions', { x: m.x, y: m.y, to, role: D.role, type: D.minion });
+  }
+  // lance une attaque prête (la plus en retard dont la cible est à bonne distance) ; renvoie true s'il ne fait rien d'autre ce pas-ci
+  function guardStart(s, m, dt, tg, d) {
+    const D = guardDef(m.type);
+    if (!D) return false;
+    const list = m.p2 ? [...D.atk, D.p2] : D.atk;
+    m.gt = m.gt || {};
+    for (const k of list) { if (m.gt[k] === undefined) m.gt[k] = GA[k].every * (0.3 + Math.random() * 0.45); m.gt[k] -= dt / cdMul(m); }
+    if (m.gcd > 0 || m.wind > 0) return false;
+    let pick = null;
+    for (const k of list) if (m.gt[k] <= 0 && d >= GA[k].range[0] && d <= GA[k].range[1] && (!pick || m.gt[k] < m.gt[pick])) pick = k;
+    if (!pick) return false;
+    const A2 = GA[pick], E = GU.ELEMENTS[D.el] || {}, a = Math.atan2(tg.y - m.y, tg.x - m.x);
+    m.gt[pick] = A2.every * (0.9 + Math.random() * 0.2);
+    m.gcd = GU.gcd;
+    switch (pick) {
+      case 'slam': m.cast = { kind: 'slam', t: A2.warn, x: m.x, y: m.y, r: A2.r }; break;
+      case 'ring': m.cast = { kind: 'ring', t: A2.warn, x: m.x, y: m.y, r0: A2.r0, r1: A2.r1 }; break;
+      case 'cone': m.cast = { kind: 'gcone', t: A2.warn, a, len: A2.len, half: A2.half }; m.face = a; break;
+      case 'cross': m.cast = { kind: 'gcross', t: A2.warn, x: m.x, y: m.y, a: Math.random() < 0.5 ? 0 : Math.PI / 4, len: A2.len, w: A2.w }; break;
+      case 'line': m.cast = { kind: 'line', t: A2.warn, x: m.x, y: m.y, a, len: A2.len, w: A2.w }; m.face = a; break;
+      case 'charge': m.cast = { kind: 'charge', phase: 0, t: A2.warn, a, len: A2.len, w: m.r * 2 + 12 }; m.face = a; break;
+      case 'leap': m.cast = { kind: 'leap', phase: 0, t: A2.warn, x: clamp(tg.x, IN.x0 + 10, IN.x1 - 10), y: clamp(tg.y, IN.y0 + 10, IN.y1 - 10), r: A2.r }; break;
+      case 'rocks': case 'webs': { // chutes (pierres, glaçons, lave, braises) ou toiles, autour de la cible : sors des cercles
+        const web = pick === 'webs';
+        for (let j = 0; j < A2.n; j++) {
+          const aa = Math.random() * Math.PI * 2, rr = j === 0 ? 0 : A2.spread * (0.55 + Math.random() * 0.6);
+          const x = clamp(tg.x + Math.cos(aa) * rr, IN.x0, IN.x1), y = clamp(tg.y + Math.sin(aa) * rr * 0.8, IN.y0, IN.y1);
+          const pool = web ? { r: A2.r, life: A2.life, dps: 0, web: true } : E.pool ? { r: E.pool.r, life: E.pool.life, dps: E.pool.dps * m.dmg } : null;
+          // toiles lancées en cloche depuis la reine (x0, y0 : d'où elles partent, pour le dessin) ; le reste tombe du ciel
+          addBlast(s, { x, y, r: A2.r, t: A2.warn + j * A2.gap, dmg: mobDmg(m) * A2.dmg, src: m, el: web ? 'web' : D.el, slow: web ? null : E.slow || null, puddle: pool, fall: !web, ...(web ? { x0: Math.round(m.x), y0: Math.round(m.y - m.r) } : {}) });
         }
-        m.cast = null;
+        m.cast = { kind: 'channel', t: 0.6 };
+        break;
       }
-      return true;
+      case 'volley': // salve en éventail (pas annoncée, comme les salves des boss du stream)
+        fanShot(s, m, tg, A2.n, A2.spread, mobDmg(m) * A2.dmg, VOLLEY_KIND[D.el] || 'fire');
+        m.act = 0.3;
+        return true;
+      default: return false;
     }
-    for (const a of m.abil) {
-      const every = { slam: 6, charge: 7, volley: 4.5, summon: 11 }[a];
-      if (B[a] === undefined) B[a] = every * (0.5 + Math.random() * 0.5);
-      B[a] -= dt;
-      if (B[a] > 0) continue;
-      B[a] = every;
-      if (a === 'slam') { m.cast = { kind: 'slam', t: 0.9, x: m.x, y: m.y, r: 120 }; ev(s, 'telegraph', { kind: 'slam' }); return true; }
-      if (a === 'charge') { m.cast = { kind: 'charge', t: 0.7, phase: 0, a: Math.atan2(h.y - m.y, h.x - m.x) }; ev(s, 'telegraph', { kind: 'charge' }); return true; }
-      if (a === 'volley') { ev(s, 'mobShoot', { x: m.x, y: m.y }); const base = Math.atan2(tg.y - m.y, tg.x - m.x); for (let k = -2; k <= 2; k++) shoot(s, 'mob', m.x, m.y - m.r, m.x + Math.cos(base + k * 0.22) * 300, m.y - m.r + Math.sin(base + k * 0.22) * 300, { speed: 230, range: 560, dmg: m.dmg * 0.6, kind: MOBS[m.type].ranged || 'fire', src: m }); }
-      if (a === 'summon' && s.mobs.filter((x) => !x.dead).length < 6) spawnReinf(s, 2);
+    m.cast.el = D.el; m.cast.T = m.cast.t; m.wind = 0;
+    ev(s, 'telegraph', { kind: m.cast.kind, x: m.x, y: m.y, boss: true });
+    return true;
+  }
+  // attaque en cours d'un gardien
+  function guardCast(s, m, dt) {
+    const c = m.cast, h = s.hero, E = GU.ELEMENTS[c.el] || {};
+    c.t -= dt;
+    const pool = (x, y, k) => { if (E.pool) addHazard(s, { x, y, r: Math.round(E.pool.r * (k || 1)), life: E.pool.life, el: c.el, dps: E.pool.dps * m.dmg }); };
+    switch (c.kind) {
+      case 'roar': // cri de la phase 2, puis les sbires
+        if (c.t <= 0) { m.cast = null; spawnMinions(s, m); }
+        return;
+      case 'charge': { // il fonce tout droit ; contre un mur, il reste sonné (le moment de frapper)
+        const A2 = GA.charge;
+        if (c.phase === 0) { if (c.t <= 0) { c.phase = 1; c.t = c.len / A2.speed; c.hitH = false; c.hitP = []; c.trail = 0; ev(s, 'dash', { x: m.x, y: m.y, a: c.a, boss: true }); } return; }
+        const step = A2.speed * dt;
+        m.x += Math.cos(c.a) * step; m.y += Math.sin(c.a) * step;
+        const bx = m.x, by = m.y;
+        keepIn(s, m, m.r);
+        const bump = Math.hypot(m.x - bx, m.y - by) > 2;
+        if (E.pool && (c.el === 'fire' || c.el === 'lava') && (c.trail += step) >= 40) { c.trail = 0; addHazard(s, { x: m.x, y: m.y, r: 30, life: 2.6, el: c.el, dps: E.pool.dps * m.dmg }); }
+        if (!c.hitH && Math.hypot(h.x - m.x, h.y - m.y) < c.w / 2 + h.r * 0.5) {
+          c.hitH = true;
+          if (hurtHero(s, mobDmg(m) * A2.dmg, { mob: m }) === 'hit' && E.slow) slowHero(s, E.slow[0], E.slow[1]);
+        }
+        for (const p of petsAlive(s)) if (!c.hitP.includes(p.idx) && dist(m, p) < c.w / 2 + 8) { c.hitP.push(p.idx); hurtPet(s, p, mobDmg(m) * A2.dmg * PET_AREA); }
+        if (m.dead) return; // parade parfaite fatale
+        if (bump) { m.cast = null; m.stun = A2.stun; ev(s, 'wallHit', { x: m.x, y: m.y, boss: true }); }
+        else if (c.t <= 0) { m.cast = null; m.cdT = Math.max(m.cdT, 0.5); }
+        return;
+      }
+      case 'leap': { // il s'accroupit, bondit, et retombe sur la zone marquée
+        if (c.phase === 0) { if (c.T - c.t >= 0.25) { c.phase = 1; m.air = true; c.fx = m.x; c.fy = m.y; c.fl = Math.max(0.1, c.t); } return; }
+        const k = clamp(1 - c.t / c.fl, 0, 1);
+        m.x = c.fx + (c.x - c.fx) * k; m.y = c.fy + (c.y - c.fy) * k; m.z = Math.sin(k * Math.PI) * 95;
+        if (c.t > 0) return;
+        cancelCast(m); m.x = c.x; m.y = c.y;
+        guardHit(s, m, (u, rr) => Math.hypot(u.x - c.x, u.y - c.y) <= c.r + rr, mobDmg(m) * GA.leap.dmg, E.slow);
+        pool(c.x, c.y, 1.2);
+        ev(s, 'land', { x: c.x, y: c.y, r: c.r, el: c.el, boss: true });
+        m.cdT = Math.max(m.cdT, 0.7);
+        return;
+      }
+      case 'slam': // onde de choc autour de lui
+        if (c.t > 0) return;
+        m.cast = null; m.act = 0.35;
+        guardHit(s, m, (u, rr) => Math.hypot(u.x - c.x, u.y - c.y) <= c.r + rr, mobDmg(m) * GA.slam.dmg, E.slow);
+        if (c.el === 'poison' || c.el === 'lava') pool(c.x, c.y, 1.3);
+        ev(s, 'slam', { x: c.x, y: c.y, r: c.r, el: c.el });
+        return;
+      case 'ring': // anneau : à l'abri tout près de lui… ou loin
+        if (c.t > 0) return;
+        m.cast = null; m.act = 0.35;
+        guardHit(s, m, (u, rr) => { const dd = Math.hypot(u.x - c.x, u.y - c.y); return dd >= c.r0 - rr && dd <= c.r1 + rr; }, mobDmg(m) * GA.ring.dmg, E.slow);
+        ev(s, 'ring', { x: c.x, y: c.y, r0: c.r0, r1: c.r1, el: c.el });
+        return;
+      case 'gcone': // souffle en cône devant lui
+        if (c.t > 0) return;
+        m.cast = null; m.act = 0.35;
+        guardHit(s, m, (u, rr) => Math.hypot(u.x - m.x, u.y - m.y) <= c.len + rr && angDiff(Math.atan2(u.y - m.y, u.x - m.x), c.a) <= c.half, mobDmg(m) * GA.cone.dmg, E.slow);
+        if (E.pool) for (let j = 1; j <= 2; j++) pool(m.x + Math.cos(c.a) * c.len * j * 0.36, m.y + Math.sin(c.a) * c.len * j * 0.36, 0.9);
+        ev(s, 'cone', { x: m.x, y: m.y, a: c.a, len: c.len, half: c.half, el: c.el, boss: true });
+        return;
+      case 'gcross': // croix (ou X) de 4 couloirs depuis lui
+        if (c.t > 0) return;
+        m.cast = null; m.act = 0.35;
+        guardHit(s, m, (u, rr) => [0, 1, 2, 3].some((k) => inLane(u, c.x, c.y, c.a + (k * Math.PI) / 2, c.len, c.w, rr)), mobDmg(m) * GA.cross.dmg, E.slow);
+        ev(s, 'xcross', { x: c.x, y: c.y, a: c.a, len: c.len, w: c.w, el: c.el });
+        return;
+      case 'line': // racines (ou jet) en ligne droite vers sa cible
+        if (c.t > 0) return;
+        m.cast = null; m.act = 0.35;
+        guardHit(s, m, (u, rr) => inLane(u, c.x, c.y, c.a, c.len, c.w, rr), mobDmg(m) * GA.line.dmg, E.slow);
+        ev(s, 'line', { x: c.x, y: c.y, a: c.a, len: c.len, w: c.w, el: c.el });
+        return;
+      default: // chutes, toiles : une courte pose
+        if (c.t <= 0) m.cast = null;
     }
-    return false;
   }
 
   function stepPet(s, p, dt) {
@@ -1580,6 +1737,6 @@
 
   return { roomType, sidesFor, genRoom, mobStats, bagCap, cartCap, hasPocket, carrySlots, addRes, resRoom, addTrophy, takeRes, takeTrophies, moveSlot, moveAll, totals, deathSplit,
     heroStyle, weaponFromClass, createSim, stepSim, startMobs, reinfAfter, nearCart, nearMerchant, startMobsLeft, openExit, SLOT, REINF0, WRATH0, SPLIT0, reinfSpec, wrathSpec, wrathNeed, mobAt,
-    splitSpec, splitParent, hittable,
+    splitSpec, splitParent, hittable, MINION0, minionSpec, guardDef,
     cartsAt, BERRY_SLOTS, mineCursor, fallAngle, harvestScore, startHarvest, finishHarvest, heroHidden };
 });

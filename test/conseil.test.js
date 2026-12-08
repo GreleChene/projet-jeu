@@ -200,7 +200,7 @@ test('partie automatique : rapide, 5 min ; annulée sans joueur ; sinon recrues 
   assert.strictEqual([...g.heroes.values()].filter((h) => h.autoBot).length, 0);
 });
 
-test('recrues : ne rendent pas la partie plus difficile ; gardiens des mini-jeux : plus d’invocations', () => {
+test('recrues : ne rendent pas la partie plus difficile ; gardiens des mini-jeux : jamais d’invocations en continu', () => {
   const g = makeGame();
   g.startRun(1, { mode: 'quick' });
   g.addBot({ level: 5 });
@@ -210,5 +210,7 @@ test('recrues : ne rendent pas la partie plus difficile ; gardiens des mini-jeux
   assert.strictEqual(JSON.stringify(g.scaling(10)), alone, 'mêmes PV, dégâts et nombre de monstres qu’avec le seul vrai héros');
   g.addBot({ level: 5 });
   assert.notStrictEqual(JSON.stringify(g.scaling(10)), alone, 'un vrai héros en plus, lui, compte');
-  for (const [mode, M] of Object.entries(GD.MINI.MODES)) for (const b of M.bosses) assert.ok(!b.abil.includes('summon'), `${mode} : ${b.type} n’invoque plus`);
+  // seulement 2 sbires, une seule fois, à la phase 2 (test complet dans gardiens.test.js)
+  assert.strictEqual(GD.MINI.GUARD.minions, 2);
+  for (const [mode, M] of Object.entries(GD.MINI.MODES)) for (const b of M.bosses) { const D = GD.MINI.GUARD.BOSSES[b.type]; assert.ok(![...D.atk, D.p2].includes('summon'), `${mode} : ${b.type} n’invoque pas en continu`); }
 });

@@ -1,7 +1,7 @@
 import sys
 sys.path.insert(0, '.')
 from gen import sheet
-import s_casters as S, gob, gob_archer, s_beasts as B, s_giants as G, s_corrupt as K, s_inferno as N, s_allies as Y
+import s_casters as S, gob, gob_archer, s_beasts as B, s_giants as G, s_corrupt as K, s_inferno as N, s_allies as Y, s_bosses as X
 def gframes():
     out = []
     for f in ({}, gob.WALK2, gob.ATK):
@@ -42,6 +42,16 @@ SPR = {
   'skeleton_archer': {'pal': Y.SKEL_PAL, 'variants': Y.SKEL_VAR, 'frames': [Y.skeleton_archer(0), Y.skeleton_archer(1), Y.skeleton_archer(2)]},
   'horse': {'pal': Y.HORSE_PAL, 'frames': [Y.horse(0), Y.horse(1)]},
   'bird': {'pal': Y.BIRD_PAL, 'variants': Y.BIRD_VAR, 'frames': [Y.bird(0), Y.bird(1)]},
+  # gardiens (s_bosses.py)
+  'boss_spider': {'pal': X.SPQ_PAL, 'frames': X.crop([X.spider_queen(i) for i in range(3)])},
+  'boss_golem_frost': {'pal': X.GOLF_PAL, 'frames': X.crop([X.golem_frost(i) for i in range(3)])},
+  'boss_golem_lava': {'pal': X.GOLL_PAL, 'frames': X.crop([X.golem_lava(i) for i in range(3)])},
+  'boss_wolf': {'pal': X.WOLFA_PAL, 'frames': X.crop([X.wolf_alpha(i) for i in range(3)])},
+  'boss_treant': {'pal': X.TREB_PAL, 'frames': X.crop([X.treant_colossal(i) for i in range(3)])},
+  'boss_abom': {'pal': X.ABOM_PAL, 'frames': X.crop([X.abomination(i) for i in range(3)])},
+  'boss_toad': {'pal': X.TOADK_PAL, 'frames': X.crop([X.toad_king(i) for i in range(3)])},
+  'boss_sala': {'pal': X.SALAA_PAL, 'frames': X.crop([X.salamander_ancient(i) for i in range(3)])},
+  'boss_phoenix': {'pal': X.PHXN_PAL, 'frames': X.crop([X.phoenix_dark(i) for i in range(2)])},
 }
 if __name__ == '__main__':
     only = sys.argv[1].split(',') if len(sys.argv) > 1 else list(SPR)

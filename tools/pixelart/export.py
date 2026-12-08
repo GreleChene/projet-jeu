@@ -37,6 +37,16 @@ META = {
   'skeleton_archer': {'h': 2.3, 'walk': [0, 1], 'atk': 2},
   'horse': {'h': 2.6, 'walk': [0, 1]},
   'bird': {'h': 1.7, 'walk': [0, 1], 'float': 1},
+  # gardiens : même échelle de pixels que le monstre de leur famille (h × lignes / lignes du sprite de base)
+  'boss_spider': {'h': 1.75, 'walk': [0, 1], 'atk': 2},
+  'boss_golem_frost': {'h': 3.55, 'walk': [0, 1], 'atk': 2},
+  'boss_golem_lava': {'h': 3.33, 'walk': [0, 1], 'atk': 2},
+  'boss_wolf': {'h': 1.96, 'walk': [0, 1], 'atk': 2},
+  'boss_treant': {'h': 4.24, 'walk': [0, 1], 'atk': 2},
+  'boss_abom': {'h': 2.59, 'walk': [0, 1], 'atk': 2},
+  'boss_toad': {'h': 1.56, 'walk': [0, 1], 'atk': 2},
+  'boss_sala': {'h': 1.12, 'walk': [0, 1], 'atk': 2},
+  'boss_phoenix': {'h': 2.65, 'walk': [0, 1], 'float': 1},
 }
 data = {k: {**META[k], 'pal': v['pal'], 'variants': v.get('variants', {}), 'frames': v['frames']} for k, v in SPR.items() if k in META}
 missing = [k for k in SPR if k not in META]

@@ -87,6 +87,9 @@
       lantern: (c) => { noise(c, 0.25, 0.18, 0, 900, 'bandpass'); [523, 784].forEach((f, i) => tone(c, f, 0.25, 'sine', 0.08, 0.08 + i * 0.07)); },
       squeak: (c) => { tone(c, 1300, 0.08, 'sine', 0.12, 0, 600); tone(c, 1500, 0.08, 'sine', 0.1, 0.1, 500); },
       wrath: (c) => { tone(c, 82, 0.9, 'sawtooth', 0.12, 0, -20); tone(c, 87, 0.9, 'sawtooth', 0.08, 0.05, -25); noise(c, 0.8, 0.2, 0, 300, 'lowpass'); },
+      // gardiens : entrée en scène, puis cri (fin de l'entrée, phase 2)
+      boss: (c) => { [98, 92, 82, 73].forEach((f, i) => tone(c, f, 0.5, 'sawtooth', 0.12, i * 0.2)); noise(c, 1.1, 0.18, 0, 260, 'lowpass'); tone(c, 49, 1.2, 'sine', 0.3, 0.5, -10); },
+      roar: (c) => { tone(c, 110, 1.0, 'sawtooth', 0.14, 0, -55); tone(c, 165, 0.8, 'sawtooth', 0.07, 0.04, -80); noise(c, 0.9, 0.32, 0, 320, 'lowpass'); noise(c, 0.5, 0.12, 0.05, 1400, 'bandpass'); },
       trade: (c) => { [880, 1175, 1480].forEach((f, i) => tone(c, f, 0.14, 'triangle', 0.1, i * 0.06)); noise(c, 0.08, 0.2, 0.05, 6000, 'highpass'); }
     };
 
@@ -402,7 +405,7 @@
         el('details', { class: 'mini-more small' }, el('summary', {}, 'Ce qui t’attend'),
           el('p', { class: 'muted' }, `Butins : ${m.trophies.common.map((t) => `${M.TROPHIES[t].icon} ${M.TROPHIES[t].name.toLowerCase()}`).join(', ')}, ${M.TROPHIES[m.trophies.rare].icon} ${M.TROPHIES[m.trophies.rare].name.toLowerCase()} (rare) · sortie : ${m.exit === 'hole' ? 'cavité dans le sol' : 'ouverture sur un côté'}`),
           el('ul', { class: 'mini-zone' }, ...ZONE_LINES[k].map((t2) => el('li', {}, t2))),
-          el('ul', { class: 'mini-zone' }, ...mobLines(k).map((t2) => el('li', {}, t2)), el('li', {}, eliteLine())))));
+          el('ul', { class: 'mini-zone' }, ...mobLines(k).map((t2) => el('li', {}, t2)), el('li', {}, eliteLine()), el('li', {}, guardLine(k))))));
   }
 
   function lobby() {
@@ -595,14 +598,14 @@
     if (room.boss < 0) { sim.exitAt = Math.max(0, room.exitDelay - (run.roomAge || 0) / 1000); if (sim.exitAt <= 0) X.openExit(sim); }
     sim.events.length = 0;
     Object.assign(G, { room, sim, roomNo: run.room, bg: D.drawRoomBg(room, G.k), amb: makeAmbient(run.mode, room.decor), vig: makeVignette(run.mode, room.decor), roomT: 0, fade: 1, fadeOut: 0, exitCalled: false, deadAt: 0, dieCalled: false,
-      fx: [], parts: [], floats: [], trail: [], leaving: null, sentKills: sim.killed.size + sim.boom.size, lastSync: G.t, retryAt: 0, hvq: [], hvFx: null,
+      fx: [], parts: [], floats: [], trail: [], leaving: null, bossBn: null, bossTip: null, sentKills: sim.killed.size + sim.boom.size, lastSync: G.t, retryAt: 0, hvq: [], hvFx: null,
       fog: room.fog ? Array.from({ length: 9 }, () => ({ x: Math.random() * AW, y: Math.random() * AH, r: 90 + Math.random() * 90, v: 6 + Math.random() * 10, a: 0.16 + Math.random() * 0.12 })) : null,
       rain: room.weather === 'pluie' ? Array.from({ length: 90 }, () => ({ x: Math.random() * AW, y: Math.random() * AH, v: 520 + Math.random() * 200 })) : null });
     const RT = GD.miniRoomInfo(run.mode, room.type), dec = M.MODES[run.mode].decors[room.decor];
-    banner(`Salle ${run.room}`, `${RT.icon} ${RT.name} · ${dec.name} — ${dec.subs[room.sub]}`, 2.6, roomNote(room));
+    banner(`Salle ${run.room}`, `${RT.icon} ${RT.name} · ${dec.name} — ${dec.subs[room.sub]}`, room.type === 'gardien' ? 1.7 : 2.6, roomNote(room));
     if (wasAway && sim.cart.here) floatTxt(sim.cart.x, sim.cart.y - 50, `${cartWord(run.cart.skin).icon} De retour !`, '#b8ffb0', 17, 2);
     if (G.decorEl) G.decorEl.textContent = decorText(run, room);
-    Sound.play(room.type === 'elite' || room.type === 'gardien' ? 'elite' : 'room');
+    Sound.play(room.type === 'gardien' ? 'boss' : room.type === 'elite' ? 'elite' : 'room');
     closePanel(true);
     if (run.state === 'reward') openReward();
     else if (run.state === 'over') openOver();
@@ -822,6 +825,7 @@
       seen.add(ty);
       rows.push(el('li', {}, el('b', {}, GD.MOBS[ty].name), ` — ${behLabel(ty)} : ${BH[E.b].desc}`));
     }
+    for (const b of MD.bosses) rows.push(el('li', {}, el('b', {}, '👑 ' + GD.MOBS[b.type].name), ' — ' + guardText(b.type)));
     return el('details', { class: 'small mini-more' }, el('summary', {}, '👹 Les monstres de la zone (toute attaque dangereuse est annoncée au sol : sors de la zone rouge)'),
       el('ul', { class: 'mini-zone' }, ...rows, el('li', {}, eliteLine())));
   }
@@ -973,7 +977,8 @@
     return null;
   }
   // taille d'un monstre à l'écran : sprite tenu dans (3,3 × rayon) de haut et (3,4 × rayon) de large
-  const mobSize = (m) => A.mobFit(m.type, m.r * 3.3, m.r * 3.4);
+  const MOB_BOX = (m) => (m.boss ? [4.2, 4.6] : [3.3, 3.4]); // cadre du dessin (× rayon) : les gardiens sont bien plus grands
+  const mobSize = (m) => A.mobFit(m.type, m.r * MOB_BOX(m)[0], m.r * MOB_BOX(m)[1]);
   const NODE_TOP = [36, 92, 40];
   const nodeH = (n) => NODE_TOP[n.k] * 1.3 * NODE_SC[n.k] * (0.6 + (0.4 * n.left) / Math.max(1, n.amt)) + 10;
   // visée automatique (bouton ⚔️ du téléphone) : monstre proche, sinon point de récolte à portée
@@ -1072,6 +1077,8 @@
       G.parts.push({ x, y, z: 6, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.6, vz: 160 + Math.random() * 160, life: 0.6 + Math.random() * 0.5, t: 0, c: cols[i % cols.length], s: 3 + Math.random() * 3, round: res === 'baies' && i % 2 === 0 });
     }
   }
+  const EL_PUFF = { frost: '#e8f6ff', poison: '#9be35a', lava: '#ff8a3a', fire: '#ffb04a', earth: '#a8865a', hit: '#d8c8a8' };
+  const elPuff = (x, y, el, n) => puff(x, y, EL_PUFF[el] || EL_PUFF.hit, n);
   function puff(x, y, col, n) {
     for (let i = 0; i < n; i++) { const a = Math.random() * TAU, v = 30 + Math.random() * 90; G.parts.push({ x, y, z: 8, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.6, vz: 60 + Math.random() * 120, life: 0.4 + Math.random() * 0.4, t: 0, c: col, s: 3 + Math.random() * 4, round: true, soft: true }); }
   }
@@ -1137,9 +1144,9 @@
         // comportements des monstres
         case 'dash': puff(e.x, e.y, '#d8c8a8', 8); Sound.play('swing', 0.1); break;
         case 'wallHit': puff(e.x, e.y - 10, '#d8d0c0', 14); floatTxt(e.x, e.y - 50, '💫 Sonné !', '#ffe066', 16); G.shake = Math.max(G.shake, 5); Sound.play('crash', 0.1); break;
-        case 'land': G.fx.push({ k: 'ring', x: e.x, y: e.y, r: e.r, t: 0, life: 0.4, col: EL_COL[e.el] || '#ffb08a', fill: true }); puff(e.x, e.y, e.el === 'poison' ? '#9be35a' : e.el === 'frost' ? '#d8f0ff' : '#d8c8a8', 10); G.shake = Math.max(G.shake, 4); Sound.play('slam', 0.1); break;
+        case 'land': G.fx.push({ k: 'ring', x: e.x, y: e.y, r: e.r, t: 0, life: 0.4, col: EL_COL[e.el] || '#ffb08a', fill: true }); puff(e.x, e.y, e.el === 'poison' ? '#9be35a' : e.el === 'frost' ? '#d8f0ff' : '#d8c8a8', e.boss ? 18 : 10); G.shake = Math.max(G.shake, e.boss ? 10 : 4); Sound.play('slam', 0.1); break;
         case 'boom': G.fx.push({ k: 'ring', x: e.x, y: e.y, r: e.r, t: 0, life: 0.5, col: EL_COL.boom, fill: true }); puff(e.x, e.y - 10, '#ffb04a', 18); puff(e.x, e.y - 10, '#5a4a40', 10); G.shake = Math.max(G.shake, 10); G.flash = Math.max(G.flash || 0, 0.2); Sound.play('crash', 0.05); break;
-        case 'cone': G.fx.push({ k: 'cone', x: e.x, y: e.y, a: e.a, len: e.len, half: e.half, t: 0, life: 0.35 }); G.shake = Math.max(G.shake, 5); Sound.play('slam', 0.1); break;
+        case 'cone': G.fx.push({ k: 'cone', x: e.x, y: e.y, a: e.a, len: e.len, half: e.half, t: 0, life: 0.35, col: e.boss ? EL_COL[e.el] : null }); G.shake = Math.max(G.shake, e.boss ? 8 : 5); Sound.play('slam', 0.1); break;
         case 'buff': G.fx.push({ k: 'links', x: e.x, y: e.y, to: e.to || [], col: e.kind === 'haste' ? '#7ff0ff' : '#ffd23a', t: 0, life: 0.6 }); floatTxt(e.x, e.y - 50, e.kind === 'haste' ? '⚡ Hâte !' : '🔰 Boucliers !', e.kind === 'haste' ? '#aef6ff' : '#ffe9a0', 15, 0.9); Sound.play('lantern', 0.3); break;
         case 'dig': puff(e.x, e.y, '#8a5a30', 12); Sound.play('rumble', 0.3); break;
         case 'erupt': G.fx.push({ k: 'ring', x: e.x, y: e.y, r: e.r, t: 0, life: 0.4, col: EL_COL.earth, fill: true }); puff(e.x, e.y, '#8a5a30', 16); chips(e.x, e.y, 'pierre', 5); G.shake = Math.max(G.shake, 6); Sound.play('crash', 0.1); break;
@@ -1155,7 +1162,30 @@
         case 'rage': floatTxt(e.x, e.y - 10, '😡 Enragé !', '#ff7a5a', 17); Sound.play('warn', 0.3); break;
         case 'mobShield': floatTxt(e.x, e.y, '🔰 Bouclier brisé', '#c8e8ff', 14, 0.8); Sound.play('breakShield', 0.2); break;
         case 'slowed': if (!G.slowMsgT || G.t - G.slowMsgT > 1.5) { G.slowMsgT = G.t; floatTxt(e.x, e.y - 76, '🐌 Ralenti', '#c8e8ff', 15, 0.8); } break;
-        case 'slam': G.fx.push({ k: 'ring', x: e.x, y: e.y, r: e.r, t: 0, life: 0.5, col: '#ff8a5a', fill: true }); G.shake = Math.max(G.shake, 9); Sound.play('slam'); break;
+        case 'slam': G.fx.push({ k: 'ring', x: e.x, y: e.y, r: e.r, t: 0, life: 0.5, col: EL_COL[e.el] || '#ff8a5a', fill: true }); elPuff(e.x, e.y, e.el, 14); G.shake = Math.max(G.shake, 9); Sound.play('slam'); break;
+        // gardiens
+        case 'bossIntro': { // entrée en scène : son nom et son surnom en grand
+          const D = M.GUARD.BOSSES[e.type] || {};
+          G.bossBn = { text: `👑 ${(GD.MOBS[e.type] || {}).name || ''}`, sub: D.title || '', t: G.roomT < 0.5 ? -0.9 : 0, life: 2.6 };
+          puff(e.x, e.y, '#d8c8a8', 16); G.shake = Math.max(G.shake, 3); break;
+        }
+        case 'bossRoar': G.fx.push({ k: 'shock', x: e.x, y: e.y, r: 170, t: 0, life: 0.7, col: '#ffd0a0' }); G.shake = Math.max(G.shake, 6); Sound.play('roar', 0.5); break;
+        case 'roar': // phase 2 : cri, ondes de choc, nom de sa rage
+          G.bossBn = { text: `💢 ${e.name}`, sub: 'Phase 2 : plus rapide, une nouvelle attaque… et ses sbires arrivent !', t: 0, life: 2.4, p2: true };
+          G.fx.push({ k: 'shock', x: e.x, y: e.y, r: 240, t: 0, life: 0.9, col: '#ff8a2a' });
+          puff(e.x, e.y - 30, '#ff9a5a', 18); G.shake = Math.max(G.shake, 12); Sound.play('roar'); break;
+        case 'minions':
+          for (const [x, y] of e.to || []) { puff(x, y - 10, e.role === 'shield' ? '#9fd8ff' : '#9fffb0', 14); G.fx.push({ k: 'ring', x, y, r: 40, t: 0, life: 0.45, col: e.role === 'shield' ? '#9fd8ff' : '#7fe07a' }); }
+          G.bossTip = { s: e.role === 'shield' ? '🔰 Ses protecteurs le rendent plus solide : tue-les d’abord !' : '💚 Ses soigneurs le guérissent : tue-les d’abord !', col: e.role === 'shield' ? '#9fd8ff' : '#7fe07a', at: G.t, life: 6 };
+          Sound.play('reinforce', 0.5); break;
+        case 'bossHeal': floatTxt(e.x + (Math.random() - 0.5) * 20, e.y, `💚 +${e.n}`, '#7fe07a', 15, 0.9); break;
+        case 'flee': puff(e.x, e.y - 10, '#d8d0c0', 10); floatTxt(e.x, e.y - 44, '💨 S’enfuit !', '#e8e0f0', 14, 0.9); break;
+        case 'ring': G.fx.push({ k: 'annulus', x: e.x, y: e.y, r0: e.r0, r1: e.r1, t: 0, life: 0.45, col: EL_COL[e.el] || EL_COL.hit }); elPuff(e.x + e.r1 * 0.8, e.y, e.el, 6); elPuff(e.x - e.r1 * 0.8, e.y, e.el, 6); G.shake = Math.max(G.shake, 8); Sound.play('slam'); break;
+        case 'xcross': for (let k = 0; k < 4; k++) G.fx.push({ k: 'lane', x: e.x, y: e.y, a: e.a + (k * Math.PI) / 2, len: e.len, w: e.w, t: 0, life: 0.4, col: EL_COL[e.el] || EL_COL.hit }); G.shake = Math.max(G.shake, 7); Sound.play('slam', 0.1); break;
+        case 'line':
+          G.fx.push({ k: 'lane', x: e.x, y: e.y, a: e.a, len: e.len, w: e.w, t: 0, life: 0.45, col: EL_COL[e.el] || EL_COL.hit });
+          for (let j = 1; j <= 5; j++) chips(e.x + Math.cos(e.a) * e.len * j / 5.5, e.y + Math.sin(e.a) * e.len * j / 5.5, e.el === 'earth' ? 'bois' : 'pierre', 2);
+          G.shake = Math.max(G.shake, 6); Sound.play('crash', 0.1); break;
         case 'petHurt': floatTxt(e.x, e.y - 44, '-' + e.n, '#ffb070', 14, 0.8); if (e.ko) floatTxt(e.x, e.y - 62, 'K.-O.', '#d8d0e0', 15); break;
         case 'petAoe': G.fx.push({ k: 'ring', x: e.x, y: e.y, r: e.r, t: 0, life: 0.35, col: '#c8f0a8' }); break;
         case 'status': floatTxt(e.x, e.y, e.s, '#ffffff', 18, 0.9); break;
@@ -1189,6 +1219,7 @@
     const C = s.cart;
     if (C && C.here && C.x !== undefined) L.push([C.x + 30, C.y - 26, 130 * fl, 0.9]);
     if (s.exitOpen && G.room.exit.kind === 'hole') L.push([G.room.exit.x, G.room.exit.y, 110, 0.9]);
+    for (const m of s.mobs) if (m.boss && !m.dead) L.push([m.x, m.y - (m.z || 0) - 40, 160 * fl, 0.65]); // le gardien luit : on voit toujours le combat
     for (const f of G.fx) if (f.k === 'rockfx' || (f.k === 'ring' && f.fill)) L.push([f.x, f.y, 100, 0.6 * (1 - f.t / f.life)]);
     return L;
   }
@@ -1332,6 +1363,21 @@
       if (b.t > b.life) G.banner = null;
       else { ctx.save(); ctx.globalAlpha = Math.max(0, Math.min(1, b.t * 4, (b.life - b.t) * 3)); txt(ctx, b.text, AW / 2, AH * 0.4, 34, '#f2c14e'); if (b.sub) txt(ctx, b.sub, AW / 2, AH * 0.4 + 34, 17, '#ffffff'); if (b.sub2) txt(ctx, b.sub2, AW / 2, AH * 0.4 + 60, 14, '#ffe9a0'); ctx.restore(); }
     }
+    // gardien : entrée en scène et phase 2 (bande sombre, nom qui arrive en grand puis se pose)
+    const bb = G.bossBn;
+    if (bb) {
+      bb.t += dt;
+      if (bb.t > bb.life) G.bossBn = null;
+      else {
+        const a = Math.max(0, Math.min(1, bb.t * 5, (bb.life - bb.t) * 3)), y = AH * 0.72, sc = 1 + 0.35 * Math.max(0, 1 - bb.t * 4);
+        ctx.save(); ctx.globalAlpha = a;
+        ctx.fillStyle = 'rgba(18,8,10,.62)'; ctx.fillRect(0, y - 40, AW, 80);
+        ctx.fillStyle = bb.p2 ? '#ff8a2a' : '#e2504c'; ctx.fillRect(0, y - 40, AW, 3); ctx.fillRect(0, y + 37, AW, 3);
+        ctx.save(); ctx.translate(AW / 2, y - 8); ctx.scale(sc, sc); txt(ctx, bb.text, 0, 0, 32, bb.p2 ? '#ffb070' : '#ffd0a0'); ctx.restore();
+        if (bb.sub) txt(ctx, bb.sub, AW / 2, y + 22, 15, '#ffffff');
+        ctx.restore();
+      }
+    }
     // mort
     if (s.dead) { const k = Math.min(1, (G.t - (G.deadAt || G.t)) / 1.2); ctx.fillStyle = `rgba(40,0,0,${0.5 * k})`; ctx.fillRect(0, 0, AW, AH); ctx.globalAlpha = k; txt(ctx, 'Ton héros est tombé…', AW / 2, AH / 2, 36, '#ff8a7a'); ctx.globalAlpha = 1; }
     // fondu entre deux salles
@@ -1363,6 +1409,10 @@
     if (s.hv && s.hv.mode === 'foret') drawFallAim(ctx, s.hv.node, t);
     // repère de visée au sol
     if (G.hover && !G.panel) { const p = G.hover.m || G.hover.n; ctx.save(); ctx.strokeStyle = G.hover.m ? 'rgba(255,90,70,.9)' : 'rgba(255,230,120,.9)'; ctx.lineWidth = 2.5; ctx.setLineDash([6, 5]); ctx.beginPath(); ctx.ellipse(p.x, p.y + 2, p.r + 6, (p.r + 6) * 0.5, 0, 0, TAU); ctx.stroke(); ctx.restore(); }
+    // sbires d'un gardien : un lien vers lui (dans la caverne : par-dessus l'obscurité, voir drawTeleOver)
+    G.minN = { shield: 0, heal: 0 };
+    for (const m of s.mobs) if (m.minion && !m.dead) G.minN[m.minion]++;
+    if (G.mode !== 'mine') drawTethers(ctx, t);
     // corps triés par profondeur (y)
     const L = [];
     for (const n of s.nodes) L.push([n.y, () => drawNode(ctx, n, t)]);
@@ -1381,7 +1431,7 @@
     L.sort((a, b) => a[0] - b[0]);
     for (const e of L) e[1]();
     // dans les airs : bombes et boules lancées en cloche, essaims, guirlandes du festival, wagonnets qui arrivent
-    if (G.mode !== 'mine') for (const b of s.blasts) if (b.x0 !== undefined) drawLob(ctx, b, t);
+    if (G.mode !== 'mine') for (const b of s.blasts) if (b.x0 !== undefined) drawLob(ctx, b, t); else if (b.fall) drawFalling(ctx, b, t);
     for (const w of s.swarms) drawSwarm(ctx, w, t);
     if (room.festival) drawBunting(ctx, t);
     if (room.lanes) drawCartWarn(ctx, t);
@@ -1425,6 +1475,15 @@
     if (arrow) A.poly(ctx, [len, -w - 7, len + 22, 0, len, w + 7], k >= 0.8 ? '#ffffff' : '#ff5a3a', 2);
     ctx.restore();
   }
+  // anneau : la zone dangereuse est entre r0 et r1 (à l'abri tout près du gardien, ou loin de lui)
+  function teleRing(ctx, x, y, r0, r1, k, col) {
+    const path = (ra, rb) => { ctx.beginPath(); ctx.arc(x, y, rb, 0, TAU); ctx.arc(x, y, ra, 0, TAU, true); };
+    ctx.save();
+    ctx.fillStyle = 'rgba(255,50,40,.16)'; path(r0, r1); ctx.fill();
+    ctx.globalAlpha = 0.45; ctx.fillStyle = col; path(r0, r0 + (r1 - r0) * k01(k)); ctx.fill();
+    ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(x, y, r1, 0, TAU); teleEdge(ctx, k); ctx.beginPath(); ctx.arc(x, y, r0, 0, TAU); teleEdge(ctx, k);
+    ctx.restore();
+  }
   function teleCone(ctx, x, y, a, len, half, k, col) {
     const path = (r) => { ctx.beginPath(); ctx.moveTo(x, y); ctx.arc(x, y, r, a - half, a + half); ctx.closePath(); };
     ctx.save();
@@ -1449,17 +1508,31 @@
       ctx.strokeStyle = z.web ? '#eef3fb' : ({ fire: '#ff9a3a', lava: '#ff6a2a', poison: '#8fe04a' })[z.el] || '#ff9a3a';
       ctx.beginPath(); ctx.arc(z.x, z.y, z.r, 0, TAU); ctx.stroke(); ctx.restore();
     }
+    drawTethers(ctx, t);
     drawTeles(ctx, t);
-    for (const b of s.blasts) if (b.x0 !== undefined) drawLob(ctx, b, t);
+    for (const b of s.blasts) if (b.x0 !== undefined) drawLob(ctx, b, t); else if (b.fall) drawFalling(ctx, b, t);
     ctx.restore();
   }
   function drawCast(ctx, m, t) {
     const c = m.cast, k = c.T ? 1 - c.t / c.T : 0;
     switch (c.kind) {
-      case 'slam': teleCircle(ctx, c.x, c.y, c.r, 1 - Math.max(0, c.t) / 0.9, EL_COL.hit); break; // gardien : onde de choc
-      case 'charge': // couloir de la charge (la flèche montre le sens)
-        if (c.phase === 0) teleRect(ctx, m.x, m.y, c.a, (c.len || 300) + m.r, c.w || m.r, c.T ? k : 1 - Math.max(0, c.t) / 0.7, c.fire ? EL_COL.fire : EL_COL.hit, true);
+      case 'slam': teleCircle(ctx, c.x, c.y, c.r, c.T ? k : 1 - Math.max(0, c.t) / 0.9, EL_COL[c.el] || EL_COL.hit); break; // gardien : onde de choc
+      case 'charge': // couloir de la charge (la flèche montre le sens) ; un gardien fauche toute sa largeur, derrière lui compris
+        if (c.phase !== 0) break;
+        if (m.boss) teleRect(ctx, m.x - Math.cos(c.a) * c.w / 2, m.y - Math.sin(c.a) * c.w / 2, c.a, c.len + c.w, c.w / 2, k, EL_COL[c.el] || EL_COL.hit, true);
+        else teleRect(ctx, m.x, m.y, c.a, (c.len || 300) + m.r, c.w || m.r, c.T ? k : 1 - Math.max(0, c.t) / 0.7, c.fire ? EL_COL.fire : EL_COL.hit, true);
         break;
+      // gardiens : anneau (à l'abri tout près de lui ou loin), souffle en cône, croix de couloirs, ligne vers sa cible
+      case 'ring': teleRing(ctx, c.x, c.y, c.r0, c.r1, k, EL_COL[c.el] || EL_COL.hit); break;
+      case 'gcone': teleCone(ctx, m.x, m.y, c.a, c.len, c.half, k, EL_COL[c.el] || EL_COL.hit); break;
+      case 'gcross': for (let i = 0; i < 4; i++) teleRect(ctx, c.x, c.y, c.a + (i * Math.PI) / 2, c.len, c.w / 2, k, EL_COL[c.el] || EL_COL.hit); break;
+      case 'line': teleRect(ctx, c.x, c.y, c.a, c.len, c.w / 2, k, EL_COL[c.el] || EL_COL.hit, true); break;
+      case 'roar': { // cri de la phase 2 : il gonfle, des ondes partent de lui
+        ctx.save(); ctx.globalAlpha = 0.35 + 0.4 * (1 - k); ctx.strokeStyle = '#ff8a2a'; ctx.lineWidth = 4;
+        for (let j = 0; j < 2; j++) { const q = ((1 - k) * 2 + j * 0.5) % 1; ctx.beginPath(); ctx.ellipse(m.x, m.y, m.r * (1.2 + q * 2.4), m.r * (0.5 + q), 0, 0, TAU); ctx.stroke(); }
+        ctx.restore(); break;
+      }
+      case 'channel': glowAt(ctx, m.x, m.y - m.r * 2.6, EL_COL[c.el] || '#ffd0a0', 26 + 10 * Math.sin(t * 20)); break; // il appelle la pluie de rochers
       case 'leap': teleCircle(ctx, c.x, c.y, c.r, k, EL_COL[c.el] || EL_COL.hit); break;
       case 'fuse': teleCircle(ctx, m.x, m.y, c.r, k, EL_COL.boom); break;
       case 'cone': teleCone(ctx, m.x, m.y, c.a, c.len, c.half, k, EL_COL.hit); break;
@@ -1508,6 +1581,36 @@
     A.line(ctx, gx + 4, y - 6, gx + 7, y - 10, '#c8a060', 2);
     if (Math.floor(t * 20) % 2) { glowAt(ctx, gx + 8, y - 11, '#ffd23a', 7); A.circle(ctx, gx + 8, y - 11, 2, '#fff3a0', 0.01); }
   }
+  // liens des sbires vers leur gardien (bleu : ils le protègent ; vert : ils le soignent, l'énergie file vers lui)
+  function drawTethers(ctx, t) {
+    const s = G.sim;
+    for (const m of s.mobs) {
+      if (!m.minion || m.dead) continue;
+      const B = s.mobs.find((o) => o.i === m.master && !o.dead);
+      if (!B) continue;
+      const col = m.minion === 'shield' ? '#9fd8ff' : '#7fe07a', y0 = m.y - 16, y1 = B.y - (B.z || 0) - 30;
+      ctx.save(); ctx.lineCap = 'round';
+      ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(18,12,10,.35)'; ctx.beginPath(); ctx.moveTo(m.x, y0); ctx.lineTo(B.x, y1); ctx.stroke();
+      ctx.lineWidth = 2.5; ctx.strokeStyle = col; ctx.setLineDash([8, 7]); ctx.lineDashOffset = -t * 40; ctx.stroke(); ctx.setLineDash([]);
+      for (let j = 0; j < 3; j++) { const q = (t * 0.9 + j / 3) % 1; A.circle(ctx, m.x + (B.x - m.x) * q, y0 + (y1 - y0) * q, 3, col, 1); }
+      ctx.restore();
+    }
+  }
+  // chute annoncée par un gardien (rocher, glaçon, roche en fusion, poison) : l'objet tombe du ciel sur la zone marquée
+  function drawFalling(ctx, b, t) {
+    const k = 1 - b.t / b.T;
+    if (k < 0.4) return;
+    const q = (k - 0.4) / 0.6, y = b.y - (1 - q) * (1 - q) * 300, x = b.x;
+    A.shadow(ctx, x, b.y + 1, 6 + 12 * q, 3 + 4 * q);
+    ctx.save();
+    if (b.el === 'frost') { A.poly(ctx, [x - 9, y - 30, x + 9, y - 30, x, y], '#bfe8ff', 2); ctx.fillStyle = '#ffffff'; ctx.fillRect(x - 4, y - 28, 3, 13); }
+    else if (b.el === 'lava' || b.el === 'fire') {
+      ctx.globalAlpha = 0.45; ctx.fillStyle = '#ffb04a'; ctx.fillRect(x - 4, y - 46, 8, 34); ctx.globalAlpha = 1;
+      glowAt(ctx, x, y - 10, '#ff7a1a', 20); A.circle(ctx, x, y - 10, 11, '#5a2a1a', 2); A.circle(ctx, x - 3, y - 13, 5, '#ff7a1a', 0.01); A.circle(ctx, x + 4, y - 6, 2.5, '#ffd23f', 0.01);
+    } else if (b.el === 'poison') { A.circle(ctx, x, y - 10, 10, '#7fd13b', 2); A.circle(ctx, x - 3, y - 13, 3, '#d8ff9a', 0.01); }
+    else { A.poly(ctx, [x - 12, y - 6, x - 8, y - 18, x + 4, y - 22, x + 12, y - 12, x + 9, y - 2, x - 4, y], '#8a8278', 2); ctx.fillStyle = '#b8b0a4'; ctx.fillRect(x - 6, y - 16, 6, 4); }
+    ctx.restore();
+  }
   // flaque (feu, lave, poison : dégâts tant qu'on reste dedans) ou toile (ralentit)
   function drawHazard(ctx, z, t) {
     const born = k01((z.T - z.life) / 0.25), r = z.r * (0.6 + 0.4 * born), seed = (z.x * 7 + z.y * 13) % 97;
@@ -1554,6 +1657,15 @@
   }
   // monstres de la zone par profondeur, avec leur comportement
   const mobLines = (k) => M.MODES[k].mobs.map((pool, i) => `${['👹 Salles 1-10', '👹 Salles 11-20', '👹 Salles 21 et plus'][i]} : ${pool.map((ty) => `${GD.MOBS[ty].name.toLowerCase()} (${behLabel(ty)})`).join(', ')}`);
+  // gardiens de la zone (un par décor : salle 10, salle 20, puis salles 30, 40…) avec les icônes de leurs attaques
+  const guardLine = (k) => `👑 Gardiens : ${M.MODES[k].bosses.map((b, i) => `${i < 2 ? `salle ${M.BOSS_EVERY * (i + 1)}` : `salles ${M.BOSS_EVERY * 3}, ${M.BOSS_EVERY * 4}…`} : ${GD.MOBS[b.type].name.toLowerCase()} (${M.GUARD.BOSSES[b.type].atk.map((a) => M.GUARD.ATTACKS[a].icon).join(' ')})`).join(' · ')} — à mi-vie, phase 2 et 2 sbires`;
+  // gardien : ses attaques, sa phase 2 et ses sbires, en une phrase
+  function guardText(type) {
+    const GU = M.GUARD, D = GU.BOSSES[type], GA = GU.ATTACKS, P2 = (GD.MOBS[type] || {}).p2;
+    if (!D) return '';
+    const atk = (k) => `${GA[k].icon} ${GA[k].name}`;
+    return `« ${D.title} » : ${D.atk.map(atk).join(', ')} ; à la moitié de ses PV, 💢 ${P2 ? P2.name : 'rage'} : plus rapide, ${atk(D.p2)} en plus, et 2 sbires (${GD.MOBS[D.minion].name.toLowerCase()}) qui le ${D.role === 'shield' ? '🔰 protègent' : '💚 soignent'} tant qu’ils vivent`;
+  }
   const eliteLine = () => `⭐ Chaque élite a un atout : ${Object.values(EM).map((e) => `${e.icon} ${e.name} (${e.desc})`).join(', ')}`;
 
   function drawNode(ctx, n, t) {
@@ -1637,13 +1749,19 @@
     for (const [dx, dy] of [[-3.3, -1], [-1.2, -3.3], [1.2, -3.3], [3.3, -1]]) { ctx.beginPath(); ctx.arc(x + dx, y + dy, 1.2, 0, TAU); ctx.fill(); }
   }
   function drawMobU(ctx, m, t) {
-    const h = G.sim.hero, size = mobSize(m), hh = Math.min(m.r * 3.3, size * (A.mobTop(m.type) || 2.2)), c = m.cast;
+    const h = G.sim.hero, size = mobSize(m), hh = Math.min(m.r * MOB_BOX(m)[0], size * (A.mobTop(m.type) || 2.2)), c = m.cast;
     if (m.under) { drawMound(ctx, m, t); return; } // sous terre : une bosse de terre file vers sa cible
     const z = m.z || 0, sx = m.hit > 0 ? Math.sin(t * 90) * 2.5 : 0;
     ctx.save();
     if (m.phase && c && c.T) ctx.globalAlpha = k01(c.t / c.T); // téléportation : il s'efface
     if (z > 0) A.shadow(ctx, m.x, m.y + 1, size * 1.1 * (1 - z / 160), size * 0.38 * (1 - z / 160)); // en l'air : son ombre au sol
     else if (!m.elite && !m.boss) groundRing(ctx, m.x, m.y, size * 1.15 + 2, 'rgba(240,60,45,.9)', 'rgba(220,40,30,.2)');
+    if (m.boss && m.intro > 0) { ctx.save(); ctx.globalAlpha = 0.35 + 0.25 * Math.sin(t * 9); glowAt(ctx, m.x, m.y - hh * 0.45, '#ff3d2a', hh * 0.9); ctx.restore(); } // il s'éveille
+    if (m.boss && m.p2 && !z) { // phase 2 : cercle de rage
+      const p = 0.5 + 0.5 * Math.sin(t * 8);
+      ctx.save(); ctx.strokeStyle = `rgba(255,122,30,${0.55 + 0.4 * p})`; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.ellipse(m.x, m.y + 1, m.r * (1.6 + 0.15 * p), m.r * (0.6 + 0.05 * p), 0, 0, TAU); ctx.stroke(); ctx.restore();
+    }
     let sc = 1;
     if (c && c.kind === 'fuse') { // mèche allumée : il gonfle et clignote de plus en plus vite
       const k = 1 - c.t / c.T;
@@ -1657,6 +1775,17 @@
     if (sc !== 1) ctx.scale(sc, sc);
     A.drawMob(ctx, m.type, 0, 0, { size, t: t * (m.aggro ? 1 : 0.5) + (m.i + 1) * 0.37 + (m.reinf ? 0.5 : 0), facing, elite: m.elite, boss: m.boss, attack: m.act > 0 || m.wind > 0 || (c && c.kind !== 'dig') ? 1 : 0, frozen: m.frozen > 0, noShadow: z > 0 });
     ctx.restore();
+    if (m.boss && G.minN) {
+      if (G.minN.shield) { // ses protecteurs : une bulle dorée qui l'enveloppe
+        ctx.save(); ctx.globalAlpha = 0.16 + 0.06 * G.minN.shield + 0.06 * Math.sin(t * 5); ctx.fillStyle = '#ffe9a0';
+        ctx.beginPath(); ctx.ellipse(m.x, m.y - z - hh * 0.45, size * 1.5, hh * 0.62, 0, 0, TAU); ctx.fill();
+        ctx.globalAlpha = 0.8; ctx.strokeStyle = '#9fd8ff'; ctx.lineWidth = 2.5; ctx.setLineDash([10, 6]); ctx.lineDashOffset = -t * 20; ctx.stroke(); ctx.restore();
+      }
+      if (G.minN.heal && m.hp < m.max) for (let i = 0; i < 4; i++) { // ses soigneurs : des croix vertes qui montent
+        const q = (t * 0.8 + i * 0.25) % 1, sx2 = m.x + Math.sin(i * 2.3 + t) * size * 0.8, sy2 = m.y - z - hh * (0.2 + q * 0.9);
+        ctx.save(); ctx.globalAlpha = 1 - q; ctx.fillStyle = '#7fe07a'; ctx.fillRect(sx2 - 1.5, sy2 - 5, 3, 10); ctx.fillRect(sx2 - 5, sy2 - 1.5, 10, 3); ctx.restore();
+      }
+    }
     // bouclier d'un soutien : une bulle bleue
     if (m.shieldHp > 0) {
       ctx.save(); ctx.globalAlpha = 0.22 + 0.08 * Math.sin(t * 6); ctx.fillStyle = '#9fd8ff'; ctx.beginPath(); ctx.arc(m.x, m.y - z - size * 0.75, size * 1.25, 0, TAU); ctx.fill();
@@ -1684,7 +1813,7 @@
       if (m.shieldHp > 0) bar(ctx, m.x - 17, headY - 5, 34, 4, m.shieldHp / Math.max(1, m.max * BH.support.shield), '#9fd8ff');
     }
     const st = [m.stun > 0 ? '💫' : '', m.frozen > 0 ? '❄️' : '', m.pdot ? (m.pdot.k === 'burn' ? '🔥' : '☠️') : '', m.mark > 0 ? '🎯' : '',
-      m.hasteT > 0 ? '⚡' : '', m.rage ? '😡' : '', m.openT > 0 ? '💢' : '', isProtected(m) ? '🛡️' : ''].filter(Boolean).join('');
+      m.hasteT > 0 ? '⚡' : '', m.rage ? '😡' : '', m.openT > 0 ? '💢' : '', isProtected(m) ? '🛡️' : '', m.minion === 'shield' ? '🔰' : m.minion === 'heal' ? '💚' : ''].filter(Boolean).join('');
     if (st) { ctx.font = `13px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#000'; ctx.fillText(st, m.x, headY - (m.elite ? 26 : 10)); }
     if (m.wind > 0) txt(ctx, '!', m.x + m.r + 6, headY + 4, 24, '#ff4a3a');
     // survol : ce que fait ce monstre (et l'atout de l'élite)
@@ -1769,7 +1898,7 @@
       } else if (f.k === 'rockfx') { // éboulement : nuage de poussière
         ctx.globalAlpha = (1 - k) * 0.6; ctx.fillStyle = '#c9c0b0'; ctx.beginPath(); ctx.ellipse(f.x, f.y, f.r * (0.6 + k * 0.6), f.r * 0.45 * (0.6 + k * 0.6), 0, 0, TAU); ctx.fill();
       } else if (f.k === 'cone') { // grosse frappe du blindé
-        ctx.globalAlpha = 0.55 * (1 - k); ctx.fillStyle = '#ffd0a0'; ctx.beginPath(); ctx.moveTo(f.x, f.y); ctx.arc(f.x, f.y, f.len * (0.6 + 0.4 * k), f.a - f.half, f.a + f.half); ctx.closePath(); ctx.fill();
+        ctx.globalAlpha = 0.55 * (1 - k); ctx.fillStyle = f.col || '#ffd0a0'; ctx.beginPath(); ctx.moveTo(f.x, f.y); ctx.arc(f.x, f.y, f.len * (0.6 + 0.4 * k), f.a - f.half, f.a + f.half); ctx.closePath(); ctx.fill();
       } else if (f.k === 'beam') { // rayon de la sentinelle
         const ex = f.x + Math.cos(f.a) * f.len, ey = f.y + Math.sin(f.a) * f.len;
         ctx.globalAlpha = 1 - k; ctx.lineCap = 'round';
@@ -1780,6 +1909,20 @@
         for (const [x, y] of f.to) { ctx.beginPath(); ctx.moveTo(f.x, f.y - 20); ctx.lineTo(x, y - 20); ctx.stroke(); }
         ctx.setLineDash([]);
         for (const [x, y] of f.to) { ctx.beginPath(); ctx.arc(x, y - 20, 10 + 12 * k, 0, TAU); ctx.stroke(); }
+      } else if (f.k === 'lane') { // couloir frappé par un gardien (croix, racines, jet) : bande colorée qui s'efface
+        ctx.translate(f.x, f.y); ctx.rotate(f.a);
+        ctx.globalAlpha = 0.6 * (1 - k); ctx.fillStyle = f.col; ctx.fillRect(0, -f.w / 2, f.len, f.w);
+        ctx.globalAlpha = 1 - k; ctx.fillStyle = '#ffffff'; ctx.fillRect(0, -f.w * 0.15 * (1 - k), f.len * Math.min(1, k * 3), f.w * 0.3 * (1 - k));
+      } else if (f.k === 'annulus') { // anneau frappé autour d'un gardien
+        ctx.globalAlpha = 0.55 * (1 - k); ctx.fillStyle = f.col; ctx.beginPath(); ctx.arc(f.x, f.y, f.r1, 0, TAU); ctx.arc(f.x, f.y, f.r0, 0, TAU, true); ctx.fill();
+        ctx.globalAlpha = 1 - k; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(f.x, f.y, f.r0 + (f.r1 - f.r0) * k, 0, TAU); ctx.stroke();
+      } else if (f.k === 'shock') { // cri d'un gardien : trois ondes qui s'élargissent
+        for (let j = 0; j < 3; j++) {
+          const kk = k * 1.5 - j * 0.2;
+          if (kk <= 0 || kk >= 1) continue;
+          ctx.globalAlpha = 1 - kk; ctx.strokeStyle = f.col; ctx.lineWidth = 6 * (1 - kk) + 1;
+          ctx.beginPath(); ctx.ellipse(f.x, f.y - 20, f.r * kk, f.r * kk * 0.62, 0, 0, TAU); ctx.stroke();
+        }
       } else if (f.k === 'parry') {
         ctx.globalAlpha = 1 - k; ctx.strokeStyle = '#ffd23a'; ctx.lineWidth = 4;
         for (let j = 0; j < 8; j++) { const a = (j / 8) * TAU, r0 = 18 + k * 20, r1 = 30 + k * 34; ctx.beginPath(); ctx.moveTo(f.x + Math.cos(a) * r0, f.y + Math.sin(a) * r0); ctx.lineTo(f.x + Math.cos(a) * r1, f.y + Math.sin(a) * r1); ctx.stroke(); }
@@ -1812,6 +1955,22 @@
     ctx.globalAlpha = 1;
   }
 
+  // barre du gardien en haut : nom et surnom, phase, encoche à la moitié des PV (phase 2), effet de ses sbires
+  function drawBossBar(ctx, B, t) {
+    const GU = M.GUARD, D = GU.BOSSES[B.type] || {}, P2 = (GD.MOBS[B.type] || {}).p2, w = 330, x = AW / 2 - w / 2, y = 46;
+    const n = G.minN || { shield: 0, heal: 0 }, tip = n.shield ? `🔰 ×${n.shield} : il subit −${Math.round(GU.shield * n.shield * 100)} % de dégâts` : n.heal ? `💚 ×${n.heal} : il regagne ${String(+(GU.heal * n.heal * 100).toFixed(1)).replace('.', ',')} % de PV par seconde` : '';
+    box(ctx, x - 10, y - 3, w + 20, tip ? 56 : 42);
+    const name = `👑 ${B.name}`, ph = B.p2 ? `💢 ${P2 ? P2.name : 'Phase 2'}` : 'Phase 1', free = w - textW(ctx, name, 14) - textW(ctx, ph, 12) - 18;
+    txt(ctx, name, x, y + 8, 14, '#ffd0c0', 'left');
+    if (D.title && textW(ctx, `· ${D.title}`, 11) <= free) txt(ctx, `· ${D.title}`, x + textW(ctx, name, 14) + 6, y + 8, 11, '#c8c0d8', 'left');
+    txt(ctx, ph, x + w, y + 8, 12, B.p2 ? (Math.sin(t * 6) > 0 ? '#ffb070' : '#ff8a2a') : '#e8e0f0', 'right');
+    bar(ctx, x, y + 17, w, 16, B.hp / B.max, B.p2 ? '#ff8a2a' : '#e2504c', `${Math.ceil(B.hp)} / ${B.max}`);
+    const nx = Math.round(x + 2 + (w - 4) * GU.AT); // encoche : la phase 2
+    ctx.fillStyle = OL; ctx.fillRect(nx - 1.5, y + 14, 3, 22); ctx.fillStyle = B.p2 ? '#ffb070' : '#ffffff'; ctx.fillRect(nx - 0.5, y + 16, 1, 18);
+    if (tip) txt(ctx, tip, AW / 2, y + 44, 12, n.shield ? '#9fd8ff' : '#7fe07a');
+    const T = G.bossTip; // conseil quand ses sbires arrivent
+    if (T) { const age = G.t - T.at; if (age > T.life || !(n.shield || n.heal)) G.bossTip = null; else { const a = Math.min(1, (T.life - age) * 2); ctx.save(); ctx.globalAlpha = a; const tw = textW(ctx, T.s, 14) + 24; box(ctx, AW / 2 - tw / 2, y + 58, tw, 26); txt(ctx, T.s, AW / 2, y + 71, 14, T.col); ctx.restore(); } }
+  }
   function drawHud(ctx, t) {
     const s = G.sim, h = s.hero, room = G.room, RT = GD.miniRoomInfo(G.mode, room.type), run = state.run;
     if (!run) return;
@@ -1847,7 +2006,7 @@
     txt(ctx, msg, AW / 2, 26, 15, col);
     // barre du gardien
     const B = room.boss >= 0 ? s.mobs[0] : null;
-    if (B && !B.dead && B.boss) bar(ctx, AW / 2 - 150, 46, 300, 18, B.hp / B.max, '#e2504c', `👑 ${B.name} · ${Math.ceil(B.hp)} / ${B.max}`);
+    if (B && !B.dead && B.boss) drawBossBar(ctx, B, t);
     // en haut à droite : seau / charrette et familiers
     const C = s.cart, cw = cartWord(run.cart.skin), pets = s.pets;
     const bh = 54 + pets.length * 20;

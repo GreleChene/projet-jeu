@@ -195,24 +195,16 @@ function decide(s) {
     const th = mobs.find((m) => m.wind > 0 && m.wind < 0.15 && dist(m, h) < m.r + h.r + 50);
     if (th) { const a = Math.atan2(h.y - th.y, h.x - th.x); inp.mx = Math.cos(a); inp.my = Math.sin(a); inp.roll = true; return inp; }
   }
-  // esquive des capacités annoncées des gardiens (onde de choc, charge)
-  for (const m of mobs) {
-    const c = m.cast;
-    if (c && c.kind === 'slam' && Math.hypot(h.x - c.x, h.y - c.y) < c.r + 24) { const a = Math.atan2(h.y - c.y, h.x - c.x); inp.mx = Math.cos(a); inp.my = Math.sin(a); if (c.t < 0.35 && h.stamina >= M.ROLL.cost) inp.roll = true; return inp; }
-    if (c && c.kind === 'charge' && c.phase === 0) {
-      const px = -Math.sin(c.a), py = Math.cos(c.a), side = (h.x - m.x) * px + (h.y - m.y) * py, along = (h.x - m.x) * Math.cos(c.a) + (h.y - m.y) * Math.sin(c.a);
-      if (along > 0 && Math.abs(side) < m.r + h.r + 20) { const k = side >= 0 ? 1 : -1; inp.mx = px * k; inp.my = py * k; if (c.t < 0.25 && h.stamina >= M.ROLL.cost) inp.roll = true; return inp; }
-    }
-  }
-  // esquive des attaques annoncées des monstres (bond, explosion, bombe, cône, couloir de charge, rayon) et des flaques
+  // esquive des attaques annoncées des monstres et des gardiens (bond, explosion, bombe, cône, couloir de charge, rayon, onde de choc,
+  // anneau, croix, racines, chutes) et des flaques
   const esc = escape(s);
   if (esc) { inp.mx = esc.mx; inp.my = esc.my; if (esc.roll && h.stamina >= M.ROLL.cost) inp.roll = true; return inp; }
   const exitOpen = s.exitOpen, reinf = s.room.boss < 0 && !s.room.noReinf ? X.reinfAfter(s.room.room) : Infinity, since = s.t + 25 - reinf; // since > 25 - n : renforts dans n s
   const melee = s.style === 'melee', W = s.weapon;
   const attackTo = (x, y, d, reach) => { inp.ax = x; inp.ay = y; if (d <= reach + 6) inp.attack = true; };
-  // combat : le monstre le plus proche (éveillé ou à moins de 300 px) ; un soutien passe avant
+  // combat : le monstre le plus proche (éveillé ou à moins de 300 px) ; un soutien, ou un sbire du gardien, passe avant
   let tg = null, bd = 1e9, bp = 1e9;
-  for (const m of mobs) { if (!X.hittable(m)) continue; const d = dist(m, h), pr = d - (m.beh === 'support' ? 160 : 0); if ((m.aggro || d < 300) && pr < bp) { bp = pr; bd = d; tg = m; } }
+  for (const m of mobs) { if (!X.hittable(m)) continue; const d = dist(m, h), pr = d - (m.beh === 'support' ? 160 : 0) - (m.minion ? 260 : 0); if ((m.aggro || d < 300) && pr < bp) { bp = pr; bd = d; tg = m; } }
   if (tg && !(exitOpen && since > 25 - 8 && !tg.boss && !tg.elite)) {
     const reach = melee ? tg.r + (W.reach || 64) - 20 : Math.min(230, (W.range || 380) * 0.6);
     // blindé de face : on le contourne (en courant) pour frapper sur le côté ou dans le dos
@@ -266,19 +258,26 @@ function decide(s) {
   if (far) { go(far.x, far.y, 30); inp.ax = far.x; inp.ay = far.y; }
   return inp;
 }
-// Attaques annoncées des monstres (pas celles des gardiens, esquivées plus haut) : zones au sol et temps restant
+// Attaques annoncées des monstres et des gardiens : zones au sol et temps restant (line : [x, y, angle, longueur, demi-largeur])
 const angDiff = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 function threats(s) {
   const out = [];
   for (const m of s.mobs) {
     const c = m.cast;
-    if (m.dead || !c || m.boss) continue;
+    if (m.dead || !c) continue;
     if (c.kind === 'leap') out.push({ k: c, circle: [c.x, c.y, c.r], t: c.t });
     else if (c.kind === 'fuse') out.push({ k: c, circle: [m.x, m.y, c.r], t: c.t });
     else if (c.kind === 'dig' && c.phase === 2) out.push({ k: c, circle: [c.x, c.y, c.r], t: c.t });
     else if (c.kind === 'cone') out.push({ k: c, cone: [m.x, m.y, c.a, c.len, c.half], t: c.t });
-    else if (c.kind === 'charge' && c.phase === 0) out.push({ k: c, line: [m.x, m.y, c.a, c.len, c.w], t: c.t });
+    else if (c.kind === 'charge' && c.phase === 0) out.push({ k: c, t: c.t, line: m.boss // gardien : tout le couloir dessiné (derrière lui compris)
+      ? [m.x - Math.cos(c.a) * c.w / 2, m.y - Math.sin(c.a) * c.w / 2, c.a, c.len + c.w, c.w / 2] : [m.x, m.y, c.a, c.len, c.w] });
     else if (c.kind === 'beam') out.push({ k: c, line: [m.x, m.y, c.a, c.len, c.w / 2], t: c.t });
+    // gardiens
+    else if (c.kind === 'slam') out.push({ k: c, circle: [c.x, c.y, c.r], t: c.t });
+    else if (c.kind === 'ring') out.push({ k: c, ring: [c.x, c.y, c.r0, c.r1], t: c.t });
+    else if (c.kind === 'gcone') out.push({ k: c, cone: [m.x, m.y, c.a, c.len, c.half], t: c.t });
+    else if (c.kind === 'line') out.push({ k: c, line: [c.x, c.y, c.a, c.len, c.w / 2], t: c.t });
+    else if (c.kind === 'gcross') for (let j = 0; j < 4; j++) out.push({ k: c, line: [c.x, c.y, c.a + (j * Math.PI) / 2, c.len, c.w / 2], t: c.t });
   }
   for (const b of s.blasts) if (b.dmg > 0 || (b.puddle && b.puddle.web)) out.push({ k: b, circle: [b.x, b.y, b.r], t: b.t });
   return out;
@@ -287,6 +286,11 @@ function threats(s) {
 function escapeDir(z, h) {
   const pad = h.r + 10;
   if (z.circle) { const [x, y, r] = z.circle; return Math.hypot(h.x - x, h.y - y) < r + pad ? Math.atan2(h.y - y, h.x - x) || Math.random() * 6 : null; }
+  if (z.ring) { // anneau : vers le bord le plus proche (tout près du gardien, ou loin)
+    const [x, y, r0, r1] = z.ring, d = Math.hypot(h.x - x, h.y - y), a = Math.atan2(h.y - y, h.x - x) || 0;
+    if (d < r0 - pad || d > r1 + pad) return null;
+    return d - r0 < r1 - d ? a + Math.PI : a;
+  }
   if (z.cone) {
     const [x, y, a, len, half] = z.cone, ang = Math.atan2(h.y - y, h.x - x);
     if (Math.hypot(h.x - x, h.y - y) > len + pad || angDiff(ang, a) > half + 0.25) return null;

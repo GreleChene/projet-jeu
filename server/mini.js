@@ -158,7 +158,7 @@ function start(u, mode, gear, opts = {}) {
 const ZC_STAT = { pf: 'perfectStrikes', ln: 'lanterns', th: 'treeHits', rb: 'rabbits', gb: 'goldBerries' };
 
 /* Rapport de la page (depuis le dernier envoi) :
- *   k : index des monstres tués dans la salle (liste complète, petits des diviseurs compris)
+ *   k : index des monstres tués dans la salle (liste complète, petits des diviseurs et sbires du gardien compris)
  *   x : index des monstres qui ont explosé d'eux-mêmes (liste complète)
  *   ops : opérations dans l'ordre — ['h', point, n] récolte · ['p', butin, n] ramassage · ['pot'] potion
  *   hp : PV du héros · pets : PV des familiers · pa / ro : parades et roulades · zc : compteurs de la zone (cumulés) */
@@ -180,6 +180,10 @@ function applyReport(u, run, rep, rnd = Math.random, now = Date.now()) {
     if (i >= X.SPLIT0) { // petit d'un diviseur : son parent (pas lui-même un petit) doit être un diviseur, et être mort avant
       const p = X.splitParent(i), P = p < X.SPLIT0 ? specOf(p) : null;
       return P && P.mob.beh === 'split' && !P.mob.child && i - X.SPLIT0 - 2 * p < MINI.BEHAVIORS.split.n ? { mob: X.splitSpec(R, i), t0: P.t0 + P.mob.max / L.dps, parent: p } : null;
+    }
+    if (i >= X.MINION0) { // sbire d'un gardien : seulement une fois le gardien à la moitié de ses PV (phase 2)
+      const c = X.minionSpec(R, i), B = R.mobs[0];
+      return c ? { mob: c, t0: (B.max * (1 - GD.MINI.GUARD.AT)) / L.dps } : null;
     }
     if (i >= X.WRATH0) { // tréant en colère : seulement après assez d'arbres abattus dans la salle
       const j = i - X.WRATH0;
