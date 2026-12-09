@@ -80,7 +80,8 @@
       dmg: Math.round(9 * (1 + 0.09 * (room - 1)) * dmgW * (boss ? 1.4 : elite ? 1.3 : 1)),
       speed: Math.round(clamp(d.speed || 60, 50, 130) * 1.15 * (boss ? 0.85 : 1)),
       ranged,
-      cd: Math.max(0.75, d.cd || 1) * (MB && MB.sh === 'lob' ? 2 : busy ? 1.3 : 1), // le lanceur de bombes tire moins souvent
+      // tir plus lent selon sa façon de tirer (SHOTS[].cd : bombes, éventail, rafale), ou s'il a une capacité en plus
+      cd: Math.max(0.75, d.cd || 1) * ((MB && MB.sh && (MINI.SHOTS[MB.sh] || {}).cd) || (busy ? 1.3 : 1)),
       r: boss ? 30 : Math.round(clamp(d.size || 12, 9, 22) * (elite ? 1.35 : 1.05)),
       dot: d.onHit && (d.onHit.poison || d.onHit.burn) ? (d.onHit.burn ? 'burn' : 'poison') : null,
       xp: Math.round((boss ? 150 : d.xp || 5) * (1 + 0.12 * room) * (elite ? 5 : 1))
@@ -1202,7 +1203,8 @@
     if (m.wind > 0) {
       m.wind -= dt;
       if (m.wind <= 0) {
-        m.cdT = m.cd;
+        // un tireur repart avec une recharge un peu au hasard : un groupe d'archers ne tire pas tous en même temps
+        m.cdT = m.ranged ? m.cd * (0.85 + Math.random() * 0.3) : m.cd;
         const dmg = mobDmg(m);
         if (m.ranged) mobShot(s, m, tg, dmg);
         else if (dist(m, tg) <= reach + 18) {

@@ -225,7 +225,54 @@ function migrateUser(u) {
     require('./profile').pushNotif(u, '🎁 Cadeau : +2 ⚡ énergies de mini-jeux pour la mise à jour des compétences d’armes !');
     u.energyGiftV1 = true;
   }
+  // Correctif : une partie rapide gagnée (35 manches) comptait comme la manche 100 (record, succès des manches 60 et 90,
+  // classement). Le record est recalculé, les succès non mérités retirés (récompense reprise si récupérée).
+  if (!u.bestWaveFixV1) { fixQuickBestWave(u); u.bestWaveFixV1 = true; }
   return u;
+}
+
+// Record de manche faussé par une victoire en partie rapide : seulement les comptes à 100 sans victoire en classique.
+// Nouveau record = 35 (la victoire rapide) ou la meilleure partie classique de l'historique (u.runLog).
+function fixQuickBestWave(u) {
+  const st = u.stats, GD = require('../shared/constants');
+  if (!st || st.bestWave !== GD.MODES.classic.waves) return;
+  const c = (u.ach && u.ach.c) || {};
+  if ((c.wins || 0) > (c.winsQuick || 0)) return; // une victoire en classique : le record est vrai
+  let best = (c.winsQuick || 0) > 0 ? GD.MODES.quick.waves : 0;
+  for (const r of u.runLog || []) {
+    const M = GD.MODES[r.mode] || GD.MODES.classic;
+    best = Math.max(best, r.won ? M.waves : Math.max(0, (r.wave || 0) - 1));
+  }
+  st.bestWave = Math.min(st.bestWave, best);
+  // succès qui ne sont plus mérités (manches 60 / 90, puis « Débloque N succès » s'ils tombent sous le seuil)
+  const ach = require('./achievements'), A = ach.ensure(u), removed = [];
+  for (let pass = 0; pass < 3; pass++) {
+    let any = false;
+    for (const a of GD.ACHIEVEMENTS) {
+      if (!A.done[a.id] || (a.stat !== 'bestWave' && a.stat !== 'achCount') || ach.value(u, a.stat) >= a.goal) continue;
+      delete A.done[a.id];
+      if (A.got[a.id]) { // récompense déjà récupérée : reprise, sans descendre sous 0
+        delete A.got[a.id];
+        u.gold = Math.max(0, (u.gold || 0) - (a.reward.gold || 0));
+        u.glacons = Math.max(0, (u.glacons || 0) - (a.reward.glacons || 0));
+      }
+      if (u.title === a.id) u.title = null;
+      removed.push(a); any = true;
+    }
+    if (!any) break;
+  }
+  if (!removed.length) return;
+  // cosmétiques liés à ces succès (Tenue de légende) : retirés, et enlevés s'ils étaient portés
+  const W = GD.WARDROBE.ITEMS, ids = new Set(removed.map((a) => a.id)), w = u.wardrobe;
+  if (w) {
+    for (const [id, it] of Object.entries(W)) {
+      if (!it.ach || !ids.has(it.ach)) continue;
+      if (w.own) delete w.own[id];
+      if (w.eq && w.eq[it.slot] === id) delete w.eq[it.slot];
+      for (const p of w.presets || []) if (p && p.eq && p.eq[it.slot] === id) delete p.eq[it.slot];
+    }
+  }
+  require('./profile').pushNotif(u, `🐛 Correctif : une partie rapide gagnée comptait comme la manche 100. Ton record de manche est maintenant ${st.bestWave} ; succès retirés : ${removed.map((a) => a.name).join(', ')}.`);
 }
 
 // Équipement porté sous forme { slot: {t, r} }
@@ -269,7 +316,7 @@ function newUser(pseudo, passHash, role) {
   const rnd = (n) => Math.floor(Math.random() * n);
   const u = migrateUser({
     id, pseudo, pseudoLower: pseudo.toLowerCase(), passHash, role, createdAt: Date.now(), banned: false,
-    look: randomLook(), energyGiftV1: true
+    look: randomLook(), energyGiftV1: true, bestWaveFixV1: true
   });
   data.users[id] = u;
   markDirty();
@@ -283,7 +330,7 @@ function newUser(pseudo, passHash, role) {
  * quêtes… Ses annonces de la place marchande, ses échanges et ses entrées des défis du jour disparaissent aussi.
  * L'objet est vidé sur place (les autres modules gardent la même référence).
  */
-const KEEP_ON_RESET = ['id', 'pseudo', 'pseudoLower', 'passHash', 'role', 'createdAt', 'banned', 'look', 'cheat', 'iph', 'linkOk', 'chatMute', 'energyGiftV1'];
+const KEEP_ON_RESET = ['id', 'pseudo', 'pseudoLower', 'passHash', 'role', 'createdAt', 'banned', 'look', 'cheat', 'iph', 'linkOk', 'chatMute', 'energyGiftV1', 'bestWaveFixV1'];
 function resetUser(u) {
   const keep = {};
   for (const k of Object.keys(u)) if (KEEP_ON_RESET.includes(k) || k.startsWith('twitch')) keep[k] = u[k];

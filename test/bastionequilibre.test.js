@@ -233,9 +233,12 @@ test('équilibrage : PV des monstres doux au début, plus raides après la manch
     assert.ok(Math.abs(B.BOSSES[k].spd - s / 2) < 1e-9, `${k} : vitesse`);
     assert.strictEqual(B.BOSSES[k].leak, Math.round(l * 1.5), `${k} : dégâts à la tour`);
   }
-  // le phénix noir vole droit vers la tour (trajet bien plus court que le chemin) : −60 % de PV, cinq fois moins vite
+  // le phénix noir vole droit vers la tour (trajet bien plus court que le chemin) : −60 % de PV, cinq fois moins vite,
+  // puis (retour joueur) vitesse −35 % et renaissance à 35 % ; un avertissement l'annonce
   const P = B.BOSSES.phenix_noir;
-  assert.ok(P.fly && P.hp === Math.round(1250 * 0.4) && Math.abs(P.spd - 0.6 / 5) < 1e-9 && P.leak === 75, JSON.stringify(P));
+  assert.ok(P.fly && P.hp === Math.round(1250 * 0.4) && Math.abs(P.spd - (0.6 / 5) * 0.65) < 1e-9 && P.leak === 75, JSON.stringify(P));
+  assert.strictEqual(P.abil.rebirth, 0.35);
+  assert.ok(P.tip && /volants/.test(P.tip), 'avertissement');
 });
 
 test('équilibrage : la tour principale et 2 tours d’archers tiennent les manches 1 à 3', () => {

@@ -1488,7 +1488,7 @@
     BEHAVIORS: {
       charge: { icon: '🐗', name: 'Chargeur', desc: 'S’arrête, montre son couloir, puis fonce tout droit ; contre un mur, il reste étourdi.', every: [4.5, 6.5], range: [110, 340], warn: 0.8, speed: 540, len: 320, dmg: 1.4, wallStun: 1.8, trail: 34 },
       leap: { icon: '🐸', name: 'Sauteur', desc: 'Bondit sur une zone marquée au sol : sors du cercle.', every: [4.5, 6.5], range: [90, 330], warn: 0.85, r: 58, dmg: 1.2, slow: [0.55, 1.6], puddle: 48 },
-      bomb: { icon: '💥', name: 'Explosif', desc: 'S’approche, gonfle puis explose (les autres monstres aussi en prennent) : éloigne-toi, ou tue-le avant.', trigger: 75, fuse: 1.1, r: 90, dmg: 2.2, mobDmg: 1.2 },
+      bomb: { icon: '💥', name: 'Explosif', desc: 'S’approche, gonfle vite puis explose (les autres monstres en prennent un peu) : éloigne-toi tout de suite, ou tue-le avant.', trigger: 75, fuse: 0.8, r: 90, dmg: 2.6, mobDmg: 0.6 },
       split: { icon: '🧫', name: 'Diviseur', desc: 'Se sépare en 2 petits à sa mort.', n: 2, hp: 0.4, size: 0.72, dmg: 0.6, pop: 0.45 },
       guard: { icon: '🛡️', name: 'Blindé', desc: 'Son bouclier arrête les coups de face : contourne-le, ou frappe juste après sa grosse frappe.', front: 1.15, cut: 0.75, turn: 2.2, every: [5, 7], range: [0, 150], warn: 0.9, len: 135, half: 0.75, dmg: 1.5, open: 1.8 },
       support: { icon: '📯', name: 'Soutien', desc: 'Renforce les monstres proches et fuit le héros : à tuer en premier.', every: [5, 6.5], cast: 0.5, r: 240, dur: 4.5, again: 2.5, keep: 140, flee: 0.55, haste: 1.35, shield: 0.25 },
@@ -1499,12 +1499,13 @@
       rage: { icon: '😡', name: 'Enragé', desc: 'Sous la moitié de ses PV, il devient plus rapide et plus fort.', at: 0.5, speed: 1.45, dmg: 1.3, cd: 0.7 },
       blink: { icon: '✨', name: 'Téléporteur', desc: 'Disparaît et réapparaît près du héros (une lueur annonce où), puis tire en éventail.', every: [5.5, 7], warn: 0.6, dist: [150, 200], dmg: 0.45 }
     },
-    // tirs des tireurs (dmg : multiplicateur des dégâts par projectile ; every : capacité à part, en plus du tir normal ; slow : [vitesse, durée])
+    // tirs des tireurs (dmg : multiplicateur des dégâts par projectile ; every : capacité à part, en plus du tir normal ; slow : [vitesse, durée] ;
+    // cd : temps entre deux tirs × cd — éventail et rafale ×1,3 (retour joueur : à 3 ou 4 archers, les flèches s'empilaient))
     SHOTS: {
-      fan: { name: 'en éventail', n: 3, spread: 0.24, dmg: 0.65 },
+      fan: { name: 'en éventail', n: 3, spread: 0.24, dmg: 0.65, cd: 1.3 },
       cross: { name: 'en croix', every: [3.5, 4.5], warn: 0.5, speed: 200, dmg: 0.7 },
-      burst: { name: 'en rafale', n: 3, gap: 0.16, dmg: 0.55 },
-      lob: { name: 'des bombes', flight: 1, r: 48, dmg: 1.1 },
+      burst: { name: 'en rafale', n: 3, gap: 0.16, dmg: 0.55, cd: 1.3 },
+      lob: { name: 'des bombes', flight: 1, r: 48, dmg: 1.1, cd: 2 },
       beam: { name: 'un rayon', every: [5, 6.5], warn: 1.4, lock: 0.55, len: 720, w: 12, dmg: 1.4, slow: [0.65, 1.2] }
     },
     // comportement de chaque monstre des zones (sh : tir ; el : élément ; buff : renfort du soutien ; child : nom des petits ;
@@ -2226,7 +2227,9 @@
     // Gardiens (toutes les 10 manches). abil : summon (k, role, n, every), stomp (étourdit les bâtiments proches),
     // charge (accélère), aura (soigne les monstres proches, % des PV max par seconde), rebirth (renaît une fois), fly
     // (version 2 : PV −40 %, vitesse ÷ 2, dégâts à la tour principale × 1,5 — des gardiens battables, mais à ne pas laisser passer ;
-    // le phénix noir vole droit vers la tour, un trajet ~4 fois plus court que le chemin : PV −60 % et vitesse ÷ 5)
+    // le phénix noir vole droit vers la tour, un trajet ~4 fois plus court que le chemin : PV −60 % et vitesse ÷ 5 ;
+    // retour joueur « il arrive trop vite, avec trop de PV » : vitesse −35 % (0,12 → 0,078) et renaissance à 35 % au lieu de 50 %)
+    // tip : avertissement affiché avec l'aperçu de la vague et à son lancement
     BOSSES: {
       araignee_reine: { hp: 228, spd: 0.275, armor: 0.1, leak: 30, gold: 100, atk: 30, abil: { summon: { every: 12, k: 'araignee', role: 'rapide', n: 1 } } },
       golem_ancien: { hp: 480, spd: 0.2, armor: 0.35, leak: 53, gold: 160, atk: 45, abil: { stomp: { every: 7, radius: 1.8, stun: 2 } } },
@@ -2236,7 +2239,7 @@
       abomination: { hp: 600, spd: 0.225, armor: 0.3, leak: 75, gold: 240, atk: 65, abil: { charge: { every: 7, dur: 1.5, mult: 2.2 }, stomp: { every: 8, radius: 1.8, stun: 2 } } },
       crapaud_roi: { hp: 228, spd: 0.25, armor: 0, leak: 30, gold: 100, atk: 30, abil: { summon: { every: 14, k: 'crapaud', role: 'soigneur', n: 1 } } },
       salamandre_ancienne: { hp: 600, spd: 0.275, armor: 0.3, leak: 53, gold: 160, atk: 45, abil: { charge: { every: 6, dur: 1.5, mult: 2.2 }, summon: { every: 15, k: 'salamandre', role: 'blinde', n: 1 } } },
-      phenix_noir: { hp: 500, spd: 0.12, armor: 0, fly: true, leak: 75, gold: 240, atk: 0, abil: { rebirth: 0.5, summon: { every: 14, k: 'feu_follet', role: 'volant', n: 1 } } }
+      phenix_noir: { hp: 500, spd: 0.078, armor: 0, fly: true, leak: 75, gold: 240, atk: 0, abil: { rebirth: 0.35, summon: { every: 14, k: 'feu_follet', role: 'volant', n: 1 } }, tip: 'Il vole tout droit vers la tour principale (sans suivre le chemin) et renaît une fois : entoure la tour de bâtiments qui touchent les volants.' }
     },
     // Zones (cartes) : obstacles, monstres par type (variantes selon la manche : 1-10, 11-20, 21+), gardiens des manches 10, 20, 30
     ZONES: {

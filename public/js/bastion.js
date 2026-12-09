@@ -628,7 +628,9 @@
     if (err) { toast(err); return; }
     v.acc = 0; v.paused = false; v.sel = v.sel && v.sel.kind === 'cell' ? null : v.sel;
     const boss = v.G.W.q.some((s) => s.role === 'boss');
+    const tip = (v.G.W.q.find((s) => s.role === 'boss' && (B.BOSSES[s.k] || {}).tip) || {}).k;
     v.banner = { text: `Manche ${v.G.W.w}${boss ? ' — un gardien approche !' : ''}`, t0: v.t, boss };
+    if (tip) toast(`⚠️ ${GD.MOBS[tip].name} : ${B.BOSSES[tip].tip}`);
     Sound.play(boss ? 'boss' : 'wave');
     enqueue(async () => { try { const r = await api('/api/bastion/act', { body: { action: 'launch', from: v.acked, ops } }); if (V === v) v.acked = r.nops; } catch (e) { if (V === v) failSync(e); } });
     renderPanel(); renderBars();
@@ -1063,8 +1065,10 @@
   function wavePreviewEl(G) {
     const list = BS.wavePreview(G);
     return el('div', { class: 'bs-preview', title: 'Prochaine vague' },
-      ...list.map((x) => el('span', { class: 'bs-pmob' + (x.role === 'boss' ? ' boss' : ''), title: `${GD.MOBS[x.k] ? GD.MOBS[x.k].name : x.k} — ${x.role === 'boss' ? 'Gardien' : B.ROLES[x.role].name} : ${x.role === 'boss' ? 'un gardien' : B.ROLES[x.role].desc}` },
-        mobIcon(x.k, x.role === 'boss'), el('span', { class: 'small' }, x.role === 'boss' ? '👑' : `${B.ROLES[x.role].icon}×${x.n}`))));
+      ...list.map((x) => el('span', { class: 'bs-pmob' + (x.role === 'boss' ? ' boss' : ''), title: `${GD.MOBS[x.k] ? GD.MOBS[x.k].name : x.k} — ${x.role === 'boss' ? 'Gardien' : B.ROLES[x.role].name} : ${x.role === 'boss' ? 'un gardien' + ((B.BOSSES[x.k] || {}).tip ? ' — ' + B.BOSSES[x.k].tip : '') : B.ROLES[x.role].desc}` },
+        mobIcon(x.k, x.role === 'boss'), el('span', { class: 'small' }, x.role === 'boss' ? '👑' : `${B.ROLES[x.role].icon}×${x.n}`))),
+      // gardien à part (le phénix noir vole droit vers la tour) : avertissement avant de lancer la vague
+      ...list.filter((x) => x.role === 'boss' && (B.BOSSES[x.k] || {}).tip).map((x) => el('span', { class: 'small bs-ptip' }, `⚠️ ${B.BOSSES[x.k].tip}`)));
   }
   function useAbility(id) {
     if (!V || !V.G.W) return;

@@ -581,6 +581,8 @@ nav.bs-sections { grid-template-columns: repeat(3, 1fr); }
 .bs-pmob { display: inline-flex; align-items: center; gap: 2px; padding: 0 6px 0 0; border-radius: 8px; background: rgba(255,255,255,.06); border: 2px solid var(--outline); }
 .bs-pmob canvas { image-rendering: pixelated; }
 .bs-pmob.boss { box-shadow: inset 0 0 0 2px #ff5a6a; }
+.bs-ptip { flex-basis: 100%; font-weight: 700; color: var(--danger); }
+.bs-game.bs-land .bs-ptip { display: none; } /* plein écran paysage : l'avertissement passe par le message du lancement */
 .bs-abils, .bs-speeds { display: flex; flex-wrap: wrap; gap: 6px; }
 .bs-speeds { margin-left: auto; }
 .bs-ab { position: relative; }

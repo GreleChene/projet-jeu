@@ -296,7 +296,8 @@ class Game {
       const u = h.userId && this.db.userById(h.userId);
       if (!u) continue;
       u.stats.runs++;
-      u.stats.bestWave = Math.max(u.stats.bestWave, won ? 100 : this.run.cleared);
+      // une victoire compte comme la dernière manche du mode (35 en partie rapide, 100 en classique)
+      u.stats.bestWave = Math.max(u.stats.bestWave, won ? this.maxWave() : this.run.cleared);
       // succès : victoires (difficile, partie rapide) et récolte de la partie
       if (won) { achLib.add(u, 'wins'); if (this.run.difficulty === 'difficile') achLib.add(u, 'winsHard'); if (this.run.mode === 'quick') achLib.add(u, 'winsQuick'); if (this.run.twist) achLib.add(u, 'winsTwist'); }
       achLib.add(u, 'harvest', GD.RES_IDS.reduce((a, k) => a + Math.floor((h.runHarvestBy || {})[k] || 0), 0));
