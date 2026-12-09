@@ -418,7 +418,7 @@ Un **tower defense solo** : une carte de **30 × 18 cases générée au hasard �
 
 D'où ils viennent :
 - 🛒 **Boutique** : en Grêlons (250 à 3 000) ;
-- 🏅 **Succès** (vétéran, légende, dompteur, maître forgeron, cicatrice des 100 chutes, auréole du niveau 100…) ;
+- 🏅 **Succès** (vétéran, légende, blitz et foudre des parties rapides, dompteur, maître forgeron, cicatrice des 100 chutes, auréole du niveau 100…) ;
 - 👹 **Boss de la défense de tour** : une tenue par boss (aux couleurs du boss) et des effets pour certains (aura de la liche, flammes du phénix, cheval de feu de Cerbère, braises du géant de magma…) — il suffit d'**être dans la partie quand le boss tombe** ; les boss déjà dépassés (meilleure manche) sont comptés pour les comptes existants ;
 - 🎲 **Mode solo** : records des mini-jeux (salle 20 de chaque zone, gemmes, arbres abattus, baies dorées, festivals, wagonnets) et victoires du Bastion ;
 - ❄️ **Hiver** : en boutique **de décembre à février** seulement (habit du Père Noël, bonhomme de neige, lutin, sucre d'orge, bois de renne, flocons…) ; une fois achetés, ils restent ;
@@ -433,7 +433,7 @@ Dans l'onglet : **aperçu animé** de son héros (il marche, avec aura et traces
 
 | Catégorie | Exemples (objectif → titre) |
 |---|---|
-| 🏰 Défense de tour | 1 / 10 / 50 / 200 parties → Recrue, Défenseur, Vétéran, Pilier de la tour · 1 / 10 / 50 victoires · victoire en Difficile → Héros de l'impossible · 5 victoires en partie rapide → Foudroyant · manches 30 / 60 / 90 · 100 → 50 000 monstres → … Apocalypse ambulante · boss · récolte · chutes (Habitué du cimetière) · niveaux 7 / 30 / 60 / 100 · attaques de boss esquivées 25 / 250 / 1 000 → Danseur de combat, Insaisissable, Fantôme · combos 10 / 100 / 500 → Coéquipier, Esprit d'équipe, Âme sœur du combat · 8 combos différents → Touche-à-tout · 1 / 10 victoires avec un modificateur → Adaptable, Inarrêtable |
+| 🏰 Défense de tour | 1 / 10 / 50 / 200 parties → Recrue, Défenseur, Vétéran, Pilier de la tour · 1 / 10 / 50 victoires · victoire en Difficile → Héros de l'impossible · victoires en partie rapide 1 / 5 / 15 / 30 → Pressé, Foudroyant, Tempête express, Maître du chrono (avec un cosmétique à chaque palier : ⚡ Traînée d’éclairs, Tenue du blitz, Aura de foudre, Orage du chrono) · manches 30 / 60 / 90 (une partie rapide gagnée compte comme la manche 35) · 100 → 50 000 monstres → … Apocalypse ambulante · boss · récolte · chutes (Habitué du cimetière) · niveaux 7 / 30 / 60 / 100 · attaques de boss esquivées 25 / 250 / 1 000 → Danseur de combat, Insaisissable, Fantôme · combos 10 / 100 / 500 → Coéquipier, Esprit d'équipe, Âme sœur du combat · 8 combos différents → Touche-à-tout · 1 / 10 victoires avec un modificateur → Adaptable, Inarrêtable |
 | 🧊 Glaçons et objets | 10 / 100 / **500** / 2 000 glaçons ouverts → Fondeur de glace, Amateur de glaçons, **Mangeur de glaçons**, Banquise vivante · objets épiques et légendaires trouvés · objets recyclés · set complet porté (6 pièces) · fusions → Alchimiste, Maître alchimiste, Faiseur d'or · objets forgés à +5 → Forgeron, Maître forgeron · pièces de boss → Pilleur de boss, Chasseur de reliques, Seigneur du butin · un succès secret |
 | 📚 Collection | toutes les pièces d'un set (un succès par set : Garde du Rempart, Grand arcaniste… Joaillier pour les bijoux ; sets de boss → Roi de l'hiver, Porteur de peste, Enfant du magma, **Avatar du chaos**) · 30 / 82 pièces différentes → Antiquaire, Conservateur du musée |
 | 🏪 Place marchande | ventes, achats, échanges, cadeaux, 10 000 Grêlons possédés → Riche comme Crésus |

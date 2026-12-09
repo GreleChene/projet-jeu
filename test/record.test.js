@@ -57,3 +57,20 @@ test('record : une partie rapide gagnée compte 35 manches', () => {
   assert.ok(/won \? this\.maxWave\(\) : this\.run\.cleared/.test(src));
   assert.strictEqual(GD.MODES.quick.waves, 35);
 });
+
+test('parties rapides gagnées : 4 succès, chacun avec son cosmétique de la garde-robe', () => {
+  const tiers = GD.ACHIEVEMENTS.filter((a) => a.stat === 'winsQuick');
+  assert.deepStrictEqual(tiers.map((a) => a.goal), [1, 5, 15, 30]);
+  for (const a of tiers) {
+    const it = Object.values(GD.WARDROBE.ITEMS).filter((x) => x.ach === a.id);
+    assert.strictEqual(it.length, 1, `${a.id} : un cosmétique`);
+    assert.strictEqual(it[0].src, 'succes');
+  }
+  // un joueur qui a déjà gagné des parties rapides les débloque tout de suite
+  const u = db.newUser('Rapide', 'h', 'player');
+  require('../server/achievements').add(u, 'winsQuick', 5);
+  require('../server/achievements').check(u, { silent: true });
+  require('../server/wardrobe').sync(u);
+  assert.ok(u.ach.done.winsQuick_1 && u.ach.done.winsQuick_5 && !u.ach.done.winsQuick_15);
+  assert.ok(u.wardrobe.own.tr_eclair && u.wardrobe.own.t_blitz && !u.wardrobe.own.au_foudre);
+});

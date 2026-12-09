@@ -2408,6 +2408,7 @@
       t_veteran: { slot: 'tenue', src: 'succes', ach: 'wins_10', name: 'Armure du vétéran', ...WR_SAME(WR_P('heavy', 3, '#7f8c8d', '#c0392b')) },
       t_legende: { slot: 'tenue', src: 'succes', ach: 'bestWave_90', name: 'Tenue de légende', ...WR_SAME(WR_P('heavy', 4, '#f3ead7', '#2fd6e0', true)), glow: '#2fd6e0' },
       t_dompteur: { slot: 'tenue', src: 'succes', ach: 'petRarity_4', name: 'Tenue du dompteur de légendes', ...WR_SAME(WR_P('leather', 3, '#8a4a2a', '#f2c14e')) },
+      t_blitz: { slot: 'tenue', src: 'succes', ach: 'winsQuick_5', name: 'Tenue du blitz', ...WR_SAME(WR_P('leather', 3, '#2a6fd6', '#ffd23a')) },
       t_forgeron: { slot: 'tenue', src: 'succes', ach: 'forged5_10', name: 'Tablier du maître forgeron', ...WR_SAME(WR_P('worker', 3, '#4a4a56', '#ff8a2a')) },
       t_mineur: { slot: 'tenue', src: 'solo', ach: 'best_mine_20', name: 'Tenue du mineur de fond', ...WR_SAME(WR_P('worker', 3, '#8a6a4a', '#ffd76a')) },
       t_forestier: { slot: 'tenue', src: 'solo', ach: 'best_foret_20', name: 'Tenue du garde forestier', ...WR_FIT(null, WR_P('leather', 3, '#2f6b2a', '#8a5a30'), WR_P('leather', 2, '#4a3a22', '#8a5a30'), WR_P('leather', 2, '#3a2414', '#8a5a30'), 'chapeau_explo'), hatCol: '#3f7a32' },
@@ -2460,6 +2461,7 @@
       tr_flocons: { slot: 'trace', src: 'saison', price: 700, name: 'Flocons', fx: { ch: '❄', cols: ['#e8f6ff', '#bfe6ff'] } },
       tr_petales: { slot: 'trace', src: 'solo', ach: 'goldBerries_25', name: 'Pétales', fx: { ch: '✿', cols: ['#ff9fd0', '#ffd6ec', '#ffffff'] } },
       tr_etincelles: { slot: 'trace', src: 'succes', ach: 'kills_10000', name: 'Étincelles', fx: { cols: ['#fff3a0', '#ffd23a', '#ffffff'], up: true } },
+      tr_eclair: { slot: 'trace', src: 'succes', ach: 'winsQuick_1', name: 'Traînée d’éclairs', fx: { ch: '⚡', cols: ['#ffe066', '#5ab4f0', '#ffffff'], up: true } },
       tr_notes: { slot: 'trace', src: 'succes', ach: 'chatMsgs_100', name: 'Notes de musique', fx: { ch: '♪', cols: ['#ffd34d', '#ff9fd0', '#9fd8ff'], up: true } },
       tr_etoiles: { slot: 'trace', src: 'abonne', sub: 1, name: 'Poussière d’étoiles', fx: { ch: '★', cols: ['#b48cff', '#e0c8ff', '#9146ff'], up: true } },
       tr_braises: { slot: 'trace', src: 'boss', boss: 'geant_magma', name: 'Braises du géant', fx: { cols: ['#ff5a1a', '#ffb03a', '#3a1510'], up: true } },
@@ -2470,12 +2472,14 @@
       au_nature: { slot: 'aura', src: 'solo', ach: 'felled_100', name: 'Aura de la forêt', col: '#5cb84a', col2: '#c8f0a8' },
       au_ombre: { slot: 'aura', src: 'boss', boss: 'liche_putride', name: 'Aura de la liche', col: '#3a1a4a', col2: '#a8ff5e' },
       au_abonne: { slot: 'aura', src: 'abonne', sub: 1, name: 'Aura des abonnés', col: '#9146ff', col2: '#e0c8ff' },
+      au_foudre: { slot: 'aura', src: 'succes', ach: 'winsQuick_15', name: 'Aura de foudre', col: '#5ab4f0', col2: '#ffe066' },
       au_divine: { slot: 'aura', src: 'succes', ach: 'achCount_50', name: 'Aura divine', col: '#fff3a0', col2: '#ffffff' },
       au_prisme: { slot: 'aura', src: 'glacon', name: 'Aura prismatique', col: 'rainbow', col2: '#ffffff' },
       /* ---------- effets d'ultime (stream) ---------- */
       ul_feu_artifice: { slot: 'ultime', src: 'boutique', price: 1000, name: 'Feu d’artifice', fx: { cols: ['#ff4d4d', '#ffd23a', '#5ab4f0', '#7fe07a', '#ff7ad9'], n: 45, sky: 3 } },
       ul_coeurs: { slot: 'ultime', src: 'boutique', price: 900, name: 'Pluie de cœurs', fx: { ch: '❤', cols: ['#ff4d6d', '#ff9fd0'], n: 16 } },
       ul_neige: { slot: 'ultime', src: 'saison', price: 900, name: 'Tempête de neige', fx: { ch: '❄', cols: ['#ffffff', '#bfe6ff'], n: 20 } },
+      ul_chrono: { slot: 'ultime', src: 'succes', ach: 'winsQuick_30', name: 'Orage du chrono', fx: { ch: '⚡', cols: ['#ffe066', '#5ab4f0', '#ffffff'], n: 30, ring: '#5ab4f0', sky: 2 } },
       ul_runes: { slot: 'ultime', src: 'succes', ach: 'bossKills_100', name: 'Runes anciennes', fx: { ch: 'ᚱ', cols: ['#2fd6e0', '#9fe8ff'], n: 14, ring: '#2fd6e0' } },
       ul_etoiles: { slot: 'ultime', src: 'glacon', name: 'Étoiles filantes', fx: { ch: '★', cols: ['#fff3a0', '#ffd23a', '#ffffff'], n: 18 } },
       ul_phenix: { slot: 'ultime', src: 'boss', boss: 'phenix_noir', name: 'Flammes du phénix', fx: { cols: ['#ff3d1a', '#ffb03a', '#2a1a1a'], n: 46, ring: '#ff3d1a' } },
@@ -2553,7 +2557,9 @@
   achSeries('tour', 'wins', '🏆', (n) => (n === 1 ? 'Gagne une partie' : `Gagne ${nfmt(n)} parties`),
     [[1, 'Première victoire', 'Vainqueur'], [10, 'Champion', 'Champion de la tour'], [50, 'Légende vivante', 'Légende vivante']]);
   achSeries('tour', 'winsHard', '🔴', () => 'Gagne une partie en difficulté Difficile', [[1, 'L’impossible', 'Héros de l’impossible']]);
-  achSeries('tour', 'winsQuick', '⚡', (n) => `Gagne ${n} parties rapides`, [[5, 'Blitz', 'Foudroyant']]);
+  // parties rapides gagnées (chaque palier débloque aussi un cosmétique de la garde-robe : traînée, tenue, aura, ultime)
+  achSeries('tour', 'winsQuick', '⚡', (n) => (n === 1 ? 'Gagne une partie rapide' : `Gagne ${n} parties rapides`),
+    [[1, 'Course contre la montre', 'Pressé'], [5, 'Blitz', 'Foudroyant'], [15, 'Tempête express', 'Tempête express'], [30, 'Maître du chrono', 'Maître du chrono']]);
   achSeries('tour', 'bestWave', '🌊', (n) => `Atteins la manche ${n}`,
     [[30, 'L’hiver ne passera pas', 'Gardien de l’hiver'], [60, 'Purificateur', 'Purificateur'], [90, 'Traversée des cendres', 'Marcheur des cendres']]);
   achSeries('tour', 'kills', '💀', (n) => `Élimine ${nfmt(n)} monstres en bataille`,
