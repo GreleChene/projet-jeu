@@ -1102,7 +1102,7 @@
       case 'dmg': return `+${pct(v)} de dégâts`; case 'range': return `+${fmt(v)} case de zone`; case 'rate': return `+${pct(v)} de vitesse d’attaque`;
       case 'soldierHp': return `+${pct(v)} de PV des soldats`; case 'soldierDmg': return `+${pct(v)} de dégâts des soldats`; case 'respawn': return `soldats de retour ${pct(v)} plus vite`;
       case 'prod': return `+${pct(v)} de production`; case 'cap': return `+${pct(v)} de plafond d’intérêts`; case 'heal': return `+${pct(v)} de soins`;
-      case 'obst': { const L = T.lv[b.lvl - 1]; return `+${L.perObstacle || 0} ${resIcon(Object.keys(L.prod || { bois: 1 })[0])}`; }
+      case 'obst': { const L = BS.lvOf(T, b.lvl) || T.lv[0]; return `+${fmt(L.perObstacle || 0)} ${resIcon(Object.keys(L.prod || { bois: 1 })[0])}`; } // niveaux 4 à 6 : calculés (T.lv n'en a que 3)
     }
     return '';
   };

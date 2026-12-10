@@ -271,3 +271,10 @@ test('équilibrage : une partie commencée avant le rééquilibrage est converti
   assert.strictEqual(b.lvl, 4);
   assert.ok(u.bastion.run && !u.bastion.run.over);
 });
+
+test('page du Bastion : les niveaux 4 à 6 se lisent par lvOf (T.lv n’a que 3 niveaux — panneau vide après une spécialisation)', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '../public/js/bastion.js'), 'utf8');
+  assert.ok(!/\.lv\[\s*b\.lvl/.test(src), 'pas de T.lv[b.lvl - 1] dans la page');
+  const T = GD.BASTION.BUILDINGS.carriere;
+  for (let l = 1; l <= 6; l++) assert.ok(BS.lvOf(T, l).perObstacle > 0, `niveau ${l}`);
+});
