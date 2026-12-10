@@ -292,7 +292,9 @@ function applyReport(u, run, rep, rnd = Math.random, now = Date.now()) {
     const chunk = Math.round(MINI.HV.CHUNK[0] + MINI.HV.CHUNK[1] * run.room), games = started.reduce((a, n) => a + Math.ceil(n.amt / chunk) + 2, 0);
     const bound = {
       pf: run.mode === 'mine' ? MINI.HV.mine.strikes * games : 0, ln: (R.lanterns || []).length,
-      th: run.mode === 'foret' ? 6 * started.length : 0, rb: (R.rabbits || []).length, gb: started.filter((n) => n.gb).length
+      // baie dorée : une par buisson doré de la salle, même si ses baies ne sont pas encore rapportées (elle soigne pendant
+      // la cueillette, les baies ne comptent qu'à la fin — sac plein ou cueillette interrompue : aucune)
+      th: run.mode === 'foret' ? 6 * started.length : 0, rb: (R.rabbits || []).length, gb: R.nodes.filter((n) => n.gb).length
     };
     let over = 0;
     for (const [k, stat] of Object.entries(ZC_STAT)) {

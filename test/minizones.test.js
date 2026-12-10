@@ -251,6 +251,18 @@ test('zones (serveur) : plafond par point, gemme / sève / miel / tas / lapin va
   assert.strictEqual(run2.bag.filter((s) => s.t === 'miel').length, 1, 'un seul rayon de miel');
   assert.strictEqual(run2.cur.harv[gb.i], 8, 'les baies du lapin comptent pour leur buisson');
   assert.ok(!u2.cheat || !u2.cheat.log.length, 'aucune alerte pour un joueur honnête');
+  // baie dorée cueillie sans baie rapportée (sac plein, cueillette interrompue ou rapport pendant la cueillette) : soin accepté
+  const u3 = user();
+  const run3 = mini.start(u3, 'champ', {}, { now: T0, rnd: () => 0.3 });
+  run3.room = r2 - 1; run3.cur.reward = 'done';
+  mini.act(u3, { action: 'exit' }, { now: T0 + 1e9 });
+  mini.act(u3, { action: 'sync', report: { hp: 40 } }, { now: t2 });
+  const gbN = R2.nodes.filter((n) => n.gb).length, healed = 40 + Math.round(run3.max * HV.champ.goldHeal);
+  mini.act(u3, { action: 'sync', report: { zc: { gb: 1 }, hp: healed } }, { now: t2 + 100 });
+  assert.strictEqual(run3.hp, healed, 'la baie dorée soigne même sans baie rapportée');
+  assert.ok(!u3.cheat || !u3.cheat.log.length, 'aucune alerte « PV sans soin »');
+  mini.act(u3, { action: 'sync', report: { zc: { gb: gbN + 1 }, hp: run3.max } }, { now: t2 + 200 });
+  assert.ok(u3.cheat.log.some((l) => l.kind === 'pv'), 'pas plus d’une baie dorée par buisson doré');
 });
 
 test('zones (serveur) : wagonnets (minerai et gemme), marchand (échanges une fois, payés avec le sac), succès des événements', () => {

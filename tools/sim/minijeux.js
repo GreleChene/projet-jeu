@@ -30,6 +30,8 @@ const DODGE = A.esquive === undefined ? 0.7 : Number(A.esquive); // chance de vo
 const WEAPON = A.arme || (A.classe ? X.weaponFromClass(A.classe) : 'epee'), FAST = !!A.rapide;
 const HOME_AT = A.rentrer ? Number(A.rentrer) : Infinity;
 const PETS = A.familiers ? String(A.familiers).split(',') : [];
+// rapports réguliers comme la page (--sync=8 : toutes les 8 s) et délai réseau au hasard (--lag=0.3 s)
+const SYNC = A.sync ? Number(A.sync) : 0, LAG = A.lag ? Number(A.lag) : 0;
 const DT = 0.05, M = GD.MINI, HV = M.HV;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const clone = (a) => (a || []).map((x) => ({ ...x }));
@@ -56,7 +58,8 @@ function expedition(mode, tier, D) {
   const st = { deposits: 0, sends: 0, parries: 0, hurt: 0, roomTime: 0, games: 0, quality: 0, felled: 0, wrath: 0, events: 0, trades: 0, rabbits: 0, rocks: 0 };
   let s = null, roomNo = 0;
   const report = () => ({ k: [...s.killed], x: [...s.boom], ops: s.ops.splice(0), hp: Math.round(s.hero.hp), tk: Math.round(s.taken || 0), pets: s.pets.map((p) => Math.max(0, Math.round(p.hp))), zc: { ...s.zc } });
-  const act = (action, extra) => mini.act(u, { action, report: report(), ...(extra || {}) }, { now, grantXp: () => 0 });
+  const act = (action, extra) => mini.act(u, { action, report: report(), ...(extra || {}) }, { now: now + Math.random() * LAG * 1000, grantXp: () => 0 });
+  let lastSync = 0;
   // salle simulée à partir de l'état du serveur (comme la page)
   function build() {
     const room = X.genRoom(run.mode, run.seed, run.room, run.gen);
@@ -64,7 +67,7 @@ function expedition(mode, tier, D) {
       buff: { dmg: run.buff.dmg, crit: run.buff.crit }, pets: clone(run.pets), potions: run.potions, bag: clone(run.bag), bagCap: X.bagCap(run.up || u.mini.up, run.pets),
       cart: { items: clone(run.cart.items), cap: X.cartCap(run.up || u.mini.up), here: !run.cart.back, skin: run.cart.skin },
       killed: run.cur.killed, boom: run.cur.boom, harv: run.cur.harv, picked: run.cur.picked, extra: run.cur.extra, rewardDone: run.cur.reward === 'done' });
-    roomNo = run.room;
+    roomNo = run.room; lastSync = 0;
     if (room.event) st.events++;
     // marchand perdu : un échange utile s'il est abordable (le serveur fait foi)
     if (room.merchant) for (const id of room.merchant.offers) {
@@ -103,6 +106,7 @@ function expedition(mode, tier, D) {
       if (e.k === 'hvEnd') { st.games++; st.quality += e.q; } if (e.k === 'treeFall') st.felled++; if (e.k === 'wrath') st.wrath += e.n; if (e.k === 'rabbitCaught') st.rabbits++;
     }
     if (s.needReward) { s.needReward = false; act('sync'); }
+    if (SYNC && s.t - lastSync > SYNC) { lastSync = s.t; act('sync'); sync(); }
     if (s.dead) { act('die'); break; }
     if (s.exitReached) { act('exit'); sync(); }
   }

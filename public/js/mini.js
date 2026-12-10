@@ -597,6 +597,8 @@
     // salle reprise (page rechargée) : la sortie tient compte du temps déjà passé
     if (room.boss < 0) { sim.exitAt = Math.max(0, room.exitDelay - (run.roomAge || 0) / 1000); if (sim.exitAt <= 0) X.openExit(sim); }
     sim.events.length = 0;
+    // PV corrigés par le serveur : compteur propre à chaque salle (sinon la 1re correction d'une salle était ignorée)
+    G.hpFixN = (run.cur && run.cur.hpFixN) || 0;
     Object.assign(G, { room, sim, roomNo: run.room, bg: D.drawRoomBg(room, G.k), amb: makeAmbient(run.mode, room.decor), vig: makeVignette(run.mode, room.decor), roomT: 0, fade: 1, fadeOut: 0, exitCalled: false, deadAt: 0, dieCalled: false,
       fx: [], parts: [], floats: [], trail: [], leaving: null, bossBn: null, bossTip: null, sentKills: sim.killed.size + sim.boom.size, lastSync: G.t, retryAt: 0, hvq: [], hvFx: null,
       fog: room.fog ? Array.from({ length: 9 }, () => ({ x: Math.random() * AW, y: Math.random() * AH, r: 90 + Math.random() * 90, v: 6 + Math.random() * 10, a: 0.16 + Math.random() * 0.12 })) : null,
