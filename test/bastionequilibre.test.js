@@ -278,3 +278,28 @@ test('page du Bastion : les niveaux 4 à 6 se lisent par lvOf (T.lv n’a que 3 
   const T = GD.BASTION.BUILDINGS.carriere;
   for (let l = 1; l <= 6; l++) assert.ok(BS.lvOf(T, l).perObstacle > 0, `niveau ${l}`);
 });
+
+test('sanctuaire : soigne les barricades de sa zone entre les vagues (10 s de soin, 30 % des PV max au plus)', () => {
+  const run = (near, lvl) => {
+    const G = BS.newGame('champ', 42, ['sanctuaire', 'barricade', 'sanctuaire/gardiens'], null, null);
+    G.castle.lvl = 6; for (const k of ['or', 'bois', 'pierre']) G.res[k] = 1e6;
+    let bar = null;
+    for (let pi = G.path.length - 3; pi > 5 && !bar; pi--) {
+      const [c, r] = G.path[pi]; if (BS.canBuild(G, 'barricade', c, r)) continue;
+      for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        if (BS.canBuild(G, 'sanctuaire', c + dc, r + dr)) continue;
+        BS.act(G, ['b', 'barricade', c, r]); bar = BS.bAt(G, c, r);
+        if (near) { BS.act(G, ['b', 'sanctuaire', c + dc, r + dr]); const s = BS.bAt(G, c + dc, r + dr); for (let l = 1; l < lvl; l++) BS.act(G, ['u', s.id]); if (lvl >= 4) { BS.act(G, ['s', s.id, 'gardiens']); } }
+        break;
+      }
+    }
+    BS.launch(G); const ev = [];
+    for (let t = 0; G.phase !== 'build' && t < 20000; t++) { bar.hp = 0; BS.step(G, ev); }
+    return { hp: bar.hp, max: BS.stats(G, bar).hp, ev };
+  };
+  const none = run(false, 1), one = run(true, 1), big = run(true, 4);
+  assert.strictEqual(none.hp, Math.round(none.max * 0.3), 'sans sanctuaire : 30 % de réparation');
+  assert.strictEqual(one.hp, Math.round(one.max * 0.3) + 4 * GD.BASTION.SANCT_REST.sec, 'sanctuaire niv. 1 : +10 s de soin');
+  assert.strictEqual(big.hp, Math.round(big.max * 0.3) * 2, 'plafonné à 30 % des PV max');
+  assert.ok(one.ev.some((e) => e[0] === 'sheal' && e[4] === 2), 'soin affiché sur la page');
+});

@@ -787,8 +787,9 @@
         for (const m of mobs) if (d2(m, x, y) <= r2) { m.seen = true; if (s.vuln) m.vuln = Math.max(m.vuln, s.vuln); }
       } else if (b.t === 'sanctuaire') {
         const r2 = s.range * s.range;
-        for (const so of W.sol) { if (so.dead > 0 || so.hp >= so.max) continue; const [pc, pr] = G.path[so.pi]; if (sq(pc - b.c, pr - b.r) <= r2) so.hp = Math.min(so.max, so.hp + s.heal * DT); }
-        G.b.forEach((o, j) => { if (o.t === 'barricade' && o.hp > 0 && sq(o.c - b.c, o.r - b.r) <= r2) o.hp = Math.min(W.bs[j].hp, o.hp + s.heal * DT); });
+        const show = ev && W.tick % 20 === 0; // « +PV » affiché une fois par seconde sur ce qui est soigné (page seulement)
+        for (const so of W.sol) { if (so.dead > 0 || so.hp >= so.max) continue; const [pc, pr] = G.path[so.pi]; if (sq(pc - b.c, pr - b.r) <= r2) { so.hp = Math.min(so.max, so.hp + s.heal * DT); if (show) ev.push(['sheal', pc + 0.5, pr + 0.5, s.heal, 0]); } }
+        G.b.forEach((o, j) => { if (o.t === 'barricade' && o.hp > 0 && o.hp < W.bs[j].hp && sq(o.c - b.c, o.r - b.r) <= r2) { o.hp = Math.min(W.bs[j].hp, o.hp + s.heal * DT); if (show) ev.push(['sheal', o.c + 0.5, o.r + 0.5, s.heal, 1]); } });
         if (s.castleRegen) G.castle.hp = Math.min(castleMax(G), G.castle.hp + s.castleRegen * DT);
       }
     }
@@ -1013,6 +1014,14 @@
     const hp0 = G.castle.hp;
     G.castle.hp = Math.min(castleMax(G), Math.round(G.castle.hp + heal));
     G.b.forEach((b) => { if (b.t === 'barricade') { const mx = stats(G, b).hp; b.hp = Math.min(mx, Math.round(Math.max(0, b.hp) + mx * 0.3)); } });
+    // sanctuaires : soin des barricades de leur zone entre les vagues (B.SANCT_REST), au plus 30 % de leurs PV max
+    const R = B.SANCT_REST, sanct = G.b.filter((s) => s.t === 'sanctuaire').map((s) => [s, stats(G, s)]);
+    if (R && sanct.length) G.b.forEach((b) => {
+      if (b.t !== 'barricade') return;
+      const mx = stats(G, b).hp, heal = sanct.reduce((a, [s, st]) => a + (sq(b.c - s.c, b.r - s.r) <= st.range * st.range ? st.heal * R.sec : 0), 0);
+      const add = Math.min(mx - b.hp, Math.round(Math.min(heal, mx * R.max)));
+      if (add > 0) { b.hp += add; if (ev) ev.push(['sheal', b.c + 0.5, b.r + 0.5, add, 2]); }
+    });
     G.wave = w; G.rep = 0; // nouvel entracte : réparations possibles à nouveau
     G.st.kills += W.kills; G.st.leaked += W.leaked; G.st.gold += W.gold + inc.or;
     G.st.syn = Math.max(G.st.syn || 0, synLinks(G).length);

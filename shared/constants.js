@@ -1959,6 +1959,9 @@
     RES: { or: { name: 'Or', icon: '🪙' }, bois: { name: 'Bois', icon: '🪵' }, pierre: { name: 'Pierre', icon: '🪨' } },
     SELL: 0.7,              // vente : 70 % de ce que le bâtiment a coûté (100 % de ce qui a été payé depuis la dernière vague)
     MAX_BARRICADES: 4,
+    // sanctuaire entre deux vagues (retour joueur) : les barricades de sa zone reçoivent l'équivalent de « sec » secondes
+    // de son soin, au plus « max » de leurs PV max (en plus des 30 % de réparation de toutes les barricades)
+    SANCT_REST: { sec: 10, max: 0.3 },
     // défrichage : coûte de l'or, libère la case et rapporte un peu de bois ou de pierre
     CLEAR: { arbre: { name: 'Arbre', icon: '🌳', cost: 25, gain: { bois: 10 } }, rocher: { name: 'Rocher', icon: '🪨', cost: 35, gain: { pierre: 10 } } },
     WAVE_GOLD: [20, 3],     // or de fin de vague : 20 + 3 × manche

@@ -724,6 +724,14 @@
       case 'kill': V.fx.push({ k: 'puff', x: X(e[2]), y: X(e[3]), t0: t, dur: 0.4, big: e[6] }); V.texts.push({ text: `+${e[4]} 🪙`, x: X(e[2]), y: X(e[3]) - 26, col: '#ffd34d', t0: t, dur: 0.9 }); Sound.play(e[6] ? 'bigKill' : 'kill'); if (e[6]) V.banner = { text: 'Gardien vaincu !', t0: t }; break;
       case 'leak': V.shake = Math.min(1.5, V.shake + 0.5); V.texts.push({ text: `−${e[2]} PV`, x: (V.G.castle.c + 1) * CELL, y: V.G.castle.r * CELL + 20, col: '#ff6a5a', t0: t, dur: 1.1 }); Sound.play('leak'); if (V.G.castle.hp < BS.castleMax(V.G) * 0.3) Sound.play('alarm', 4); break;
       case 'heal': V.fx.push({ k: 'ring', x: X(e[1]), y: X(e[2]), r: 1.5 * CELL, col: '#7cff8a', t0: t, dur: 0.5 }); Sound.play('heal', 0.4); break;
+      case 'sheal': { // soin d'un sanctuaire : croix verte et « +PV » (une seule par case et par seconde ; e[4] = 2 : entre les vagues)
+        const key = `${e[1]},${e[2]}`, n = Math.round(e[3]);
+        if (n <= 0 || (V.shealAt && V.shealAt[key] > t - 0.5)) break;
+        (V.shealAt ||= {})[key] = t;
+        V.fx.push({ k: 'ring', x: X(e[1]), y: X(e[2]), r: 0.45 * CELL, col: '#7cff8a', t0: t, dur: 0.45 });
+        V.texts.push({ text: `✚ +${n} PV`, x: X(e[1]), y: X(e[2]) - 28, col: '#5fe36f', t0: t, dur: e[4] === 2 ? 1.6 : 0.9 });
+        break;
+      }
       case 'stomp': V.fx.push({ k: 'ring', x: X(e[1]), y: X(e[2]), r: X(e[3]), col: '#d9a95f', t0: t, dur: 0.6, w: 6 }); Sound.play('stomp'); break;
       case 'summon': V.fx.push({ k: 'ring', x: X(e[1]), y: X(e[2]), r: 0.9 * CELL, col: '#c26bff', t0: t, dur: 0.5 }); Sound.play('summon', 0.3); break;
       case 'rebirth': V.fx.push({ k: 'ring', x: X(e[1]), y: X(e[2]), r: 1.6 * CELL, col: '#ff7a1a', t0: t, dur: 0.8, w: 8 }); V.texts.push({ text: 'Renaissance !', x: X(e[1]), y: X(e[2]) - 50, col: '#ff7a1a', t0: t, dur: 1.4 }); Sound.play('rebirth'); break;
@@ -1120,7 +1128,7 @@
     if (s.soldiers) { out.push(`🛡️ ${s.soldiers} soldats · ${s.shp} PV · ${fmt(s.sdmg)} dégâts/s${s.sarmor ? ` · −${pct(s.sarmor)} de dégâts subis` : ''}`); out.push(`↻ retour ${fmt(s.respawn)} s après une chute · zone ${fmt(s.range)} cases`); if (BS.rallyCell(G, b, s.range) < 0) out.push('⚠️ Trop loin du chemin : aucun soldat ne peut s’y poster'); }
     if (b.t === 'givre') out.push(`❄️ ralentit de ${pct(s.slow)} · zone ${fmt(s.range)} cases${s.dps ? ` · ${s.dps} dégâts/s` : ''}${s.freezeEvery ? ` · gèle ${s.freeze} s toutes les ${s.freezeEvery} s` : ''}`);
     if (b.t === 'phare') out.push(`🗼 révèle les camouflés : zone ${fmt(s.reveal)} cases${s.vuln ? ` · +${pct(s.vuln)} de dégâts subis dans sa zone` : ''}`);
-    if (b.t === 'sanctuaire') out.push(`⛪ soigne ${fmt(s.heal)} PV/s (soldats, barricades) · zone ${fmt(s.range)} · tour principale +${s.castleHeal} PV après chaque vague${s.castleRegen ? ` et +${s.castleRegen} PV/s pendant les vagues` : ''}`);
+    if (b.t === 'sanctuaire') out.push(`⛪ pendant les vagues : soigne ${fmt(s.heal)} PV/s (soldats, barricades encore debout) · zone ${fmt(s.range)}`, `🧱 entre les vagues : barricades de sa zone +${Math.round(s.heal * B.SANCT_REST.sec)} PV (au plus ${Math.round(B.SANCT_REST.max * 100)} % de leurs PV max)`, `🏰 tour principale +${s.castleHeal} PV après chaque vague${s.castleRegen ? ` et +${s.castleRegen} PV/s pendant les vagues` : ''}`);
     if (b.t === 'barricade') out.push(`🧱 ${Math.max(0, Math.round(b.hp === undefined ? s.hp : b.hp))} / ${s.hp} PV${s.thorns ? ` · pieux : ${s.thorns} dégâts/s` : ''}`);
     if (b.t === 'ferme') out.push(`🌾 tour principale : +${s.castleHeal} PV après chaque vague`);
     if (b.t === 'taverne') out.push(`🍺 +${s.bounty} ${resIcon('or')} par monstre vaincu dans sa zone (${fmt(s.range)} cases)`);

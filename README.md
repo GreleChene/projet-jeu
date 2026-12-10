@@ -340,7 +340,7 @@ Un **tower defense solo** : une carte de **30 × 18 cases générée au hasard �
 | Catégorie | Bâtiments |
 |---|---|
 | ⚔️ Attaque (zone d'attaque) | ★ Tour d'archers (rapide, sol et airs) · Catapulte (zone d'impact, sol seulement) · Tour de mage (magique, ignore l'armure) · Caserne (soldats qui bloquent le chemin le plus proche) |
-| 🛡️ Support | ★ Phare (révèle les camouflés) · ★ Barricade (en bois : coûte de l'or et du **bois** ; sur le chemin, à PV, réparée de 30 % après chaque vague ; 4 au plus) · Totem de givre (ralentit) · Bannière (dégâts des voisins) · Sanctuaire (soins des soldats, barricades et de la tour) |
+| 🛡️ Support | ★ Phare (révèle les camouflés) · ★ Barricade (en bois : coûte de l'or et du **bois** ; sur le chemin, à PV, réparée de 30 % après chaque vague ; 4 au plus) · Totem de givre (ralentit) · Bannière (dégâts des voisins) · Sanctuaire (pendant les vagues : soigne les soldats et les barricades encore debout de sa zone, « ✚ +PV » affiché ; entre les vagues : les barricades de sa zone reçoivent 10 s de son soin, au plus 30 % de leurs PV max, en plus de la réparation de 30 % ; soigne la tour après chaque vague) |
 | 🪓 Production (après chaque vague) | ★ Scierie (bois) · ★ Carrière (pierre) · Ferme (soigne la tour principale) |
 | 💰 Richesse | ★ Marché (or) · Banque (intérêts sur l'or gardé, plafonnés) · Taverne (prime par monstre vaincu dans sa zone) · Mine d'or (seulement sur un filon d'or) |
 
