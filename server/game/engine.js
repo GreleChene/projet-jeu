@@ -471,7 +471,7 @@ class Game {
     const prevCls = h.cls;
     // apparence et comportement (IA) restent modifiables ; classe, niveau, stats, équipement et habitation sont figés
     h.cls = p.cls; h.level = p.level; h.look = live.look; h.ai = live.ai;
-    // récolte en défense de tour : améliorée par « Récolteur aguerri » (mini-jeux)
+    // récolte en défense de tour : améliorée par « Récolteur aguerri » (expéditions)
     const mu = (live.mini && live.mini.up) || {};
     // familier principal (niveau 10+) : accompagne le héros sur le stream, purement esthétique
     h.petLook = h.isBot ? null : petsLib.streamLook(live);
@@ -791,7 +791,7 @@ class Game {
     this.run.nodes = out;
   }
 
-  // Chaque héros vivant récolte le point le plus proche à sa portée (récolte améliorée par les mini-jeux)
+  // Chaque héros vivant récolte le point le plus proche à sa portée (récolte améliorée par les expéditions)
   updateHarvest(dt) {
     const r = this.run, H = GD.HARVEST;
     if (!r.nodes.length) return;

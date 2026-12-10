@@ -124,7 +124,7 @@ function migrateUser(u) {
     }
     u.skillsV1 = u.skillsV2 = true;
   }
-  // mini-jeux : ressources du compte, améliorations, énergie (3 charges pour commencer)
+  // expéditions : ressources du compte, améliorations, énergie (3 charges pour commencer)
   if (!u.miniV1) {
     u.mini = { res: { pierre: 0, bois: 0, baies: 0 }, up: {}, best: {}, energy: 3, energyAt: Date.now(), run: null, ...(u.mini || {}) };
     u.miniV1 = true;
@@ -136,7 +136,7 @@ function migrateUser(u) {
     if (u.mini.run && u.mini.run.state !== 'over') u.mini.run.mobs = u.mini.run.mobs || [];
     u.miniV2 = true;
   }
-  // v3 : mini-jeux en temps réel — butins des monstres sur le compte ; une expédition au tour par tour en cours
+  // v3 : expéditions en temps réel — butins des monstres sur le compte ; une expédition au tour par tour en cours
   // est abandonnée (sans perte : son énergie est rendue)
   if (!u.miniV3) {
     u.mini.trophies ||= {};
@@ -163,7 +163,7 @@ function migrateUser(u) {
     }
     u.miniV5 = true;
   }
-  // familiers des mini-jeux (chenil, œufs)
+  // familiers des expéditions (chenil, œufs)
   if (!u.petsV1) { u.pets = { list: [], active: [], main: null, ...(u.pets || {}) }; u.petsV1 = true; }
   // équipement v5 : effets secondaires (tirés pour les objets rares et plus déjà possédés), éclats de glace (forge),
   // tenues enregistrées et collection (modèles déjà trouvés, d'après l'inventaire)
@@ -217,12 +217,12 @@ function migrateUser(u) {
     if (u.ach && u.ach.got && u.ach.got.betaTester_1) require('./pets').addMysteryEgg(u);
     u.betaEggV1 = true;
   }
-  // Cadeau aux joueurs déjà inscrits (mise à jour des compétences d'armes) : 2 énergies de mini-jeux, au-delà du maximum.
+  // Cadeau aux joueurs déjà inscrits (mise à jour des compétences d'armes) : 2 énergies d’expédition, au-delà du maximum.
   // Un nouveau compte naît avec le drapeau (newUser) ; il est gardé à la réinitialisation (KEEP_ON_RESET) : jamais deux fois.
   if (!u.energyGiftV1) {
     const m = require('./mini').ensure(u);
     m.energy = Math.min(99, m.energy + 2);
-    require('./profile').pushNotif(u, '🎁 Cadeau : +2 ⚡ énergies de mini-jeux pour la mise à jour des compétences d’armes !');
+    require('./profile').pushNotif(u, '🎁 Cadeau : +2 ⚡ énergies d’expédition pour la mise à jour des compétences d’armes !');
     u.energyGiftV1 = true;
   }
   // Correctif : une partie rapide gagnée (35 manches) comptait comme la manche 100 (record, succès des manches 60 et 90,
@@ -326,7 +326,7 @@ function newUser(pseudo, passHash, role) {
 /*
  * Réinitialisation d'un compte par l'admin : le compte reste (pseudo, mot de passe, rôle, date de création, apparence,
  * liaison Twitch et palier d'abonnement, anti-triche, sanctions) ; tout le reste repart de zéro, comme un nouveau compte :
- * niveau, classe, Grêlons, glaçons, objets, succès, records et classements, mini-jeux, Bastion, familiers, garde-robe,
+ * niveau, classe, Grêlons, glaçons, objets, succès, records et classements, expéditions, Bastion, familiers, garde-robe,
  * quêtes… Ses annonces de la place marchande, ses échanges et ses entrées des défis du jour disparaissent aussi.
  * L'objet est vidé sur place (les autres modules gardent la même référence).
  */

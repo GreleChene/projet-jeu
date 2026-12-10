@@ -1,7 +1,7 @@
 'use strict';
 /*
  * Onglet « 👗 Garde-robe » (rubrique Héros) : boutique de cosmétiques (Grêlons), cosmétiques des succès, des boss
- * de la défense de tour, du mode solo (mini-jeux, Bastion), de l'hiver, des abonnés Twitch et des glaçons.
+ * de la défense de tour, du mode solo (expéditions, Bastion), de l'hiver, des abonnés Twitch et des glaçons.
  * Aperçu animé (avec les effets du stream), cosmétiques portés, styles enregistrés. Purement visuel : aucune statistique.
  * Données : GameData.WARDROBE ; état du joueur : me.wardrobe (server/wardrobe.js publicState).
  */
@@ -251,7 +251,7 @@
         el('h3', {}, '✨ Porté en ce moment'),
         wornBox(),
         presetsBox(),
-        el('p', { class: 'tiny muted' }, '🛒 Boutique : en Grêlons · 🏅 Succès · 👹 Boss de la défense de tour · 🎲 Mode solo (mini-jeux, Bastion) · ❄️ Hiver : en boutique de décembre à février · 💜 Abonnés Twitch (dès le palier 1) · 🧊 Rare dans les glaçons. Couleurs de peau, cheveux et cape : onglet 🎨 Personnalisation.')),
+        el('p', { class: 'tiny muted' }, '🛒 Boutique : en Grêlons · 🏅 Succès · 👹 Boss de la défense de tour · 🎲 Mode solo (expéditions, Bastion) · ❄️ Hiver : en boutique de décembre à février · 💜 Abonnés Twitch (dès le palier 1) · 🧊 Rare dans les glaçons. Couleurs de peau, cheveux et cape : onglet 🎨 Personnalisation.')),
       el('div', { class: 'panel wr-main' },
         el('div', { class: 'row' }, el('h3', { style: 'margin:0' }, 'Catalogue'), el('span', { class: 'spacer' }), el('span', { class: 'chip', title: 'Tes Grêlons' }, hail(), fmt(m.gold))),
         el('div', { class: 'wr-filters' }, fbtn(fSlot, 'tout', 'Tout', setSlot), ...SLOT_IDS.map((k) => fbtn(fSlot, k, `${W.SLOTS[k].icon} ${W.SLOTS[k].name}`, setSlot))),

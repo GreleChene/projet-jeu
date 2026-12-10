@@ -206,7 +206,7 @@
       el('tr', {}, el('th', {}, 'Pseudo'), el('th', {}, 'Score'), el('th', {}, 'Dernières alertes'), el('th', {}, 'Comptes liés'), el('th', {}, 'Actions')),
       ...(r.list.length ? r.list.map((x) => el('tr', {},
         el('td', {}, x.pseudo, x.online ? ' 🟢' : '', x.banned ? ' 🚫' : ''),
-        el('td', {}, el('span', { class: 'cheat-score ' + x.level }, x.score), x.level === 'bloque' ? el('div', { class: 'small' }, '⛔ mini-jeux suspendus') : x.level === 'suspect' ? el('div', { class: 'small' }, '⚠️ suspect') : ''),
+        el('td', {}, el('span', { class: 'cheat-score ' + x.level }, x.score), x.level === 'bloque' ? el('div', { class: 'small' }, '⛔ expéditions suspendues') : x.level === 'suspect' ? el('div', { class: 'small' }, '⚠️ suspect') : ''),
         el('td', { class: 'small' }, x.log.length ? el('ul', { class: 'cheat-log' }, ...x.log.slice(0, 6).map((l) => el('li', {}, el('b', {}, r.kinds[l.kind] || l.kind), l.n > 1 ? ` ×${l.n}` : '', ' — ', l.detail, el('span', { class: 'muted' }, ` (${when(l.t)})`)))) : el('span', { class: 'muted' }, 'aucune')),
         el('td', { class: 'small' }, x.linked.length ? el('div', { class: 'col', style: 'gap:4px' }, ...x.linked.map((o) => el('div', { class: 'row', style: 'gap:6px;align-items:center' },
           el('span', {}, o.pseudo, o.ok ? ' ✅' : ' 🔒'),
@@ -214,7 +214,7 @@
             onclick: async () => { try { await api(`/api/admin/anticheat/${x.id}/allow`, { body: { other: o.id, on: !o.ok } }); toast(o.ok ? `Échanges de nouveau bloqués entre ${x.pseudo} et ${o.pseudo}` : `Échanges autorisés entre ${x.pseudo} et ${o.pseudo}`); loadCheat(); } catch (e) { toast(e.message); } } },
             o.ok ? 'Bloquer' : 'Autoriser les échanges')))) : el('span', { class: 'muted' }, '—')),
         el('td', { class: 'row', style: 'gap:4px' },
-          el('button', { class: 'small', onclick: async () => { if (await ask(`Effacer les alertes de ${x.pseudo} ? (ses mini-jeux sont débloqués)`, { title: '🛡️ Anti-triche', ok: 'Effacer' })) { try { await api(`/api/admin/anticheat/${x.id}/clear`, { body: {} }); toast('Alertes effacées'); loadCheat(); loadUsers(); } catch (e) { toast(e.message); } } } }, 'Effacer'),
+          el('button', { class: 'small', onclick: async () => { if (await ask(`Effacer les alertes de ${x.pseudo} ? (ses expéditions sont débloquées)`, { title: '🛡️ Anti-triche', ok: 'Effacer' })) { try { await api(`/api/admin/anticheat/${x.id}/clear`, { body: {} }); toast('Alertes effacées'); loadCheat(); loadUsers(); } catch (e) { toast(e.message); } } } }, 'Effacer'),
           el('button', { class: 'small danger', onclick: async () => { await editUser(x, { banned: !x.banned }); loadCheat(); } }, x.banned ? 'Débannir' : 'Bannir'))))
         : [el('tr', {}, el('td', { colspan: 5, class: 'muted' }, 'Aucune alerte ni compte lié.'))]));
   }
@@ -247,7 +247,7 @@
     catch (e) { toast(e.message); }
   }
   async function giveEnergy(u) {
-    const n = await askText(`Combien d’énergie ⚡ (mini-jeux) donner à ${u.pseudo} ? (négatif pour retirer ; ${GD.MINI.ENERGY_MAX} max en temps normal, 99 pour les tests)`, '3', { title: '+ Énergie', type: 'number' });
+    const n = await askText(`Combien d’énergie ⚡ (expéditions) donner à ${u.pseudo} ? (négatif pour retirer ; ${GD.MINI.ENERGY_MAX} max en temps normal, 99 pour les tests)`, '3', { title: '+ Énergie', type: 'number' });
     if (n !== null && Number(n)) editUser(u, { addEnergy: Number(n) });
   }
   async function giveIce(u) {
@@ -271,7 +271,7 @@
   }
   // remise à zéro de toutes les données du compte (le compte reste)
   async function resetUser(u) {
-    if (!(await ask(`Toutes les données de « ${u.pseudo} » seront effacées : niveau, classe, compétences, Grêlons, glaçons, objets, succès et titres, records et classements, mini-jeux, Bastion, familiers, garde-robe, quêtes, annonces de la place marchande…\n\nLe compte reste : même pseudo, même mot de passe, même apparence, liaison Twitch gardée. C’est définitif.`, { title: '🔄 Réinitialiser le compte ?', ok: 'Tout effacer', danger: true }))) return;
+    if (!(await ask(`Toutes les données de « ${u.pseudo} » seront effacées : niveau, classe, compétences, Grêlons, glaçons, objets, succès et titres, records et classements, expéditions, Bastion, familiers, garde-robe, quêtes, annonces de la place marchande…\n\nLe compte reste : même pseudo, même mot de passe, même apparence, liaison Twitch gardée. C’est définitif.`, { title: '🔄 Réinitialiser le compte ?', ok: 'Tout effacer', danger: true }))) return;
     const typed = await askText(`Pour confirmer, écris le pseudo « ${u.pseudo} » :`, '', { title: '🔄 Confirmation' });
     if (typed === null) return;
     if (typed.trim().toLowerCase() !== u.pseudo.toLowerCase()) { toast('Pseudo différent : rien n’a été effacé.'); return; }

@@ -235,7 +235,7 @@
 
   // Grêlons du joueur : les mêmes que pour acheter des glaçons (valeur à jour de la page, sinon celle du serveur)
   const myGold = () => { const me = window.PlayerApp && window.PlayerApp.me(); return me && Number.isFinite(me.gold) ? me.gold : S.gold || 0; };
-  // Accueil en sous-onglets (comme le camp des mini-jeux), retenus d'une visite à l'autre
+  // Accueil en sous-onglets (comme le camp des expéditions), retenus d'une visite à l'autre
   const SECTIONS = { jouer: { icon: '🗺️', name: 'Parties' }, forge: { icon: '⚒️', name: 'Forge' }, plans: { icon: '📜', name: 'Plans' } };
   let section = (() => { try { const v = localStorage.getItem('bastionSection'); return SECTIONS[v] ? v : 'jouer'; } catch (e) { return 'jouer'; } })();
   function setSection(k) { section = k; try { localStorage.setItem('bastionSection', k); } catch (e) { /* stockage indisponible */ } render(); }
@@ -418,7 +418,7 @@
         el('li', {}, `💗 Soin d’urgence (pendant une vague, à débloquer dans la Forge : ${B.META.soin.icon} ${B.META.soin.name}) : rend ${Math.round(B.META.soin.per * 100)} à ${Math.round(B.META.soin.per * B.META.soin.max * 100)} % des PV de la tour principale (selon la Forge) contre de l’or ; il coûte ${B.ABILITIES.soin.cost.base} or (+${B.ABILITIES.soin.cost.perWave} or à chaque manche) + ${B.ABILITIES.soin.cost.perSec} or par seconde écoulée dans la manche, ×${String(B.ABILITIES.soin.cost.mul).replace('.', ',')} à chaque nouvel usage dans la même manche.`),
         el('li', {}, 'Synergies : deux bâtiments qui se touchent (côté commun) se renforcent — bannière et phare pour les tours voisines, scierie et arbres, carrière et rochers, marché entouré de commerces, fermes et tavernes pour les casernes… Les liens actifs sont affichés sur la carte.'),
         el('li', {}, 'Monstres : normaux, rapides, blindés (armure : la magie l’ignore), volants (droit vers la tour, hors de portée des catapultes), séparateurs, soigneurs et camouflés (il faut un phare). Un gardien toutes les 10 manches. Chaque monstre qui atteint la tour lui fait perdre des PV.'),
-        el('li', {}, `Plans : chaque zone a les siens (bâtiments et spécialisations) ; chaque gardien vaincu en lâche un, tiré au hasard parmi ceux que tu n’as pas encore (jamais de doublon). Récompenses aussi : de l’XP à chaque manche gagnée (versée en fin de partie) et parfois un œuf de familier (${Math.round(B.EGG_CHANCE * 100)} %) sur un gardien. Les ressources de la partie (or, bois, pierre) disparaissent à la fin : le Bastion ne rapporte pas de ressources des mini-jeux.`),
+        el('li', {}, `Plans : chaque zone a les siens (bâtiments et spécialisations) ; chaque gardien vaincu en lâche un, tiré au hasard parmi ceux que tu n’as pas encore (jamais de doublon). Récompenses aussi : de l’XP à chaque manche gagnée (versée en fin de partie) et parfois un œuf de familier (${Math.round(B.EGG_CHANCE * 100)} %) sur un gardien. Les ressources de la partie (or, bois, pierre) disparaissent à la fin : le Bastion ne rapporte pas de ressources des expéditions.`),
         el('li', {}, 'Commandes : clic (ou toucher) sur une case · glisser pour déplacer la carte zoomée · 🔍 / Ctrl + molette / deux doigts : zoom · ⛶ plein écran (sur téléphone : en paysage, la carte est tournée si le téléphone reste en portrait) · Espace : lancer la vague (pendant une vague : pause) · 1, 2, 3 : vitesse · Z : toutes les zones d’attaque · Échap : annuler.')));
   }
 

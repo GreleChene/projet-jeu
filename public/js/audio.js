@@ -1,4 +1,4 @@
-/* Son de tout le site (synthétisé, sans fichier) : un seul réglage pour la page joueur, les mini-jeux et le Bastion.
+/* Son de tout le site (synthétisé, sans fichier) : un seul réglage pour la page joueur, les expéditions et le Bastion.
  * - un bouton 🔊 en haut de la page : coupure générale, volume de la musique, volume des effets (retenus par le navigateur) ;
  * - une petite musique d'ambiance douce sur tous les onglets, remplacée par la musique d'un jeu quand on y joue ;
  * - de petits bruitages d'interface (changement d'onglet).

@@ -1,4 +1,4 @@
-/* Onglet « Mini-jeux » : expéditions solo en temps réel, vues du dessus (caverne, forêt, clairière).
+/* Onglet « Expéditions » : expéditions solo en temps réel, vues du dessus (caverne, forêt, clairière).
  * La salle est simulée dans la page (shared/expedition.js) ; le serveur valide les rapports et garde l'inventaire.
  * Commandes : ZQSD / flèches, clic gauche = attaquer, ou lancer la récolte du point visé (mini-jeu propre à la zone),
  * clic droit = bouclier (parade), Maj = sprint, Espace = roulade (invulnérable 1 s ; pendant une récolte : on lâche tout),
@@ -17,7 +17,7 @@
 
   /* ============================== Sons et musique (synthétisés, sans fichier) ==============================
    * Deux volumes réglables (musique, effets) + coupure générale, retenus dans le navigateur.
-   * Chaque mini-jeu a sa petite musique en boucle (caverne : mineur et lente ; forêt : flûte folk ; clairière : gaie). */
+   * Chaque zone a sa petite musique en boucle (caverne : mineur et lente ; forêt : flûte folk ; clairière : gaie). */
   const Sound = (() => {
     // sorties et réglages communs à tout le site (public/js/audio.js : bouton 🔊 du haut de page)
     const GA = window.GameAudio, prefs = GA.prefs;
@@ -341,7 +341,7 @@
       el('div', { class: 'pet-grid' }, ...cards));
   }
 
-  // Vignette d'un mini-jeu : une salle vue du dessus (dessinée une fois)
+  // Vignette d'une expédition : une salle vue du dessus (dessinée une fois)
   const NODE_SC = [0.8, 0.6, 0.82];
   const thumbs = {};
   function thumbCanvas(mode) {
@@ -368,7 +368,7 @@
   }
 
   // Sous-onglets du camp : expéditions, armurerie, familiers, améliorations (retenu par le navigateur)
-  const SECTIONS = { exp: { icon: '🗺️', name: 'Expéditions' }, arm: { icon: '🗡️', name: 'Armurerie' }, pets: { icon: '🐾', name: 'Familiers' }, up: { icon: '⬆️', name: 'Améliorations' } };
+  const SECTIONS = { exp: { icon: '🗺️', name: 'Zones' }, arm: { icon: '🗡️', name: 'Armurerie' }, pets: { icon: '🐾', name: 'Familiers' }, up: { icon: '⬆️', name: 'Améliorations' } };
   let section = (() => { try { const v = localStorage.getItem('miniSection'); return SECTIONS[v] ? v : 'exp'; } catch (e) { return 'exp'; } })();
   function setSection(k) { section = k; try { localStorage.setItem('miniSection', k); } catch (e) { /* */ } render(); }
   // améliorations payables maintenant (pastille du sous-onglet)
@@ -388,7 +388,7 @@
       info[k][1] ? el('span', { class: 'badge' }, String(info[k][1])) : '')));
   }
 
-  // Carte d'un mini-jeu : l'essentiel (image, record, bouton) ; le détail des mécaniques est replié
+  // Carte d'une expédition : l'essentiel (image, record, bouton) ; le détail des mécaniques est replié
   function modeCard(k, m) {
     const R = GD.RESOURCES[m.res], rare = M.TROPHIES[m.loot], cw = cartWord(m.cart);
     return el('div', { class: 'panel mini-card' },
@@ -425,7 +425,7 @@
   function upgradesPanel(T) {
     return el('div', { class: 'panel' }, el('h2', {}, '⬆️ Améliorations'),
       el('h3', { class: 'mini-sub' }, 'Statistiques d’expédition'),
-      el('p', { class: 'small muted' }, 'Dans les mini-jeux, ton héros n’utilise pas ses statistiques de bataille : il a ses propres statistiques d’expédition, améliorées ici avec tes ressources.'),
+      el('p', { class: 'small muted' }, 'Dans les expéditions, ton héros n’utilise pas ses statistiques de bataille : il a ses propres statistiques d’expédition, améliorées ici avec tes ressources.'),
       ...Object.keys(M.UPGRADES).filter((k) => M.UPGRADES[k].stat && !M.UPGRADES[k].trophy).map((k) => upgradeRow(k)),
       el('h3', { class: 'mini-sub' }, 'Vitesse, sac et seau / charrette (butins des monstres)'),
       el('div', { class: 'mini-res' }, ...Object.entries(M.TROPHIES).map(([k, t]) => el('span', { class: 'chip' + ((T[k] || 0) > 0 ? '' : ' muted'), title: `${t.name} (${t.zone ? M.MODES[t.zone].name : 'élites et gardiens, toutes zones'})` }, `${t.icon} ${T[k] || 0} ${t.name.toLowerCase()}${t.rare ? ' ★' : ''}`))),
@@ -459,7 +459,7 @@
     requestAnimationFrame(() => { const x = c.getContext('2d'); A.drawPet(x, GD.petSprite(kind), w / 2, h - 10, { size: petSize(kind) * 1.4, maxH: h - 22, t: 0.3, facing: 0, stage, moving: false }); });
     return c;
   }
-  // Œuf (couleur selon le mini-jeu) ; il tremble quand il est prêt à éclore
+  // Œuf (couleur selon la zone) ; il tremble quand il est prêt à éclore
   const EGG_COL = { mine: ['#d8d2c4', '#8a8f96'], foret: ['#e8f0d8', '#5aa04a'], champ: ['#efe6f5', '#7a4fd6'], mystere: ['#ffd86b', '#2fd6e0'] };
   function eggCanvas(e) {
     const c = el('canvas', { class: 'pet-thumb', width: 96, height: 72, 'data-egg': e.id });
@@ -2257,7 +2257,7 @@
   }
 
   /* ============================== Mini-jeux de récolte ============================== */
-  // panneau du mini-jeu (le même rectangle sert au dessin et aux clics)
+  // panneau de la zone (le même rectangle sert au dessin et aux clics)
   const hvRect = (mode) => (mode === 'champ' ? { x: AW / 2 - 170, y: AH / 2 - 160, w: 340, h: 270 } : { x: AW / 2 - 215, y: AH - 136, w: 430, h: 110 });
   const bushRect = (r) => ({ x: r.x + 34, y: r.y + 46, w: r.w - 68, h: r.h - 96 });
   function champSlotAt(mx, my) {

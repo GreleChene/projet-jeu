@@ -153,7 +153,7 @@ function count(u, src) {
   return Object.keys(own).filter((id) => W.ITEMS[id] && (!src || W.ITEMS[id].src === src)).length;
 }
 
-// Cosmétiques portés, en version compacte pour le dessin (stream, mini-jeux)
+// Cosmétiques portés, en version compacte pour le dessin (stream, expéditions)
 const streamCos = (u) => GD.wardrobeCos(cleanEq(u, ensure(u).eq));
 
 // État envoyé à la page joueur

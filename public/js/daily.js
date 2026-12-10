@@ -2,7 +2,7 @@
 /*
  * Onglet « 📅 Du jour » (rubrique Jouer) : quêtes du jour et de la semaine (me.quests, server/quests.js),
  * défis du jour à graine partagée — expédition et Bastion — avec leur classement du jour et le podium de la veille
- * (/api/daily, server/daily.js). Un défi se lance ici, puis se joue dans son onglet (Mini-jeux ou Bastion).
+ * (/api/daily, server/daily.js). Un défi se lance ici, puis se joue dans son onglet (Expéditions ou Bastion).
  */
 (function () {
   const GD = window.GameData, X = window.Expedition, M = GD.MINI, B = GD.BASTION;

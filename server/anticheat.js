@@ -2,12 +2,12 @@
 /*
  * Anti-triche. Le serveur a toujours le dernier mot ; ce module l'aide à repérer et à limiter les abus :
  *  - journal d'alertes par joueur (u.cheat : score qui baisse avec le temps + dernières alertes), consultable
- *    et effaçable par l'admin ; au-delà d'un seuil, les mini-jeux sont suspendus jusqu'à décision de l'admin ;
+ *    et effaçable par l'admin ; au-delà d'un seuil, les expéditions sont suspendues jusqu'à décision de l'admin ;
  *  - limitation du débit des requêtes (seaux à jetons) ;
  *  - comptes liés : adresses IP enregistrées seulement sous forme hachée (jamais en clair) ; les transferts
  *    d'objets ou de Grêlons (don, échange, achat) entre comptes d'une même connexion des 30 derniers jours sont
  *    refusés, sauf si l'admin a autorisé ces deux comptes (u.linkOk) ;
- *  - limites de vraisemblance des expéditions (mini-jeux simulés par la page) : dégâts par seconde,
+ *  - limites de vraisemblance des expéditions (simulées par la page) : dégâts par seconde,
  *    récolte par seconde, soins possibles ; server/mini.js refuse ce qui les dépasse.
  */
 const crypto = require('crypto');
@@ -29,7 +29,7 @@ const KINDS = {
 };
 const DECAY_PER_DAY = 2;   // le score baisse de 2 points par jour sans nouvelle alerte
 const SUSPECT = 10;        // affiché « suspect » chez l'admin
-const BLOCK = 30;          // mini-jeux suspendus (jusqu'à ce que l'admin efface les alertes)
+const BLOCK = 30;          // expéditions suspendues (jusqu'à ce que l'admin efface les alertes)
 const SHARED_IP_MAX = 6;   // une adresse partagée par plus de comptes (réseau public, proxy) n'est pas un lien
 const LINK_DAYS = 30;      // seule une connexion partagée ces 30 derniers jours lie deux comptes
 let onFlag = null;         // (u, alerte) : journal du serveur / admin

@@ -518,7 +518,7 @@
       { id: 'equip', icon: '🎒', label: 'Équipe un objet', tab: 'equip' },
       { id: 'battle', icon: '⚔️', label: 'Termine une bataille de défense de tour', tab: 'battle' },
       { id: 'classe', icon: '🧬', label: 'Choisis ta classe (niveau 7)', tab: 'hero' },
-      { id: 'mini', icon: '🎲', label: 'Termine une expédition des mini-jeux', tab: 'mini' }
+      { id: 'mini', icon: '🎲', label: 'Termine une expédition', tab: 'mini' }
     ],
     REWARD: { gold: 150, glacons: 1 }
   };
@@ -1086,7 +1086,7 @@
     golem_glace: { name: 'Golem de glace', era: 1, from: 11, shape: 'golem', color: '#9fd3ff', hp: 170, dmg: 14, speed: 40, range: 30, cd: 1.6, size: 22, xp: 18, gold: 5, w: 3 },
     esprit_givre: { name: 'Esprit du givre', era: 1, from: 16, shape: 'wisp', color: '#bfe6ff', hp: 38, dmg: 7, speed: 70, range: 220, cd: 1.8, size: 12, ranged: 'frost', onHit: { slow: 0.3, dur: 1.5 }, xp: 9, gold: 2, w: 4 },
     treant: { name: 'Arbre déraciné', era: 1, from: 999, shape: 'treant', color: '#2f6b4a', hp: 130, dmg: 12, speed: 46, range: 30, cd: 1.4, size: 20, xp: 14, gold: 4, w: 0 },
-    // mini-jeux uniquement (champ de baies) : jamais en défense de tour
+    // expéditions uniquement (champ de baies) : jamais en défense de tour
     corbeau: { name: 'Corbeau', era: 1, from: 999, shape: 'bird', color: '#2c2c38', hp: 28, dmg: 5, speed: 120, range: 20, cd: 0.9, size: 11, xp: 5, gold: 1, w: 0 },
     gelee_caverne: { name: 'Gelée des cavernes', era: 1, from: 999, shape: 'slime', color: '#7fa8c8', hp: 36, dmg: 5, speed: 50, range: 22, cd: 1.1, size: 12, onHit: { slow: 0.3, dur: 2 }, xp: 5, gold: 1, w: 0 },
     araignee_cristal: { name: 'Araignée de cristal', era: 1, from: 999, shape: 'spider', color: '#6a4fa8', hp: 60, dmg: 8, speed: 90, range: 200, cd: 1.4, size: 12, ranged: 'frost', xp: 9, gold: 2, w: 0 },
@@ -1342,7 +1342,7 @@
 
   /* ------------------------------------------------------------------ */
   /* Ressources (pierre, bois, baies) : récoltées par les héros sur la carte (réserve d'équipe de la partie)
-   * et gagnées dans les mini-jeux (réserve du compte)                                                     */
+   * et gagnées dans les expéditions (réserve du compte)                                                     */
   /* ------------------------------------------------------------------ */
   const RESOURCES = {
     pierre: { name: 'Pierre', icon: '🪨', color: '#9aa3ae', node: 'rocher' },
@@ -1381,7 +1381,7 @@
   const costText = (cost) => Object.entries(cost).map(([r, n]) => `${RESOURCES[r].icon} ${n}`).join(' + ');
 
   /* ------------------------------------------------------------------ */
-  /* Mini-jeux solo (onglet « Mini-jeux ») : expéditions en temps réel, */
+  /* Expéditions solo (onglet « Expéditions ») : en temps réel, */
   /* vues du dessus, de salle en salle (simulation : expedition.js).     */
   /* Chaque mode rapporte une ressource et des butins au compte.         */
   /* ------------------------------------------------------------------ */
@@ -1393,7 +1393,7 @@
     DECOR_ROOMS: 10,        // un nouveau décor toutes les 10 salles (3 décors, puis le dernier se répète)
     POTIONS: 2,             // potions de soin par expédition (touche A : 35 % des PV)
     POTION_HEAL: 0.35,
-    // Statistiques d'expédition (propres aux mini-jeux, améliorées avec les ressources du compte)
+    // Statistiques d'expédition (propres aux expéditions, améliorées avec les ressources du compte)
     BASE: { hp: 100, dmg: 10, armor: 0, crit: 0.05, shield: 20, speed: 150, haste: 0, stamina: 100 }, // speed : px/s ; haste : vitesse d'attaque en plus
     // Arène vue du dessus (une salle = un écran)
     ARENA: { W: 960, H: 600, WALL: 40 },
@@ -1745,11 +1745,11 @@
     const have = new Set((m && m.weapons && m.weapons.have) || []);
     return Object.keys(MINI.WEAPONS).filter((id) => MINI.WEAPONS[id].start || have.has(id) || miniWeaponUnlocked(MINI.WEAPONS[id], m && m.best));
   }
-  const miniUnlockText = (W) => (W && W.unlock ? (W.unlock.best ? `atteins la salle ${W.unlock.best} d’un mini-jeu` : `atteins la salle ${W.unlock.room} — ${MINI.MODES[W.unlock.zone].name.toLowerCase()}`) : '');
+  const miniUnlockText = (W) => (W && W.unlock ? (W.unlock.best ? `atteins la salle ${W.unlock.best} d’une expédition` : `atteins la salle ${W.unlock.room} — ${MINI.MODES[W.unlock.zone].name.toLowerCase()}`) : '');
   // Coûts mêlant ressources du compte (pierre, bois, baies) et butins des monstres
   const miniStockOf = (m, k) => (RESOURCES[k] ? ((m && m.res) || {})[k] || 0 : ((m && m.trophies) || {})[k] || 0);
   const miniCanPay = (m, cost) => !!cost && Object.entries(cost).every(([k, n]) => miniStockOf(m, k) >= n);
-  // Identifiant d'une amélioration de mini-jeu (luck_mine, potion, harvest…) et son coût au niveau lvl
+  // Identifiant d'une amélioration d'expédition (luck_mine, potion, harvest…) et son coût au niveau lvl
   function miniUpgradeCost(id, lvl) {
     const [key, suf] = id.split('_');
     const u = MINI.UPGRADES[key];
@@ -1764,7 +1764,7 @@
   const miniUpgradeIds = () => Object.entries(MINI.UPGRADES).flatMap(([k, u]) => (u.perMode ? Object.keys(MINI.MODES).map((m) => `${k}_${m}`) : u.perRes ? RES_IDS.map((r) => `${k}_${r}`) : [k]));
 
   /* ------------------------------------------------------------------ */
-  /* Familiers (mini-jeux) : achetés au chenil (Grêlons) ou éclos d'un œuf (récompense d'élite rare). */
+  /* Familiers (expéditions) : achetés au chenil (Grêlons) ou éclos d'un œuf (récompense d'élite rare). */
   /* 2 familiers actifs par expédition ; ils suivent le héros et se battent seuls. Leurs PV ne remontent*/
   /* qu'avec le temps ; un familier K.-O. se repose jusqu'à 50 % de ses PV avant de repartir.          */
   /* ------------------------------------------------------------------ */
@@ -1803,7 +1803,7 @@
       k_faucon: { size: 12, name: 'Faucon', icon: '🦅', sprite: 'ally_falcon', kennel: true, hp: 45, fx: { mark: 0.15 } },
       k_ecureuil: { size: 12, name: 'Écureuil', icon: '🐿️', sprite: 'pet_squirrel', kennel: true, hp: 35, fx: { loot: 0.1, sniff: 1 } },
       k_ours: { size: 16, name: 'Ours porteur', icon: '🐻', sprite: 'ally_bear', kennel: true, hp: 160, fx: { carry: 0.1 } },
-      // œufs : monstres des zones des mini-jeux (le nom vient de MOBS)
+      // œufs : monstres des zones des expéditions (le nom vient de MOBS)
       gobelin: { hp: 60, fx: { bite: 0.2, loot: 0.05 } },
       gobelin_archer: { hp: 45, fx: { bite: 0.2, ranged: 1 } },
       araignee: { hp: 45, fx: { poison: 0.15 } },
@@ -1955,7 +1955,7 @@
     TICK: 0.05,             // pas de simulation (20 par seconde)
     SPEEDS: [1, 2, 3],      // vitesses de jeu pendant les vagues
     START: { or: 200, bois: 40, pierre: 40 },
-    // ressources de la partie (elles disparaissent à la fin : ce ne sont pas celles des mini-jeux)
+    // ressources de la partie (elles disparaissent à la fin : ce ne sont pas celles des expéditions)
     RES: { or: { name: 'Or', icon: '🪙' }, bois: { name: 'Bois', icon: '🪵' }, pierre: { name: 'Pierre', icon: '🪨' } },
     SELL: 0.7,              // vente : 70 % de ce que le bâtiment a coûté (100 % de ce qui a été payé depuis la dernière vague)
     MAX_BARRICADES: 4,
@@ -2365,7 +2365,7 @@
 
   /* ------------------------------------------------------------------ */
   /* Garde-robe (sous-onglet de Héros) : cosmétiques, purement visuels (aucune statistique).            */
-  /* Sources : boutique (Grêlons), succès, boss de la défense de tour, mode solo (mini-jeux, Bastion),  */
+  /* Sources : boutique (Grêlons), succès, boss de la défense de tour, mode solo (expéditions, Bastion),  */
   /* saison d'hiver (boutique, de décembre à février), abonnés Twitch (selon le palier), glaçons (rare). */
   /* ------------------------------------------------------------------ */
   const WR_P = (style, tier, main, trim, rune) => ({ style, tier, main, trim, rune: !!rune });
@@ -2518,7 +2518,7 @@
   const wardrobeSeason = (date) => { const m = (date || new Date()).getMonth(); return m === 11 || m <= 1 ? 'hiver' : null; };
   // nombre de cosmétiques d'une source (succès de collection)
   const wardrobeCount = (src) => WR_IDS.filter((id) => WARDROBE.ITEMS[id].src === src).length;
-  // Cosmétiques portés → objet compact pour le dessin (page, mini-jeux, stream) :
+  // Cosmétiques portés → objet compact pour le dessin (page, expéditions, stream) :
   // o tenue · w arme · c cape · v visage · h tête · dm / dt teintures (couleurs) · tr trace · au aura · ul ultime · en entrée · mo monture
   function wardrobeCos(eq) {
     const e = eq || {}, ok = (k) => (e[k] && WARDROBE.ITEMS[e[k]] && WARDROBE.ITEMS[e[k]].slot === k ? e[k] : undefined);
@@ -2537,7 +2537,7 @@
     tour: { name: 'Défense de tour', icon: '🏰' },
     objets: { name: 'Glaçons et objets', icon: '🧊' },
     marche: { name: 'Place marchande', icon: '🏪' },
-    mini: { name: 'Mini-jeux', icon: '🎲' },
+    mini: { name: 'Expéditions', icon: '🎲' },
     familiers: { name: 'Familiers', icon: '🐾' },
     bastion: { name: 'Bastion', icon: '🧱' },
     collection: { name: 'Collection', icon: '📚' },
@@ -2612,9 +2612,9 @@
   achSeries('marche', 'trades', '🔄', (n) => (n === 1 ? 'Conclus un échange' : `Conclus ${n} échanges`), [[1, 'Troc', 'Troqueur'], [25, 'Roi du troc', 'Roi du troc']]);
   achSeries('marche', 'gifts', '🎁', (n) => `Offre ${n} objets à d’autres joueurs`, [[5, 'Cœur sur la main', 'Généreux']]);
   achSeries('marche', 'goldMax', '🌨️', (n) => `Possède ${nfmt(n)} Grêlons en même temps`, [[10000, 'Bas de laine', 'Riche comme Crésus']]);
-  // mini-jeux
+  // expéditions
   achSeries('mini', 'expeditions', '🧭', (n) => (n === 1 ? 'Termine une expédition' : `Termine ${n} expéditions`), [[1, 'Première expédition', 'Aventurier'], [25, 'Expéditionnaire', 'Expéditionnaire'], [100, 'Globe-trotteur', 'Globe-trotteur']]);
-  achSeries('mini', 'bestRoom', '🕳️', (n) => `Atteins la salle ${n} d’un mini-jeu`, [[10, 'Profondeurs', 'Explorateur'], [25, 'Abysses', 'Explorateur des abysses'], [50, 'Légende des profondeurs', 'Légende des profondeurs']]);
+  achSeries('mini', 'bestRoom', '🕳️', (n) => `Atteins la salle ${n} d’une expédition`, [[10, 'Profondeurs', 'Explorateur'], [25, 'Abysses', 'Explorateur des abysses'], [50, 'Légende des profondeurs', 'Légende des profondeurs']]);
   achSeries('mini', 'best_mine', '⛏️', (n) => `Atteins la salle ${n} de la caverne`, [[20, 'Mineur de fond', 'Mineur de fond']]);
   achSeries('mini', 'best_foret', '🌲', (n) => `Atteins la salle ${n} de la forêt`, [[20, 'Garde forestier', 'Garde forestier']]);
   achSeries('mini', 'best_champ', '🫐', (n) => `Atteins la salle ${n} de la clairière`, [[20, 'Gardien des moissons', 'Gardien des moissons']]);
@@ -2626,7 +2626,7 @@
   achSeries('mini', 'parries', '🔰', (n) => `Réussis ${n} parades parfaites`, [[50, 'Parade parfaite', 'Maître de la parade'], [500, 'Mur vivant', 'Mur vivant']]);
   achSeries('mini', 'rolls', '🤸', (n) => `Fais ${n} roulades`, [[200, 'Acrobate', 'Acrobate']]);
   achSeries('mini', 'miniDeaths', '😵', (n) => `Tombe ${n} fois en expédition`, [[10, 'Imprudent', 'Imprudent']]);
-  // zones des mini-jeux : récolte en mini-jeu et mécaniques propres à chaque zone
+  // zones des expéditions : récolte en mini-jeu et mécaniques propres à chaque zone
   achSeries('mini', 'perfectStrikes', '⛏️', (n) => `Réussis ${nfmt(n)} coups de pioche parfaits (caverne)`, [[50, 'Coup de maître', 'Pioche d’or'], [500, 'Frappe chirurgicale', 'Tailleur de pierre']]);
   achSeries('mini', 'gems', '💎', (n) => `Trouve ${n} gemmes (caverne)`, [[5, 'Éclat dans la roche', 'Chercheur de gemmes'], [50, 'Trésor des profondeurs', 'Joaillier des profondeurs']]);
   achSeries('mini', 'lanterns', '🏮', (n) => `Allume ${n} lanternes (caverne)`, [[50, 'Que la lumière soit', 'Porteur de lumière']]);
@@ -2701,7 +2701,7 @@
     best_mine_20: 1, best_foret_20: 1, best_champ_20: 1, petRarity_4: 1, bastionWins_1: 1, bastionZones_3: 2, bastionSynergy_12: 1,
     achCount_10: 1, achCount_50: 3,
     // egg : œuf mystère (comme les grands succès) ; petEgg : œuf de familier ordinaire (zone au hasard, prêt à éclore) ;
-    // energy : énergie des mini-jeux, au-delà du maximum s'il le faut
+    // energy : énergie des expéditions, au-delà du maximum s'il le faut
     betaTester_1: { gold: 1000, glacons: 5, egg: 1, energy: 2 }
   };
   // collections des sets de boss : bien plus dures (le Chaos ne tombe qu'en toute fin de partie)

@@ -86,7 +86,7 @@ test('anti-triche : score qui baisse avec le temps, mini-jeux suspendus au-delà
   for (let i = 0; i < 12; i++) AC.flag(u, 'kills', 'test', now - (12 - i) * 60e3); // une alerte par minute
   assert.ok(AC.score(u, now) >= AC.BLOCK);
   assert.ok(AC.blocked(u));
-  assert.throws(() => mini.start(u, 'mine', {}, { now: T0 }), /suspendus/);
+  assert.throws(() => mini.start(u, 'mine', {}, { now: T0 }), /suspendues/);
   // les alertes rapprochées ne comptent qu'une fois
   const v = user('v2');
   for (let i = 0; i < 10; i++) AC.flag(v, 'pv', 'rafale', now + i * 1000);

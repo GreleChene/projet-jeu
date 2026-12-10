@@ -393,13 +393,13 @@ body.bg-aurore .panel { background: rgba(26, 24, 46, .9); backdrop-filter: blur(
 .tnode.tpost.owned { border-style: solid; }
 .tnode.tsummon { font-size: .78rem; }
 
-/* Mini-jeux */
+/* Expéditions */
 .mini-head { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; }
 .mini-bolt { opacity: .25; font-size: 1.2rem; }
 .mini-bolt.on { opacity: 1; }
 .mini-res { display: flex; flex-wrap: wrap; gap: 8px; }
 .mini-cards { display: grid; gap: 14px; margin-bottom: 14px; }
-/* un mini-jeu par ligne, centré : grande vignette puis l'essentiel */
+/* une zone par ligne, centré : grande vignette puis l'essentiel */
 .mini-card { display: grid; grid-template-columns: minmax(0, 460px) minmax(0, 420px); justify-content: center; gap: 26px; align-items: center; }
 .mini-card-main { display: grid; gap: 10px; justify-items: start; }
 .mini-card-main p { margin: 0; }
@@ -410,7 +410,7 @@ body.bg-aurore .panel { background: rgba(26, 24, 46, .9); backdrop-filter: blur(
 .mini-zone-ups { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
 .mini-howto summary { cursor: pointer; }
 @media (max-width: 900px) { .mini-card { grid-template-columns: minmax(0, 520px); } .mini-card-main { justify-items: stretch; } }
-/* sous-onglets du camp des mini-jeux */
+/* sous-onglets du camp des expéditions */
 nav.mini-sections { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px; }
 nav.mini-sections button { display: flex; align-items: center; gap: 10px; padding: 10px 12px; text-align: left; position: relative; }
 nav.mini-sections button.active { background: var(--accent); color: #fff; }
@@ -437,7 +437,7 @@ nav.bs-sections { grid-template-columns: repeat(3, 1fr); }
 .mini-vol { display: flex; align-items: center; gap: 6px; }
 .mini-vol input[type=range] { width: 110px; accent-color: var(--gold); }
 .chip.muted { opacity: .5; }
-/* Mini-jeux en temps réel : scène vue du dessus, panneaux par-dessus, commandes tactiles dessous */
+/* Expéditions en temps réel : scène vue du dessus, panneaux par-dessus, commandes tactiles dessous */
 .mini-runbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-bottom: 8px; }
 .mini-runbar button { padding: 6px 12px; }
 .mini-game { position: relative; width: 100%; max-width: 1280px; margin: 0 auto; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }

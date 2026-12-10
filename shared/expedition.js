@@ -1,5 +1,5 @@
 /*
- * Expéditions des mini-jeux (vue du dessus, temps réel) — partagé serveur / page / outils.
+ * Expéditions (vue du dessus, temps réel) — partagé serveur / page / outils.
  *  - genRoom : contenu d'une salle, déterministe (même graine → même salle côté serveur et côté page), avec les
  *    mécaniques propres à chaque zone (caverne : lanternes, filons cachés, gemmes, éboulements, air ; forêt : arbres,
  *    sève dorée, buissons, pièges de chasseur, brouillard ; clairière : météo, ruches, lapins voleurs, baies dorées)

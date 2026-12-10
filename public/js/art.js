@@ -459,7 +459,7 @@
     const hx = 19, hy = Y + 19;
     if (!atk) { G.rect(18, Y + 16, 2, 3, sleeve); G.rect(19, Y + 18, 2, 2, skin); }
     else { G.rect(18, Y + 16, 4, 2, sleeve); G.rect(21, Y + 16, 2, 2, skin); }
-    const wpx = o.weaponPx || c.weapon; // arme imposée (mini-jeux : arme d'expédition, indépendante de la classe)
+    const wpx = o.weaponPx || c.weapon; // arme imposée (expéditions : arme d'expédition, indépendante de la classe)
     const wpal = (WRI(cos && cos.w) || {}).pal || null; // garde-robe : couleurs de l'arme
     drawWeaponPx(G, wpx, atk ? 22 : hx + 1, atk ? Y + 16 : hy - 1, atk, wTier, o.weaponCol || c.color, wpal);
     if (wpx === 'daggers') drawWeaponPx(G, 'daggers', 10, Y + 22, false, wTier, c.color, wpal);
@@ -868,7 +868,7 @@
   }  function glowEye(ctx, x, y, r, col) { glowDot(ctx, x, y, r, col, 2.3); }
 
   // hauteur visuelle d'un monstre (en tailles) pour placer la barre de vie et la couronne de boss
-  // paramètre « size » de drawMob / drawPet pour que le sprite tienne dans maxH × maxW pixels (vue du dessus des mini-jeux)
+  // paramètre « size » de drawMob / drawPet pour que le sprite tienne dans maxH × maxW pixels (vue du dessus des expéditions)
   function mobFit(type, maxH, maxW) {
     const ps = pixelSprite(type);
     if (!ps) return maxH / 2.2;
@@ -901,7 +901,7 @@
     if (!sp) return null;
     return { key: k + (v ? ':' + v : ''), sp, pal: v && sp.variants && sp.variants[v] ? { ...sp.pal, ...sp.variants[v] } : sp.pal };
   }
-  // ring : couleur d'un second contour, à l'extérieur du contour sombre (familiers des mini-jeux : vert)
+  // ring : couleur d'un second contour, à l'extérieur du contour sombre (familiers des expéditions : vert)
   function pixelCanvas(key, sp, pal, fi, p, ring) {
     const ck = key + '|' + fi + '|' + p + (ring ? '|' + ring : '');
     let c = PX_CACHE.get(ck);
@@ -936,7 +936,7 @@
     ctx.drawImage(c, -Math.round(c.width / 2), -c.height + c.pad * p + fy);
   }
 
-  /* Familier (mini-jeux, et petit compagnon du héros sur le stream) : sprite + évolution purement esthétique
+  /* Familier (expéditions, et petit compagnon du héros sur le stream) : sprite + évolution purement esthétique
    * stage 1 (niv. 10) : un peu plus grand, étincelles argentées ; stage 2 (niv. 20) : aura et couronne dorées.
    * o : { size, maxH (hauteur max en px), t, facing, stage, attack, moving, ko, ring (contour extérieur coloré) } */
   function drawPet(ctx, sprite, x, y, o) {
@@ -967,7 +967,7 @@
     ctx.restore();
   }
 
-  /* Seau (caverne) ou charrette (forêt, clairière) qui suit le héros dans les mini-jeux.
+  /* Seau (caverne) ou charrette (forêt, clairière) qui suit le héros dans les expéditions.
    * o : { skin: 'seau' | 'charrette', fill (0-1), res (ressource du tas), t, moving } */
   const HEAP = { pierre: ['#9aa3ae', '#c4cbd4'], bois: ['#a8703f', '#d9b07a'], baies: ['#5a4fd6', '#c0306a'] };
   function drawCart(ctx, x, y, o) {

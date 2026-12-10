@@ -106,7 +106,7 @@
   function setUser(u) { if (forgetAfterReset(u)) { location.reload(); return; } me = u; renderAll(); if (window.BastionGame && window.BastionGame.userChanged) window.BastionGame.userChanged(); }
   // garde-robe : cosmétiques portés, en version compacte pour le dessin (GD.wardrobeCos)
   function myCos() { return GD.wardrobeCos(me && me.wardrobe && me.wardrobe.eq); }
-  // accès pour les onglets Mini-jeux (mini.js) et Garde-robe (wardrobe.js)
+  // accès pour les onglets Expéditions (mini.js) et Garde-robe (wardrobe.js)
   window.PlayerApp = { me: () => me, myGear: () => myGear(), myCos: () => myCos(), setUser: (u) => setUser(u) };
   $('#toWardrobe').addEventListener('click', () => $('#tabs [data-tab="wardrobe"]').click());
 
@@ -203,7 +203,7 @@
     }
   }
   new MutationObserver(() => requestAnimationFrame(updateRubBadges)).observe($('#tabs'), { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class'] });
-  // raccourcis clavier : 1 à 5 = rubriques (pas en écrivant, ni dans une fenêtre, ni dans les mini-jeux / le Bastion)
+  // raccourcis clavier : 1 à 5 = rubriques (pas en écrivant, ni dans une fenêtre, ni dans les expéditions / le Bastion)
   document.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || !me) return;
     const tag = ((e.target && e.target.tagName) || '').toLowerCase();
@@ -322,7 +322,7 @@
     renderHeroSum();
     renderGuide();
     renderRunLog();
-    // pastille des mini-jeux : œufs prêts à éclore, sinon énergie pleine
+    // pastille des expéditions : œufs prêts à éclore, sinon énergie pleine
     const td = me.todo || {};
     $('#miniBadge').textContent = td.eggsReady ? String(td.eggsReady) : td.energyFull ? '⚡' : '';
     $('#miniBadge').title = td.eggsReady ? 'Œuf(s) prêt(s) à éclore' : td.energyFull ? 'Énergie pleine : lance une expédition !' : '';
@@ -1861,8 +1861,8 @@
         ul(GD.ATTR_IDS.map((a) => `${GD.ATTRIBUTES[a].icon} ${GD.ATTRIBUTES[a].name} : ${GD.ATTRIBUTES[a].desc}`))),
       sec('💰 Monnaies', ul([
         [hail(), el('b', {}, 'Grêlons'), ' : ta monnaie personnelle, gagnée en combattant et conservée entre les parties. Elle sert à acheter des glaçons, à forger et à fusionner des objets, et tu en récupères en recyclant des objets.'],
-        ['🪨🪵🫐 ', el('b', {}, 'Ressources (pierre, bois, baies)'), ` : en bataille, les héros récoltent automatiquement près des rochers, arbres et buissons de la carte (réserve de l’équipe, dépensée lors des votes ; la posture d’IA « Priorité à la récolte » s’y consacre). Une amélioration coûte la ressource principale de la tour (bois : attaque, pierre : défense, baies : soin) + 1/3 d’une autre ; la tour de mage demande deux ressources équilibrées. Dans les mini-jeux, elles vont sur ton compte.`]])),
-      sec('🎲 Mini-jeux', ul([
+        ['🪨🪵🫐 ', el('b', {}, 'Ressources (pierre, bois, baies)'), ` : en bataille, les héros récoltent automatiquement près des rochers, arbres et buissons de la carte (réserve de l’équipe, dépensée lors des votes ; la posture d’IA « Priorité à la récolte » s’y consacre). Une amélioration coûte la ressource principale de la tour (bois : attaque, pierre : défense, baies : soin) + 1/3 d’une autre ; la tour de mage demande deux ressources équilibrées. Dans les expéditions, elles vont sur ton compte.`]])),
+      sec('🎲 Expéditions', ul([
         `Trois expéditions solo en temps réel, vues du dessus : ${Object.values(GD.MINI.MODES).map((m) => `${m.icon} ${m.name} (${GD.RESOURCES[m.res].icon} ${GD.RESOURCES[m.res].name.toLowerCase()})`).join(', ')}.`,
         `1 ⚡ par expédition ; 1 énergie toutes les ${GD.MINI.ENERGY_HOURS} h (${GD.MINI.ENERGY_MAX} au plus).`,
         'Commandes : ZQSD ou flèches (Maj : sprint) · clic gauche (maintenu) : attaquer vers la souris ; un clic sur un point de récolte lance son mini-jeu · clic droit (maintenu) : bouclier · E : compétence de l’arme (maintenue : arc long bandé) · A : potion · Espace : roulade (1 s d’invulnérabilité, 50 d’endurance ; pendant une récolte : tout lâcher) · F : seau / charrette (ou le marchand) · Échap : pause. Sur téléphone : joystick et boutons.',
@@ -1875,14 +1875,14 @@
         `Chaque salle a ses points de récolte et ses monstres. La sortie apparaît au bout de ${GD.MINI.ROOMS.normal.exit} s (une cavité dans la caverne, une ouverture sur un côté ailleurs) ; ${GD.MINI.REINFORCE.after} s après l’entrée dans la salle (un peu plus en profondeur), des renforts arrivent toutes les ${GD.MINI.REINFORCE.every} s, sauf dans les salles d’élite et de gardien. Élite toutes les ${GD.MINI.ELITE_EVERY} salles, gardien de zone toutes les ${GD.MINI.BOSS_EVERY} : la sortie s’ouvre une fois vaincus, avec une récompense au choix. Chaque gardien a ses attaques annoncées au sol ; à la moitié de ses PV, il passe en phase 2 (plus rapide, une attaque en plus) et appelle ${GD.MINI.GUARD.minions} sbires qui le protègent ou le soignent : tue-les d’abord.`,
         `👹 Chaque monstre a sa façon de se battre (${[...new Set(Object.values(GD.MINI.MOB_BEHAVIOR).map((e) => e.b))].map((b) => `${GD.MINI.BEHAVIORS[b].icon} ${GD.MINI.BEHAVIORS[b].name.toLowerCase()}`).join(', ')}) et toute attaque dangereuse est annoncée au sol : une zone rouge qui se remplit, au contour blanc juste avant l’impact — sorti à temps, tu n’es jamais touché. Chaque élite a en plus un atout (${Object.values(GD.MINI.ELITE_MODS).map((e) => `${e.icon} ${e.name}`).join(', ')}). Survole un monstre pour voir ce qu’il fait ; la pause liste ceux de la zone.`,
         `Sac : ${GD.MINI.BAG.base} cases (1 case = ${GD.MINI.HARVEST.slot} ressources ou 1 butin de monstre). Vide-le dans le seau (caverne) ou la charrette (forêt, clairière), posé à un endroit au hasard de chaque salle ; « Renvoyer » met son contenu à l’abri (retour ${GD.MINI.CART.away} salles plus tard), « Rentrer » termine l’expédition (une fois les monstres de départ de la salle éliminés). Mort : tout le non-renvoyé est perdu, sauf ${Math.round(GD.MINI.DEATH_KEEP * 100)} % des ressources du sac.`,
-        'Statistiques propres aux mini-jeux (PV, dégâts, armure, critique, bouclier ; vitesse et vitesse d’attaque avec les butins des monstres), améliorées avec les ressources ; le sac et le seau / la charrette s’agrandissent avec les butins des monstres. Une amélioration « Récolteur » par ressource augmente aussi ta récolte en défense de tour.',
+        'Statistiques propres aux expéditions (PV, dégâts, armure, critique, bouclier ; vitesse et vitesse d’attaque avec les butins des monstres), améliorées avec les ressources ; le sac et le seau / la charrette s’agrandissent avec les butins des monstres. Une amélioration « Récolteur » par ressource augmente aussi ta récolte en défense de tour.',
         `🐾 Familiers : jusqu’à ${GD.PETS.ACTIVE_MAX} te suivent et se battent seuls. Adopte-les au chenil (${GD.PETS.KENNEL_PRICE} Grêlons) ou trouve un œuf (${Math.round(GD.PETS.EGG_CHANCE * 100)} % des récompenses d’élite et de gardien) : un monstre de la zone, avec une rareté. Leurs PV remontent avec le temps ; K.-O., ils se reposent jusqu’à ${Math.round(GD.PETS.REST_PCT * 100)} %. Niveau ${GD.PETS.MAIN_LEVEL} : ton familier principal te suit sur le stream. En expédition, tes familiers ont un contour et un anneau verts (les monstres, un anneau rouge).`])),
       sec('🏰 Bastion', ul([
         `Tower defense solo : une carte en cases générée au hasard à chaque partie (ta tour principale au milieu, un chemin toujours différent depuis un bord), des vagues de monstres, et entre deux vagues tout le temps qu’il faut pour construire. Une partie coûte ${Object.keys(GD.BASTION.ZONES).map((z) => `${GD.bastionPrice(z)} Grêlons (${GD.BASTION.ZONES[z].name})`).join(', ')}, dont la moitié est rendue si tu atteins la manche ${GD.BASTION.REFUND_WAVE} ; survivre à la manche ${GD.BASTION.WIN_WAVE} = victoire (zone suivante débloquée, puis mode infini au choix).`,
         `Zones, de plus en plus difficiles : ${Object.values(GD.BASTION.ZONES).map((z) => `${z.icon} ${z.name}`).join(', puis ')} (chacune débloquée par une victoire dans la précédente), un gardien toutes les 10 manches.`,
         'Bâtiments d’attaque (avec leur zone d’attaque), de support, de production (bois, pierre) et de richesse (or) : 3 niveaux, puis une spécialisation au choix. Défricher un arbre ou un rocher coûte de l’or. La tour principale tire sur une grande zone et s’améliore : PV, tir, territoire constructible, niveau des bâtiments et capacités à lancer pendant les vagues.',
         'Synergies : deux bâtiments qui partagent un côté se renforcent (bannière ou phare et tours, scierie et arbres, carrière et rochers, marché entouré de commerces…).',
-        `Plans : chaque zone a les siens ; chaque gardien vaincu en lâche un, tiré au hasard parmi ceux que tu n’as pas encore (jamais de doublon), utilisable à partir de la partie suivante ; chaque gardien a un nombre maximal de plans à donner, et un œuf remplace son plan. Récompenses aussi : XP à chaque manche gagnée (versée en fin de partie) et ${Math.round(GD.BASTION.EGG_CHANCE * 100)} % de chances d’un œuf de familier par gardien. Le Bastion ne rapporte pas de ressources des mini-jeux.`,
+        `Plans : chaque zone a les siens ; chaque gardien vaincu en lâche un, tiré au hasard parmi ceux que tu n’as pas encore (jamais de doublon), utilisable à partir de la partie suivante ; chaque gardien a un nombre maximal de plans à donner, et un œuf remplace son plan. Récompenses aussi : XP à chaque manche gagnée (versée en fin de partie) et ${Math.round(GD.BASTION.EGG_CHANCE * 100)} % de chances d’un œuf de familier par gardien. Le Bastion ne rapporte pas de ressources des expéditions.`,
         `${GD.BASTION.RUNES.icon} ${GD.BASTION.RUNES.name} (méta-progression) : chaque manche survécue en rapporte (plus aux gardiens, à la victoire et dans les zones difficiles), même si la partie est perdue ensuite. Dans la ⚒️ Forge du bastion (accueil de l’onglet), elles achètent des améliorations permanentes : PV et dégâts de la tour principale, dégâts de chaque tour d’attaque, vitesse d’attaque, portée, or de départ et de fin de manche, production, recharge des capacités, et le 🕊️ Sceau d’apaisement qui baisse un peu la difficulté. Elles s’appliquent à partir de la partie suivante ; les monstres sont plus coriaces, plus rapides et frappent plus fort la tour (selon leur type) : sans améliorations, la victoire est rare. Le défi du jour n’en donne pas et impose sa propre Forge du jour, la même pour tout le monde (avec la même difficulté).`,
         'Sur téléphone : plein écran en paysage (la carte est tournée si le téléphone reste en portrait) ; pince pour zoomer, glisse pour te déplacer.',
         'Une mélodie par zone (calme pendant la construction, rythmée pendant les vagues) et des bruitages pour chaque action ; volumes réglables avec le bouton 🔊.'])),
@@ -1894,7 +1894,7 @@
       sec('👗 Garde-robe', ul([
         `Rubrique Héros → 👗 Garde-robe : ${Object.keys(GD.WARDROBE.ITEMS).length} cosmétiques purement visuels (aucune statistique) — ${Object.values(GD.WARDROBE.SLOTS).map((s) => `${s.icon} ${s.name.toLowerCase()}`).join(', ')}.`,
         'Une tenue change l’apparence de toute ton armure (tes objets et leurs statistiques restent les mêmes) ; les teintures recolorent l’armure (couleur principale et bordures). Traces de pas, auras, effets d’ultime et entrées en scène se voient sur le stream.',
-        `D’où ils viennent : 🛒 la boutique (en Grêlons) ; 🏅 les succès ; 👹 les boss de la défense de tour (une tenue par boss, et des effets pour certains : être dans la partie quand le boss tombe suffit) ; 🎲 le mode solo (records des mini-jeux, victoires du Bastion…) ; ❄️ l’hiver (en boutique de décembre à février seulement) ; 💜 les abonnés Twitch (tous dès le palier 1 ou Prime, compte lié) ; la licorne s’obtient en débloquant toutes les autres montures ; 🧊 les glaçons (${Math.round(GD.WARDROBE.GLACON_CHANCE * 100)} % de chances d’un cosmétique rare en plus de l’objet).`,
+        `D’où ils viennent : 🛒 la boutique (en Grêlons) ; 🏅 les succès ; 👹 les boss de la défense de tour (une tenue par boss, et des effets pour certains : être dans la partie quand le boss tombe suffit) ; 🎲 le mode solo (records des expéditions, victoires du Bastion…) ; ❄️ l’hiver (en boutique de décembre à février seulement) ; 💜 les abonnés Twitch (tous dès le palier 1 ou Prime, compte lié) ; la licorne s’obtient en débloquant toutes les autres montures ; 🧊 les glaçons (${Math.round(GD.WARDROBE.GLACON_CHANCE * 100)} % de chances d’un cosmétique rare en plus de l’objet).`,
         `Bouton « 👁 Essayer » pour voir un cosmétique sur ton héros avant de l’acheter ; ${GD.WARDROBE.PRESETS} styles enregistrés (apparence + cosmétiques) à remettre en un clic. Des succès récompensent les collections complètes.`])),
       sec('🧊 Glaçons', ul([
         `En défense de tour, tu gagnes ${G.PER_BOSS} glaçon pour chaque boss vaincu avec ton héros en jeu, et ${GD.PROGRESSION.GLACONS_PER_LEVEL} glaçon à chaque niveau gagné (partout dans le jeu).`,
@@ -1948,7 +1948,7 @@
       sec('📅 Du jour : quêtes et défis', ul([
         `Chaque jour à minuit (heure de Paris), 3 nouvelles quêtes (une par catégorie : défense de tour, expéditions, autour du jeu), ${GD.QUESTS.REWARD.day.gold} Grêlons chacune, +${GD.QUESTS.REWARD.all.glacons} glaçon pour les 3. Chaque lundi, une quête de la semaine plus longue (${GD.QUESTS.REWARD.week.gold} Grêlons + ${GD.QUESTS.REWARD.week.glacons} glaçons). Une quête pas finie peut être changée une fois par jour ; une quête finie mais oubliée est récupérée toute seule le lendemain.`,
         'Défis du jour : une expédition et une partie de Bastion identiques pour tout le monde (même graine). Expédition : même zone, mêmes salles, même arme et même héros (améliorations imposées, sans familier), avec une contrainte. Bastion : même zone, même carte et même arsenal (7 bâtiments imposés, une spécialisation chacun, quels que soient tes plans), une contrainte (moins d’or, tour fragile, sans vente, tour limitée au niveau 5…) et des vagues du jour (nuée, géants, cuirassés…).',
-        `Un seul essai par défi et par jour, gratuit (ni énergie, ni Grêlons). Score : la salle atteinte ou la manche survécue (mode infini compris), puis les monstres vaincus. Le classement ferme à minuit : 🥇 ${GD.DAILY.PODIUM[0].gold} Grêlons + ${GD.DAILY.PODIUM[0].glacons} glaçon, 🥈 ${GD.DAILY.PODIUM[1].gold}, 🥉 ${GD.DAILY.PODIUM[2].gold} (une place ne rapporte que si elle bat au moins un autre joueur). Le défi ne compte pas pour les records des mini-jeux et du Bastion, ni pour les plans.`
+        `Un seul essai par défi et par jour, gratuit (ni énergie, ni Grêlons). Score : la salle atteinte ou la manche survécue (mode infini compris), puis les monstres vaincus. Le classement ferme à minuit : 🥇 ${GD.DAILY.PODIUM[0].gold} Grêlons + ${GD.DAILY.PODIUM[0].glacons} glaçon, 🥈 ${GD.DAILY.PODIUM[1].gold}, 🥉 ${GD.DAILY.PODIUM[2].gold} (une place ne rapporte que si elle bat au moins un autre joueur). Le défi ne compte pas pour les records des expéditions et du Bastion, ni pour les plans.`
       ])),
       // pas de détails sur l'évolution du terrain ni sur les boss : c'est une surprise pour les joueurs
       sec('🌍 Le monde', el('p', {}, 'Le monde autour de la tour ne restera pas longtemps paisible… À vous de découvrir ce qui vous attend.'))
@@ -2000,7 +2000,7 @@
       ...(rows.length ? rows.map((r, i) => el('tr', {}, el('td', {}, i + 1), el('td', {}, PlayerCard.link(r.pseudo), r.title ? el('div', { class: 'tiny ach-title' }, `« ${r.title} »`) : ''), el('td', {}, r.wave), el('td', {}, r.wins)))
         : [el('tr', {}, el('td', { colspan: 4, class: 'muted' }, 'Personne n’a encore joué dans cette zone.'))]));
   }
-  // Classement des mini-jeux : meilleure salle par mini-jeu
+  // Classement des expéditions : meilleure salle par zone
   let miniLadder = null, miniLadderMode = Object.keys(GD.MINI.MODES)[0];
   function renderMiniLadder() {
     if (!miniLadder) return;
@@ -2011,7 +2011,7 @@
     $('#ldMini').replaceChildren(
       el('tr', {}, el('th', {}, '#'), el('th', {}, 'Pseudo'), el('th', {}, 'Meilleure salle'), el('th', {}, spec), el('th', {}, 'Expéditions')),
       ...(rows.length ? rows.map((r, i) => el('tr', {}, el('td', {}, i + 1), el('td', {}, PlayerCard.link(r.pseudo), r.title ? el('div', { class: 'tiny ach-title' }, `« ${r.title} »`) : ''), el('td', {}, r.room), el('td', {}, r.spec || 0), el('td', {}, r.runs)))
-        : [el('tr', {}, el('td', { colspan: 5, class: 'muted' }, 'Personne n’a encore exploré ce mini-jeu.'))]));
+        : [el('tr', {}, el('td', { colspan: 5, class: 'muted' }, 'Personne n’a encore exploré cette zone.'))]));
   }
   async function loadLadder() {
     api('/api/bastion/ladder').then((d) => { bsLadder = d.ladder; renderBsLadder(); }).catch(() => {});
@@ -2071,7 +2071,7 @@
     return GD.ACHIEVEMENTS.filter((a) => S.done[a.id] && !got[a.id]).sort((a, b) => S.done[b.id] - S.done[a.id]);
   }
   const sumRewards = (list) => list.reduce((t, a) => ({ gold: t.gold + (a.reward.gold || 0), glacons: t.glacons + (a.reward.glacons || 0), egg: t.egg + (a.reward.egg || 0) }), { gold: 0, glacons: 0, egg: 0 });
-  const rewardChip = (r, extra) => el('span', { class: 'ach-reward' + (extra ? ' ' + extra : ''), title: r.egg ? 'Œuf mystère : un familier de n’importe quelle zone, avec des probabilités de rareté démultipliées, prêt à éclore (onglet Mini-jeux)' : '' },
+  const rewardChip = (r, extra) => el('span', { class: 'ach-reward' + (extra ? ' ' + extra : ''), title: r.egg ? 'Œuf mystère : un familier de n’importe quelle zone, avec des probabilités de rareté démultipliées, prêt à éclore (onglet Expéditions)' : '' },
     '🎁 ', r.gold ? [hail(), ` ${r.gold}`] : '', r.glacons ? `${r.gold ? ' + ' : ''}🧊 ${r.glacons}` : '', r.egg ? ` + ✨🥚${r.egg > 1 ? ' ×' + r.egg : ''}` : '');
   let claiming = false;
   async function claimAch(id) {
@@ -2080,7 +2080,7 @@
     try {
       const d = await api('/api/me/ach/claim', { body: { id } });
       if (window.GameAudio) window.GameAudio.sfx('open');
-      toast(`🎁 ${d.reward.n > 1 ? `${d.reward.n} récompenses récupérées` : 'Récompense récupérée'} : +${GD.achRewardText(d.reward)} !${d.reward.egg || d.reward.petEgg ? ` ${d.reward.egg ? 'L’œuf mystère' : 'L’œuf'} t’attend dans les familiers (onglet Mini-jeux) : il peut éclore tout de suite.` : ''}`);
+      toast(`🎁 ${d.reward.n > 1 ? `${d.reward.n} récompenses récupérées` : 'Récompense récupérée'} : +${GD.achRewardText(d.reward)} !${d.reward.egg || d.reward.petEgg ? ` ${d.reward.egg ? 'L’œuf mystère' : 'L’œuf'} t’attend dans les familiers (onglet Expéditions) : il peut éclore tout de suite.` : ''}`);
       setUser(d.user);
     } catch (e) { toast(e.message); } finally { claiming = false; }
   }

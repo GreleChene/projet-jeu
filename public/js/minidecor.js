@@ -1,4 +1,4 @@
-/* Décors des mini-jeux, vus du dessus : sol, murs (roche, arbres, haies), 3 décors × 6 sous-décors par mini-jeu,
+/* Décors des expéditions, vus du dessus : sol, murs (roche, arbres, haies), 3 décors × 6 sous-décors par zone,
  * sorties (cavité au sol, ouverture dans un côté) et fontaine des salles de repos. */
 (function () {
   'use strict';
@@ -36,7 +36,7 @@
   const corner = (R, k) => [{ x: WL + 60, y: WL + 55 }, { x: W - WL - 60, y: WL + 55 }, { x: WL + 60, y: H - WL - 55 }, { x: W - WL - 60, y: H - WL - 55 }][k === undefined ? Math.floor(R() * 4) : k];
   const n = (R, a, b) => a + Math.floor(R() * (b - a + 1));
 
-  // 3 décors × 6 sous-décors par mini-jeu (même ordre que GD.MINI.MODES[mode].decors)
+  // 3 décors × 6 sous-décors par zone (même ordre que GD.MINI.MODES[mode].decors)
   const PROPS = {
     mine: [
       [ // Galeries de terre

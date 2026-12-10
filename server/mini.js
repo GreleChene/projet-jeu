@@ -1,6 +1,6 @@
 'use strict';
 /*
- * Mini-jeux solo en temps réel, vus du dessus (onglet « Mini-jeux ») : caverne (pierre), forêt (bois), clairière (baies).
+ * Expéditions solo en temps réel, vues du dessus (onglet « Expéditions ») : caverne (pierre), forêt (bois), clairière (baies).
  *   - une expédition coûte 1 énergie (1 toutes les 6 h, 3 au plus) ; les salles s'enchaînent, la sortie apparaît après 10 s
  *     (une cavité dans la caverne, une ouverture dans un côté ailleurs) ; élite toutes les 5 salles, gardien toutes les 10,
  *     salles d'événement propres à chaque zone (wagonnets fous, marchand perdu, festival des récoltes)
@@ -35,7 +35,7 @@ function bank(m, o, into) {
 }
 const addTot = (a, b) => { for (const [k, n] of Object.entries(b.res || {})) a.res[k] = (a.res[k] || 0) + n; for (const [k, n] of Object.entries(b.tro || {})) a.tro[k] = (a.tro[k] || 0) + n; return a; };
 
-// Données mini-jeux du profil, avec régénération de l'énergie
+// Données expéditions du profil, avec régénération de l'énergie
 function ensure(u, now = Date.now()) {
   u.mini ||= {};
   const m = u.mini;
@@ -130,9 +130,9 @@ function start(u, mode, gear, opts = {}) {
   const now = opts.now || Date.now(), rnd = opts.rnd || Math.random, D = opts.daily || null;
   const m = ensure(u, now);
   if (D) mode = D.mode;
-  if (!MINI.MODES[mode]) fail('Mini-jeu inconnu');
+  if (!MINI.MODES[mode]) fail('Expédition inconnue');
   if (m.run && m.run.state !== 'over') fail(D ? 'Termine d’abord ton expédition en cours' : 'Une expédition est déjà en cours');
-  if (AC.blocked(u)) fail('Mini-jeux suspendus : activité anormale détectée. Contacte l’administrateur.');
+  if (AC.blocked(u)) fail('Expéditions suspendues : activité anormale détectée. Contacte l’administrateur.');
   if (!D) {
     if (m.energy < 1) fail('Plus d’énergie : reviens plus tard');
     if (m.energy >= MINI.ENERGY_MAX) m.energyAt = now;

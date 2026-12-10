@@ -117,12 +117,12 @@ function claim(u, id) {
   }
   u.gold = (u.gold || 0) + total.gold;
   u.glacons = (u.glacons || 0) + total.glacons;
-  // œufs mystère : dans les familiers (onglet Mini-jeux), prêts à éclore (require ici : pets.js utilise ce module)
+  // œufs mystère : dans les familiers (onglet Expéditions), prêts à éclore (require ici : pets.js utilise ce module)
   for (let i = 0; i < total.egg; i++) require('./pets').addMysteryEgg(u);
   // œufs de familier ordinaires : zone (mini-jeu) au hasard, prêts à éclore
   const zones = Object.keys(GD.MINI.MODES);
   for (let i = 0; i < total.petEgg; i++) require('./pets').addEgg(u, zones[Math.floor(Math.random() * zones.length)], 0, Date.now(), 0);
-  // énergie des mini-jeux : ajoutée même au-delà du maximum (comme le don de l'admin)
+  // énergie des expéditions : ajoutée même au-delà du maximum (comme le don de l'admin)
   if (total.energy) { const m = require('./mini').ensure(u); m.energy = Math.min(99, m.energy + total.energy); }
   return total;
 }

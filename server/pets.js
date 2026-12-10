@@ -1,6 +1,6 @@
 'use strict';
 /*
- * Familiers des mini-jeux (état dans u.pets = { list, active, main }) :
+ * Familiers des expéditions (état dans u.pets = { list, active, main }) :
  *   - achetés au chenil avec des Grêlons, ou éclos d'un œuf (récompense d'élite rare, 30 min d'incubation) avec une rareté ;
  *   - 2 actifs par expédition ; leurs PV ne sont pas remis à neuf entre deux expéditions :
  *     ils remontent avec le temps (10 %/h). Un familier K.-O. se repose jusqu'à 50 % de ses PV ;

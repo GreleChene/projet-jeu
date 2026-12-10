@@ -1,7 +1,7 @@
 {
   "name": "Tour des Viewers",
   "short_name": "Tour Viewers",
-  "description": "Défense de tour pour les viewers Twitch : ton héros, son équipement, les mini-jeux et le Bastion.",
+  "description": "Défense de tour pour les viewers Twitch : ton héros, son équipement, les expéditions et le Bastion.",
   "lang": "fr",
   "dir": "ltr",
   "id": "/",
@@ -19,7 +19,7 @@
   ],
   "shortcuts": [
     { "name": "Bataille", "url": "/#battle", "icons": [{ "src": "/img/icon-192.png", "sizes": "192x192" }] },
-    { "name": "Mini-jeux", "url": "/#mini", "icons": [{ "src": "/img/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Expéditions", "url": "/#mini", "icons": [{ "src": "/img/icon-192.png", "sizes": "192x192" }] },
     { "name": "Bastion", "url": "/#bastion", "icons": [{ "src": "/img/icon-192.png", "sizes": "192x192" }] }
   ]
 }

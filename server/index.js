@@ -116,7 +116,7 @@ function rateLimited(key) {
   return a.n > 10;
 }
 
-// pastilles « à faire » : énergie des mini-jeux pleine, œufs prêts à éclore (calculé sans modifier le profil)
+// pastilles « à faire » : énergie des expéditions pleine, œufs prêts à éclore (calculé sans modifier le profil)
 function todoOf(u) {
   const now = Date.now(), M = GD.MINI, m = u.mini || {};
   const energy = m.energy === undefined ? M.ENERGY_MAX : Math.min(M.ENERGY_MAX, m.energy + Math.floor((now - (m.energyAt || now)) / (M.ENERGY_HOURS * 3600e3)));
@@ -142,7 +142,7 @@ function wardrobeSync(u) {
   return got;
 }
 function publicUser(u) {
-  ach.check(u); // succès atteints depuis la dernière réponse (glaçons, marché, mini-jeux, niveau…)
+  ach.check(u); // succès atteints depuis la dernière réponse (glaçons, marché, expéditions, niveau…)
   if (wardrobeSync(u).length) ach.check(u); // les cosmétiques débloqués comptent pour les succès de la garde-robe
   return {
     id: u.id, resetAt: u.resetAt || 0, pseudo: u.pseudo, role: isAdmin(u) ? 'admin' : 'player', cls: u.cls, level: u.level, xp: u.xp, xpNext: GD.PROGRESSION.xpForLevel(u.level),
@@ -267,7 +267,7 @@ app.put('/api/me/ai', auth, (req, res) => {
   res.json({ user: publicUser(req.user) });
 });
 
-/* ============================== Mini-jeux (expéditions solo) ============================== */
+/* ============================== Expéditions (solo) ============================== */
 function miniReply(res, u, fn) {
   try {
     fn();
@@ -323,7 +323,7 @@ function bastionReply(res, u, fn, light) {
 }
 app.get('/api/bastion', auth, (req, res) => res.json({ bastion: bastion.publicState(req.user) }));
 app.get('/api/bastion/ladder', auth, (req, res) => res.json({ ladder: bastion.ladder(db.allUsers()) }));
-// classement des mini-jeux : meilleure salle atteinte dans chaque mini-jeu (10 premiers), puis nombre d'expéditions ;
+// classement des expéditions : meilleure salle atteinte dans chaque zone (10 premiers), puis nombre d'expéditions ;
 // et la spécialité de chaque zone (gemmes trouvées, arbres abattus, lapins rattrapés)
 const MINI_SPECIALTY = { mine: 'gems', foret: 'felled', champ: 'rabbits' };
 app.get('/api/mini/ladder', auth, (req, res) => {
@@ -956,7 +956,7 @@ app.post('/api/admin/users/:id', admin, async (req, res) => {
   if (b.gold !== undefined) u.gold = Math.max(0, Math.floor(Number(b.gold) || 0));
   if (b.addGold !== undefined) u.gold = Math.max(0, u.gold + Math.floor(Number(b.addGold) || 0));
   if (b.addGlacons !== undefined) u.glacons = Math.max(0, u.glacons + Math.min(1000, Math.floor(Number(b.addGlacons) || 0)));
-  // énergie des mini-jeux (peut dépasser le maximum, pour les tests)
+  // énergie des expéditions (peut dépasser le maximum, pour les tests)
   if (b.addEnergy !== undefined) {
     const m = mini.ensure(u);
     m.energy = Math.max(0, Math.min(99, m.energy + Math.floor(Number(b.addEnergy) || 0)));
@@ -965,13 +965,13 @@ app.post('/api/admin/users/:id', admin, async (req, res) => {
   // test : faire éclore un œuf de familier (zone choisie, rareté au hasard)
   if (b.giveEgg !== undefined) {
     const [mode, tier] = String(b.giveEgg).split(':');
-    if (!GD.MINI.MODES[mode]) return res.status(400).json({ error: 'Mini-jeu inconnu' });
+    if (!GD.MINI.MODES[mode]) return res.status(400).json({ error: 'Expédition inconnue' });
     mini.ensure(u);
     // l'œuf de test est prêt à éclore tout de suite (sans les 30 min d'incubation) ; « :incuber » pour garder l'attente
     const wait = String(b.giveEgg).includes('incub');
     pets.addEgg(u, mode, Math.max(0, Math.min(2, Number(tier) || 0)), Date.now(), wait ? undefined : 0);
     afterProfileChange(u);
-    return res.json({ ok: true, text: `œuf ${GD.MINI.MODES[mode].name.toLowerCase()} ${wait ? `en incubation (${GD.PETS.INCUBATION_MIN} min)` : 'prêt à éclore'} : onglet Mini-jeux → Familiers` });
+    return res.json({ ok: true, text: `œuf ${GD.MINI.MODES[mode].name.toLowerCase()} ${wait ? `en incubation (${GD.PETS.INCUBATION_MIN} min)` : 'prêt à éclore'} : onglet Expéditions → Familiers` });
   }
   // remise à zéro de toutes les données du compte (le compte, son pseudo et son mot de passe restent)
   if (b.reset) {

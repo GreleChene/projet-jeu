@@ -10,7 +10,7 @@
  *   - une vague ne peut pas se terminer plus vite que la vitesse ×3 ne le permet (temps réel écoulé) ;
  *   - récompenses : XP (manches gagnées, versée en fin de partie), plans (chaque gardien lâche des plans de SA zone, tirés au
  *     hasard parmi ceux qui ne sont pas encore trouvés : jamais de doublon ; +1 à la première victoire dans une zone),
- *     œufs de familier (15 % à chaque manche de gardien). Aucune ressource des mini-jeux.
+ *     œufs de familier (15 % à chaque manche de gardien). Aucune ressource des expéditions.
  *   - défi du jour (server/daily.js) : gratuit, une fois par jour ; même zone, même carte et même arsenal (bâtiments et
  *     spécialisations imposés, GD.dailyBastionRules) pour tout le monde, avec une contrainte et des vagues du jour (→ G.rules) ;
  *     score = manche survécue (classement du jour) ; seulement de l'XP (ni plans, ni œufs, ni glaçons, ni remboursement, ni Runes) et ne compte ni pour les records ni pour les zones débloquées.
