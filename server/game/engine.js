@@ -349,7 +349,7 @@ class Game {
   }
 
   // Partie automatique, fin de la préparation : annulée sans joueur ; sinon des recrues complètent l'équipe
-  // (niveau du joueur le plus bas, classe et compétences au hasard, sans armure). Renvoie false si la partie est annulée.
+  // (moitié du niveau du joueur le plus bas, arrondie au-dessous, au moins 1 ; classe et compétences au hasard, sans armure). Renvoie false si la partie est annulée.
   autoFill() {
     const players = [...this.heroes.values()].filter((h) => !h.isBot);
     if (!players.length) {
@@ -360,7 +360,7 @@ class Game {
     }
     const need = Math.max(0, (this.settings.autoMinHeroes || 0) - this.heroes.size);
     if (need) {
-      const lvl = Math.max(1, Math.min(...players.map((h) => h.level || 1)));
+      const lvl = Math.max(1, Math.floor(Math.min(...players.map((h) => h.level || 1)) / 2)); // moitié du plus bas niveau (demande du propriétaire)
       for (let i = 0; i < need; i++) {
         const tree = randomTree(lvl);
         const h = this.addBot({ level: lvl, tree, noGear: true, name: `Recrue${this.nid}` });

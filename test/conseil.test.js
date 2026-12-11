@@ -166,7 +166,7 @@ test('recrues des parties automatiques : arbre de compétences valide tiré au h
   }
 });
 
-test('partie automatique : rapide, 5 min ; annulée sans joueur ; sinon recrues du niveau du plus faible, sans armure', () => {
+test('partie automatique : rapide, 5 min ; annulée sans joueur ; sinon recrues à la moitié du niveau du plus faible, sans armure', () => {
   const users = {};
   const mk = (id, level) => (users[id] = { id, pseudo: id, cls: 'habitant', level, xp: 0, gold: 0, glacons: 0, look: GD.randomLook(), ai: { ...GD.DEFAULT_AI }, attrs: GD.emptyAttrs(), skills: {}, house: {}, inventory: [], equip: {}, stats: { kills: 0, bossKills: 0, deaths: 0, runs: 0, bestWave: 0 } });
   const db = { data: { settings: {} }, markDirty() {}, userById: (id) => users[id] || null, syncAttrPoints() {}, gearOf() { return {}; }, giveItem(p, it) { (p.inventory ||= []).push(it); return it; } }; // butin de boss (10 % par boss)
@@ -178,9 +178,9 @@ test('partie automatique : rapide, 5 min ; annulée sans joueur ; sinon recrues 
   assert.ok(g.run.timer >= 299 && g.publicRunInfo().joinEndsAt - Date.now() > 295e3, '5 min de préparation et d’inscriptions');
   g.run.timer = 0.01; g.tick(0.05);
   assert.strictEqual(g.phase, 'lobby', 'annulée');
-  // deux joueurs (niveaux 2 et 9) : 3 recrues Paysannes de niveau 2, sans armure
+  // deux joueurs (niveaux 4 et 9) : 3 recrues Paysannes de niveau 2 (moitié de 4), sans armure
   auto();
-  g.joinUser(mk('a', 9)); g.joinUser(mk('b', 2));
+  g.joinUser(mk('a', 9)); g.joinUser(mk('b', 4));
   g.run.timer = 0.01; g.tick(0.05);
   assert.strictEqual(g.phase, 'wave');
   const bots = [...g.heroes.values()].filter((h) => h.autoBot);
@@ -193,6 +193,12 @@ test('partie automatique : rapide, 5 min ; annulée sans joueur ; sinon recrues 
   // fin de partie : les recrues s'en vont
   g.stopRun();
   assert.strictEqual([...g.heroes.values()].filter((h) => h.autoBot).length, 0);
+  // arrondi au-dessous, au moins 1 : niveau 15 → 7, niveau 1 → 1
+  for (const [lv, want] of [[15, 7], [1, 1]]) {
+    auto(); g.joinUser(mk('c' + lv, lv)); g.run.timer = 0.01; g.tick(0.05);
+    for (const h of [...g.heroes.values()].filter((x) => x.autoBot)) assert.strictEqual(h.level, want, `joueur niveau ${lv} → recrues niveau ${want}`);
+    g.stopRun();
+  }
   // 5 joueurs ou plus : aucune recrue
   auto();
   for (const id of ['c', 'd', 'e', 'f', 'h']) g.joinUser(mk(id, 12));
