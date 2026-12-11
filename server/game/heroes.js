@@ -563,7 +563,7 @@ module.exports = {
     const death = { n: h.name, c: h.cls, w: this.run ? this.run.wave : 0, by, bot: !!h.isBot, t: Date.now() };
     if (this.run) (this.run.deaths ||= []).push(death);
     this.pushFeed(`💀 ${h.name} tombe au combat${by ? ` (${by})` : ''}`);
-    if (this.onHeroDeath) this.onHeroDeath(h, death);
+    if (this.onHeroDeath && !h.autoBot) this.onHeroDeath(h, death); // recrues des parties automatiques : pas de message dans la salle du Conseil
     const v = this.run && this.run.vote;
     // la Résurrection prend la place du Pacte de sang (ou de la Vitalité de la nature) dans le vote en cours
     if (v && !v.options.includes('revive')) {

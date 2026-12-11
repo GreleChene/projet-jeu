@@ -19,6 +19,11 @@ test('mort d’un héros : coup fatal retenu, liste de la partie, rappel onHeroD
   assert.strictEqual(g.run.deaths.length, 1);
   assert.deepStrictEqual([seen[0].n, seen[0].by, seen[0].bot], [h.name, 'Gobelin', true]);
   assert.strictEqual(g.publicRunInfo().deaths.length, 1);
+  // une recrue des parties automatiques : pas de message dans la salle du Conseil
+  const r = g.addBot({ cls: 'chevalier', level: 10 }); r.autoBot = true;
+  g.damageHero(r, r.maxHp * 10, null, true);
+  assert.ok(!r.alive);
+  assert.strictEqual(seen.length, 1, 'mort d’une recrue : aucun rappel onHeroDeath');
 });
 
 test('salle du Conseil : message du jeu sans auteur', () => {
