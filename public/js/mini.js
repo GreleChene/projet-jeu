@@ -441,7 +441,7 @@
         el('ul', {},
           el('li', {}, `Une expédition coûte 1 ⚡ (1 énergie toutes les ${M.ENERGY_HOURS} h, ${M.ENERGY_MAX} au plus). Tu diriges ton héros en temps réel, vu du dessus, avec ses statistiques d’expédition (et jusqu’à ${PT.ACTIVE_MAX} familiers).`),
           el('li', {}, `Commandes : ZQSD ou flèches pour bouger (Maj pour sprinter) · clic gauche (maintenu) pour attaquer vers la souris ; un clic sur un point de récolte lance son mini-jeu · clic droit (maintenu) pour le bouclier · E : compétence · A : potion · Maj : sprint · Espace : roulade (un bond, puis ${M.ROLL.invuln} s d’invulnérabilité, ${M.ROLL.cost} d’endurance) · F : seau / charrette (ou le marchand) · Échap : pause. Sur téléphone : joystick et boutons.`),
-          el('li', {}, `Récolte : chaque zone a son mini-jeu (les monstres, eux, continuent d’avancer : choisis le bon moment) — caverne : coups de pioche au bon moment ; forêt : coups de hache en rythme ; clairière : cueillette des baies mûres. Rendement de ×${String(HVC.MIN).replace('.', ',')} (tout raté) à ×${String(HVC.MAX).replace('.', ',')} (tout parfait), +${Math.round(HVC.TOOL * 100)} % par niveau de l’outil de la zone (pioche, hache, panier, payés avec le butin rare de la zone). Un coup reçu interrompt la récolte ; Espace pour lâcher tout.`),
+          el('li', {}, `Récolte : chaque zone a son mini-jeu (les monstres, eux, continuent d’avancer : choisis le bon moment) — caverne : coups de pioche au bon moment ; forêt : coups de hache en rythme ; clairière : cueillette des baies mûres. Rendement de ×${String(HVC.MIN).replace('.', ',')} (tout raté) à ×${String(HVC.MAX).replace('.', ',')} (tout parfait), +${Math.round(HVC.TOOL * 100)} % par niveau de l’outil de la zone (pioche, hache, panier, payés avec le butin rare de la zone). Un coup reçu interrompt la récolte ; bouton ✖ Arrêter (ou Espace, avec une roulade) pour lâcher tout ; un monstre tout près : le clic attaque au lieu de lancer la récolte.`),
           el('li', {}, `Environ une salle sur ${Math.round(1 / M.ROOMS.event.chance)} est un événement : les wagonnets fous (caverne), le marchand perdu (forêt), le festival des récoltes (clairière).`),
           el('li', {}, `Bouclier : il encaisse les coups avec ses points. Levé juste avant un coup (${Math.round(M.SHIELD.parryWindow * 1000)} ms), c’est une parade parfaite : aucun dégât et le coup est renvoyé (les projectiles repartent vers les monstres).`),
           el('li', {}, `Chaque salle contient des points de récolte et des monstres. La sortie apparaît au bout de ${M.ROOMS.normal.exit} s (une cavité dans la caverne, une ouverture sur un côté ailleurs) ; ${M.REINFORCE.after} s après ton entrée (un peu plus en profondeur), des renforts arrivent toutes les ${M.REINFORCE.every} s, sauf dans les salles d’élite et de gardien. Salles riches (beaucoup de récolte, sortie à ${M.ROOMS.riche.exit} s), salles de repos (fontaine de soin), élite toutes les ${M.ELITE_EVERY} salles et gardien de zone toutes les ${M.BOSS_EVERY} : la sortie ne s’ouvre qu’une fois vaincus, avec une récompense au choix (${Math.round(PT.EGG_CHANCE * 100)} % de chances d’un œuf de familier).`),
@@ -804,7 +804,7 @@
         li('A', `potion de soin (${Math.round(M.POTION_HEAL * 100)} % des PV)`),
         li('Espace', `roulade : un bond rapide, puis ${M.ROLL.invuln} s d’invulnérabilité (coûte ${M.ROLL.cost} d’endurance, qui ne remonte pas pendant ce temps)`),
         li('F', `ouvrir ${cw.the} quand tu es à côté (le temps ralentit)${MD.res === 'bois' ? ' — ou parler au marchand perdu' : ''}`),
-        li('Récolte', ({ mine: 'clique sur un rocher : 3 coups de pioche, clique (ou Q / D) quand le curseur passe dans le vert — au centre doré : coup parfait', foret: 'clique sur un arbre : frappe en rythme, Q (ou clic gauche) sur ◀ et D (ou clic droit) sur ▶ ; l’arbre tombe vers ta souris', champ: 'clique sur un buisson : cueille vite les baies mûres (violettes) et les dorées, pas les vertes ni les empoisonnées (noires)' })[state.run.mode] + ' · les monstres continuent d’avancer · Espace : tout lâcher'),
+        li('Récolte', ({ mine: 'clique sur un rocher : 3 coups de pioche, clique (ou Q / D) quand le curseur passe dans le vert — au centre doré : coup parfait', foret: 'clique sur un arbre : frappe en rythme, Q (ou clic gauche) sur ◀ et D (ou clic droit) sur ▶ ; l’arbre tombe vers ta souris', champ: 'clique sur un buisson : cueille vite les baies mûres (violettes) et les dorées, pas les vertes ni les empoisonnées (noires)' })[state.run.mode] + ' · les monstres continuent d’avancer · ✖ Arrêter ou Espace : tout lâcher · monstre tout près : le clic attaque'),
         li('Échap', 'pause'),
         G.touchMode ? li('Téléphone', `joystick pour bouger, touche la scène ou ⚔️ pour attaquer, 🔰 bouclier, ✨ compétence, 🧪 potion, ${cw.icon} ${cw.the}`) : ''),
       el('ul', { class: 'small muted' },
@@ -908,6 +908,7 @@
       if (!G) return;
       setMouse(e); e.preventDefault();
       if (G.panel) return;
+      if (G.sim && G.sim.hv && inStop(G.mouse.x, G.mouse.y)) { G.hvq.push('stop'); return; } // bouton « ✖ Arrêter » (sans attaquer)
       if (G.sim && G.sim.hv) { hvPointer(e); try { cv.setPointerCapture(e.pointerId); } catch (err) { /* */ } if (e.pointerType === 'mouse') buttons(e); return; }
       if ((e.pointerType !== 'mouse' || e.button === 0) && overCart() && X.nearCart(G.sim)) { toggleCart(); return; }
       try { cv.setPointerCapture(e.pointerId); } catch (err) { /* */ }
@@ -1104,6 +1105,7 @@
         case 'kill': puff(e.x, e.y - 8, '#efe6d6', e.boss ? 26 : 12); Sound.play('kill', 0.06); if (e.boss) G.shake = 10; break;
         case 'hurt': floatTxt(e.x, e.y - 62, ({ air: '🫧 ', sting: '🐝 ', poison: '☠️ ', fire: '🔥 ', lava: '🌋 ', rock: '🪨 ', trap: '🪤 ', cart: '🛤️ ' }[e.env] || '') + '-' + e.n, '#ff6a5a', e.env === 'air' ? 15 : 20); G.shake = Math.max(G.shake, e.env === 'air' ? 1 : 6); G.flash = e.env === 'air' ? 0.12 : 0.35; Sound.play('hurt', e.env === 'air' ? 0.9 : 0.08); break;
         case 'hvStart': G.hvMsg = null; Sound.play('cart', 0.2); break;
+        case 'hvNear': if (!(G.nearAt > G.t - 1.2)) { G.nearAt = G.t; floatTxt(s.hero.x, s.hero.y - 46, '⚠️ Monstre trop près : tu attaques', '#ffd23a', 15, 1); } break;
         case 'hvHit': {
           const q = e.q, word = e.wrong ? 'Mauvais côté !' : e.late ? 'Trop tard…' : q >= 1 ? 'PARFAIT !' : q > 0 ? 'Bien !' : 'Raté…';
           floatTxt(e.x + (e.side === 'R' ? 18 : e.side === 'L' ? -18 : 0), e.y - (e.mode === 'mine' ? 52 : 74), word, q >= 1 ? '#ffd23a' : q > 0 ? '#b8ffb0' : '#ff9a8a', q >= 1 ? 20 : 16, 0.7);
@@ -2259,6 +2261,9 @@
   /* ============================== Mini-jeux de récolte ============================== */
   // panneau de la zone (le même rectangle sert au dessin et aux clics)
   const hvRect = (mode) => (mode === 'champ' ? { x: AW / 2 - 170, y: AH / 2 - 160, w: 340, h: 270 } : { x: AW / 2 - 215, y: AH - 136, w: 430, h: 110 });
+  // bouton « ✖ Arrêter » de la récolte, au-dessus du coin droit du panneau
+  const stopRect = (r) => ({ x: r.x + r.w - 104, y: r.y - 36, w: 104, h: 30 });
+  const inStop = (mx, my) => { const hv = G && G.sim && G.sim.hv; if (!hv) return false; const b = stopRect(hvRect(hv.mode)); return mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h; };
   const bushRect = (r) => ({ x: r.x + 34, y: r.y + 46, w: r.w - 68, h: r.h - 96 });
   function champSlotAt(mx, my) {
     const B = bushRect(hvRect('champ'));
@@ -2274,6 +2279,11 @@
     if (!hv || G.panel) return;
     const r = hvRect(hv.mode), keysTxt = G.touchMode ? '' : ' · Espace : tout lâcher';
     box(ctx, r.x, r.y, r.w, r.h);
+    { // bouton « ✖ Arrêter » (clic ou toucher : la récolte s'arrête, sans roulade)
+      const b = stopRect(r), over = !G.touchMode && inStop(G.mouse.x, G.mouse.y);
+      ctx.fillStyle = over ? '#ff8a7a' : '#e8604f'; rr(ctx, b.x, b.y, b.w, b.h, 8); ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = OL; ctx.stroke();
+      txt(ctx, '✖ Arrêter', b.x + b.w / 2, b.y + b.h / 2 + 1, 15, '#ffffff');
+    }
     if (hv.mode === 'mine') {
       txt(ctx, '⛏️ Frappe quand le curseur passe dans le vert', r.x + 16, r.y + 18, 15, '#ffe9a0', 'left');
       for (let i = 0; i < hv.total; i++) A.circle(ctx, r.x + r.w - 72 + i * 24, r.y + 18, 8, i < hv.scores.length ? scoreCol(hv.scores[i]) : '#4a4050', 2);

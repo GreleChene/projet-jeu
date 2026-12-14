@@ -303,3 +303,34 @@ test('sanctuaire : soigne les barricades de sa zone entre les vagues (10 s de so
   assert.strictEqual(big.hp, Math.round(big.max * 0.3) * 2, 'plafonné à 30 % des PV max');
   assert.ok(one.ev.some((e) => e[0] === 'sheal' && e[4] === 2), 'soin affiché sur la page');
 });
+
+test('soigneurs : les soins ne se cumulent pas, un soigneur n’en soigne jamais un autre (retour joueur)', () => {
+  const G = BS.newGame('champ', 7, [], null, {});
+  BS.launch(G);
+  while (!G.W.mobs.length) BS.step(G);
+  const m0 = G.W.mobs[0], mk = (o) => ({ ...JSON.parse(JSON.stringify(m0)), ...o });
+  const target = mk({ id: 9001, heal: 0, max: 1000, hp: 100 });
+  const healers = [1, 2, 3, 4, 5].map((i) => mk({ id: 9001 + i, heal: 0.04, max: 1000, hp: 100, ab: { ...m0.ab, heal: BS.DT / 2 } }));
+  G.W.mobs = [target, ...healers];
+  BS.step(G);
+  assert.ok(target.hp > 100 && target.hp <= 100 + 40 + 1e-6, `un seul soin de 4 % malgré 5 soigneurs (PV : ${target.hp})`);
+  for (const h of healers) assert.ok(h.hp <= 100, 'les soigneurs ne se soignent pas entre eux');
+  // 2 s plus tard : un nouveau soin (un seul)
+  for (const h of healers) h.ab.heal = BS.DT / 2;
+  const hp1 = target.hp;
+  BS.step(G);
+  assert.ok(target.hp <= hp1 + 1e-6, 'pas de deuxième soin avant 2 s');
+});
+
+test('banque : intérêts relevés sur l’or, et un peu sur le bois et la pierre (plafonnés)', () => {
+  const G = BS.newGame('champ', 7, [], null, {});
+  const base = BS.income(G, 5).inc;
+  G.b.push({ id: 999, t: 'banque', c: 0, r: 0, lvl: 3 });
+  G.res = { or: 2000, bois: 1000, pierre: 300 };
+  const r = BS.income(G, 5);
+  assert.strictEqual(r.interest, 100, 'niveau 3 : 10 % de l’or, 100 au plus');
+  assert.strictEqual(r.inc.bois - base.bois, 20, 'bois : 2 % de 1000');
+  assert.strictEqual(r.inc.pierre - base.pierre, 6, 'pierre : 2 % de 300');
+  G.res = { or: 2000, bois: 5000, pierre: 5000 };
+  assert.strictEqual(BS.income(G, 5).inc.bois - base.bois, 25, 'plafond de 25 au niveau 3');
+});

@@ -652,8 +652,11 @@
     // attaque / récolte (même bouton) : un nouveau clic sur un point de récolte lance le mini-jeu de récolte
     if (inp.attack && !h.shieldUp && !rolling && !s.hv && !busy && h.spinT <= 0 && h.charge === null) {
       const node = harvestTarget(s);
-      if (node && !s.hvSkip) { if (press) startHarvest(s, node); }
-      else if (h.atkCd <= 0) { if (node) harvest(s, node); else attack(s); }
+      // un monstre tout près : le clic attaque au lieu de lancer le mini-jeu de récolte (pas de récolte lancée par erreur)
+      const near = node && !s.hvSkip && s.mobs.some((m) => hittable(m) && dist(h, m) < h.r + (m.r || 0) + HV.SAFE);
+      if (near && press) ev(s, 'hvNear');
+      if (node && !s.hvSkip && !near) { if (press) startHarvest(s, node); }
+      else if (h.atkCd <= 0) { if (node && !near) harvest(s, node); else attack(s); }
     }
     // compétence (E) ; celles qui durent (moulinet, ruée, sauts de l'ombre) avancent ici
     if (inp.skill && h.skillCd <= 0 && !h.shieldUp && !rolling && !s.hv && !busy && h.spinT <= 0 && h.charge === null) skill(s);
@@ -791,6 +794,7 @@
   function stepHarvest(s, dr, inp) {
     const hv = s.hv, n = hv.node, C = HV[hv.mode];
     if (inp.roll) { finishHarvest(s, true); return; } // Espace : on lâche tout (et on roule)
+    if (gestures(inp).includes('stop')) { finishHarvest(s, true); return; } // bouton « ✖ Arrêter » : on lâche tout, sans rouler
     if (n.left <= 0) { finishHarvest(s, true); return; } // point vidé entre-temps (lapin voleur, sécheresse)
     hv.t += dr;
     const keys = gestures(inp);

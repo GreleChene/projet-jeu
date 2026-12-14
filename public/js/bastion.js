@@ -417,7 +417,7 @@
         el('li', {}, 'La tour principale tire sur une grande zone, presque tout le territoire de départ. Les bâtiments d’attaque frappent dans leur zone d’attaque (affichée quand tu les choisis). Les bâtiments de support ralentissent, révèlent les camouflés, bloquent le chemin ou soignent ; la production donne du bois et de la pierre, la richesse de l’or, après chaque vague.'),
         el('li', {}, `💗 Soin d’urgence (pendant une vague, à débloquer dans la Forge : ${B.META.soin.icon} ${B.META.soin.name}) : rend ${Math.round(B.META.soin.per * 100)} à ${Math.round(B.META.soin.per * B.META.soin.max * 100)} % des PV de la tour principale (selon la Forge) contre de l’or ; il coûte ${B.ABILITIES.soin.cost.base} or (+${B.ABILITIES.soin.cost.perWave} or à chaque manche) + ${B.ABILITIES.soin.cost.perSec} or par seconde écoulée dans la manche, ×${String(B.ABILITIES.soin.cost.mul).replace('.', ',')} à chaque nouvel usage dans la même manche.`),
         el('li', {}, 'Synergies : deux bâtiments qui se touchent (côté commun) se renforcent — bannière et phare pour les tours voisines, scierie et arbres, carrière et rochers, marché entouré de commerces, fermes et tavernes pour les casernes… Les liens actifs sont affichés sur la carte.'),
-        el('li', {}, 'Monstres : normaux, rapides, blindés (armure : la magie l’ignore), volants (droit vers la tour, hors de portée des catapultes), séparateurs, soigneurs et camouflés (il faut un phare). Un gardien toutes les 10 manches. Chaque monstre qui atteint la tour lui fait perdre des PV.'),
+        el('li', {}, 'Monstres : normaux, rapides, blindés (armure : la magie l’ignore), volants (droit vers la tour, hors de portée des catapultes), séparateurs, soigneurs (leurs soins ne se cumulent pas, et ils ne se soignent pas entre eux) et camouflés (il faut un phare). Un gardien toutes les 10 manches. Chaque monstre qui atteint la tour lui fait perdre des PV.'),
         el('li', {}, `Plans : chaque zone a les siens (bâtiments et spécialisations) ; chaque gardien vaincu en lâche un, tiré au hasard parmi ceux que tu n’as pas encore (jamais de doublon). Récompenses aussi : de l’XP à chaque manche gagnée (versée en fin de partie) et parfois un œuf de familier (${Math.round(B.EGG_CHANCE * 100)} %) sur un gardien. Les ressources de la partie (or, bois, pierre) disparaissent à la fin : le Bastion ne rapporte pas de ressources des expéditions.`),
         el('li', {}, 'Commandes : clic (ou toucher) sur une case · glisser pour déplacer la carte zoomée · 🔍 / Ctrl + molette / deux doigts : zoom · ⛶ plein écran (sur téléphone : en paysage, la carte est tournée si le téléphone reste en portrait) · Espace : lancer la vague (pendant une vague : pause) · 1, 2, 3 : vitesse · Z : toutes les zones d’attaque · Échap : annuler.')));
   }
@@ -1132,7 +1132,11 @@
     if (b.t === 'barricade') out.push(`🧱 ${Math.max(0, Math.round(b.hp === undefined ? s.hp : b.hp))} / ${s.hp} PV${s.thorns ? ` · pieux : ${s.thorns} dégâts/s` : ''}`);
     if (b.t === 'ferme') out.push(`🌾 tour principale : +${s.castleHeal} PV après chaque vague`);
     if (b.t === 'taverne') out.push(`🍺 +${s.bounty} ${resIcon('or')} par monstre vaincu dans sa zone (${fmt(s.range)} cases)`);
-    if (b.t === 'banque') out.push(`🏦 intérêts : ${pct(s.rate)} de l’or gardé, ${s.cap} ${resIcon('or')} au plus`);
+    if (b.t === 'banque') {
+      const pc = (v) => `${String(Math.round(v * 1000) / 10).replace('.', ',')} %`, res = G.res || {};
+      out.push(`🏦 intérêts : ${pc(s.rate)} de l’or gardé (${s.cap} ${resIcon('or')} au plus) · ${pc(s.resRate)} du bois et de la pierre (${s.resCap} chacun au plus)`);
+      out.push(`💰 prochains intérêts : +${Math.min(s.cap, Math.floor((res.or || 0) * s.rate))} ${resIcon('or')} +${Math.min(s.resCap, Math.floor((res.bois || 0) * s.resRate))} ${resIcon('bois')} +${Math.min(s.resCap, Math.floor((res.pierre || 0) * s.resRate))} ${resIcon('pierre')}`);
+    }
     if (s.prod) out.push(`📦 après chaque vague : ${costText(s.prod)}`);
     return out;
   }

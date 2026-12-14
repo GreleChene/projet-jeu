@@ -243,6 +243,23 @@ test('remparts : un côté construit par amélioration, les monstres de corps à
   assert.ok(seg.hp < hp0, 'il le frappe');
 });
 
+test('remparts : un tir de monstre venu de l’extérieur est arrêté par le segment intact (il passe par une brèche)', () => {
+  const GD = require('../shared/constants');
+  const g = makeGame();
+  g.startRun(1);
+  g.run.towerSpec = 'defense'; g.run.res = { pierre: 1000, bois: 1000, baies: 1000 };
+  g.applyUpgrade('df_wall_e');
+  g.setWave(3); g.mobs = []; g.run.queue = []; g.run.bossPending = [];
+  const seg = g.run.walls.find((w) => w.side === 'e' && w.a === 0), hp0 = seg.hp, tower0 = g.run.tower.hp;
+  const fire = () => { g.projectiles = []; g.shoot({ kind: 'arrow', side: 'mob', from: 'gobelin_archer', x: 1700, y: GD.WORLD.CY, tx: GD.WORLD.CX, ty: GD.WORLD.CY, dmg: 15, speed: 360, homing: false, life: 4 }); for (let i = 0; i < 80 && g.projectiles.length; i++) g.updateProjectiles(0.05); };
+  fire();
+  assert.strictEqual(seg.hp, hp0 - 15, 'le rempart prend le tir');
+  assert.strictEqual(g.run.tower.hp, tower0, 'la tour n’est pas touchée');
+  seg.hp = 0; // brèche
+  fire();
+  assert.ok(g.run.tower.hp < tower0, 'par une brèche, le tir passe');
+});
+
 test('tours d’angle : avec la Pierre taillée, entre deux remparts voisins, elles ferment le passage', () => {
   const GD = require('../shared/constants');
   const g = makeGame();

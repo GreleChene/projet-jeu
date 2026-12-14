@@ -1157,20 +1157,22 @@ class Game {
   }
 
   // Segment de rempart qui barre la route d'un monstre de corps à corps vers sa destination
-  wallBlocking(m, tx, ty) {
-    const r = this.run;
-    if (!r.walls.length) return null;
-    const W = GD.WALLS;
-    const er = (x, y) => Math.hypot((x - WORLD.CX) / 1.35, (y - WORLD.CY) / 0.85);
-    if (er(m.x, m.y) < W.D - 4 || er(tx, ty) > W.D) return null; // déjà à l'intérieur, ou destination à l'extérieur
-    const a = ((Math.atan2((m.y - WORLD.CY) / 0.85, (m.x - WORLD.CX) / 1.35) * 180) / Math.PI + 360) % 360;
-    let best = null;
-    for (const w of r.walls) {
+  // distance au centre dans le repère elliptique des remparts
+  wallR(x, y) { return Math.hypot((x - WORLD.CX) / 1.35, (y - WORLD.CY) / 0.85); }
+  // segment de rempart intact dans la direction d'un point (null : pas de rempart de ce côté, ou il est détruit)
+  wallAt(x, y) {
+    const W = GD.WALLS, a = ((Math.atan2((y - WORLD.CY) / 0.85, (x - WORLD.CX) / 1.35) * 180) / Math.PI + 360) % 360;
+    for (const w of this.run.walls) {
       if (w.hp <= 0) continue;
-      const d = Math.abs(((a - w.a + 540) % 360) - 180);
-      if (d <= W.STEP / 2 + 1) { best = w; break; }
+      if (Math.abs(((a - w.a + 540) % 360) - 180) <= W.STEP / 2 + 1) return w;
     }
-    return best;
+    return null;
+  }
+  wallBlocking(m, tx, ty) {
+    if (!this.run.walls.length) return null;
+    const W = GD.WALLS;
+    if (this.wallR(m.x, m.y) < W.D - 4 || this.wallR(tx, ty) > W.D) return null; // déjà à l'intérieur, ou destination à l'extérieur
+    return this.wallAt(m.x, m.y);
   }
 
   /* ============================== Combat générique ============================== */
@@ -1218,6 +1220,8 @@ class Game {
     p.vx = Math.cos(a) * p.speed; p.vy = Math.sin(a) * p.speed;
     if (o.kind === 'rock' || o.kind === 'fireball') p.life = Math.hypot(tx - o.x, ty - o.y) / p.speed;
     if (o.homing === false) p.target = null;
+    // tir d'un monstre depuis l'extérieur des remparts : arrêté par le premier segment intact qu'il traverse (retour joueur)
+    if (o.side === 'mob' && this.run && this.run.walls && this.run.walls.length && this.wallR(o.x, o.y) > GD.WALLS.D) p.out = true;
     this.projectiles.push(p);
     return p;
   }
@@ -1245,8 +1249,17 @@ class Game {
           if (p.hit.size >= p.pierce) { done = true; break; }
         }
       } else if (p.side === 'mob') {
+        // tir venu de l'extérieur qui franchit la ligne des remparts : le segment intact le prend (sinon il passe par la brèche)
+        if (p.out && this.wallR(p.x, p.y) <= GD.WALLS.D) {
+          p.out = false;
+          const w = this.wallAt(p.x, p.y);
+          if (w) {
+            w.hp -= p.dmg; done = true;
+            if (w.hp <= 0) { w.hp = 0; this.fx(['bdestroy', Math.round(w.x), Math.round(w.y)]); }
+          }
+        }
         // touche héros / invocations / tour
-        for (const h of this.heroes.values()) {
+        if (!done) for (const h of this.heroes.values()) {
           if (!h.alive || (h.x - p.x) ** 2 + (h.y - p.y) ** 2 > 18 * 18) continue;
           if (p.from) h.lastHitBy = p.from;
           this.damageHero(h, p.dmg, p.onHit);

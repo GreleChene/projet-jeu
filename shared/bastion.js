@@ -402,7 +402,7 @@
     if (b.t === 'barricade') { s.hp = Math.round(L.hp * (fx.hpMul || 1)); s.thorns = fx.thorns || 0; }
     if (b.t === 'ferme') s.castleHeal = Math.round(L.castleHeal * (fx.healMul || 1) * (1 + sum('heal')));
     if (b.t === 'taverne') { s.bounty = L.bounty + (fx.bounty || 0); s.range = L.range + (fx.range || 0); }
-    if (b.t === 'banque') { s.rate = L.rate + (fx.rate || 0); s.cap = Math.round(L.cap * (fx.capMul || 1) * (1 + sum('cap'))); }
+    if (b.t === 'banque') { s.rate = L.rate + (fx.rate || 0); s.cap = Math.round(L.cap * (fx.capMul || 1) * (1 + sum('cap'))); s.resRate = L.resRate || 0; s.resCap = Math.round((L.resCap || 0) * (fx.capMul || 1) * (1 + sum('cap'))); }
     if (L.prod) {
       const mul = (fx.prodMul || 1) * (1 + sum('prod') + mv(G, 'prod'));
       s.prod = {};
@@ -803,7 +803,13 @@
       if (stunned) m.stunT -= DT;
       if (m.heal) { // soigneur : ROLES.soigneur.heal (4 %) des PV des monstres proches toutes les 2 s
         m.ab.heal -= DT;
-        if (m.ab.heal <= 0) { m.ab.heal = 2; for (const o of mobs) if (o.hp > 0 && d2(o, m.x, m.y) <= 2.25) o.hp = Math.min(o.max, o.hp + o.max * m.heal); if (ev) ev.push(['heal', m.x, m.y]); }
+        // les soins ne se cumulent pas (un monstre n'est soigné qu'une fois toutes les 2 s, quel que soit le nombre de soigneurs)
+        // et un soigneur n'en soigne jamais un autre, ni lui-même : un paquet de soigneurs ne devient plus invincible (retour joueur)
+        if (m.ab.heal <= 0) {
+          m.ab.heal = 2;
+          for (const o of mobs) if (o.hp > 0 && !o.heal && !(o.hcd > W.tick) && d2(o, m.x, m.y) <= 2.25) { o.hp = Math.min(o.max, o.hp + o.max * m.heal); o.hcd = W.tick + Math.round(2 / DT); }
+          if (ev) ev.push(['heal', m.x, m.y]);
+        }
       }
       if (m.boss) bossAbilities(G, m, g, ev);
       if (stunned) continue;
@@ -1003,6 +1009,8 @@
       if (s.prod) for (const [k, n] of Object.entries(s.prod)) inc[k] = (inc[k] || 0) + n;
       if (s.castleHeal) heal += s.castleHeal;
       if (s.rate) interest += Math.min(s.cap, Math.floor((G.res.or || 0) * s.rate));
+      // banque : un peu d'intérêts aussi sur le bois et la pierre gardés
+      if (s.resRate) for (const k of ['bois', 'pierre']) inc[k] = (inc[k] || 0) + Math.min(s.resCap, Math.floor((G.res[k] || 0) * s.resRate));
     }
     inc.or += interest;
     return { inc, heal, interest };

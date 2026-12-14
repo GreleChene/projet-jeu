@@ -1305,10 +1305,10 @@
     at_crit: { tower: 'attaque', name: 'Œil du chasseur', icon: '👁️', desc: '+5 % de chances de critique pour tous les héros', cost: 100, growth: 1.5, max: 5 },
     at_execute: { tower: 'attaque', name: 'Coup de grâce', icon: '🗡️', desc: 'Les héros font +20 % de dégâts aux monstres sous 30 % de PV', cost: 120, growth: 1.55, max: 4 },
     // ---- tour de défense
-    df_wall_n: { tower: 'defense', wall: 'n', name: 'Rempart nord', icon: '🧱', desc: 'Construit (puis renforce) un rempart au nord des habitations : les monstres doivent le casser', cost: 70, growth: 1.5, max: 3 },
-    df_wall_s: { tower: 'defense', wall: 's', name: 'Rempart sud', icon: '🧱', desc: 'Construit (puis renforce) un rempart au sud des habitations : les monstres doivent le casser', cost: 70, growth: 1.5, max: 3 },
-    df_wall_e: { tower: 'defense', wall: 'e', name: 'Rempart est', icon: '🧱', desc: 'Construit (puis renforce) un rempart à l’est des habitations : les monstres doivent le casser', cost: 70, growth: 1.5, max: 3 },
-    df_wall_w: { tower: 'defense', wall: 'w', name: 'Rempart ouest', icon: '🧱', desc: 'Construit (puis renforce) un rempart à l’ouest des habitations : les monstres doivent le casser', cost: 70, growth: 1.5, max: 3 },
+    df_wall_n: { tower: 'defense', wall: 'n', name: 'Rempart nord', icon: '🧱', desc: 'Construit (puis renforce) un rempart au nord des habitations : les monstres doivent le casser, et il arrête leurs tirs venus de l’extérieur', cost: 70, growth: 1.5, max: 3 },
+    df_wall_s: { tower: 'defense', wall: 's', name: 'Rempart sud', icon: '🧱', desc: 'Construit (puis renforce) un rempart au sud des habitations : les monstres doivent le casser, et il arrête leurs tirs venus de l’extérieur', cost: 70, growth: 1.5, max: 3 },
+    df_wall_e: { tower: 'defense', wall: 'e', name: 'Rempart est', icon: '🧱', desc: 'Construit (puis renforce) un rempart à l’est des habitations : les monstres doivent le casser, et il arrête leurs tirs venus de l’extérieur', cost: 70, growth: 1.5, max: 3 },
+    df_wall_w: { tower: 'defense', wall: 'w', name: 'Rempart ouest', icon: '🧱', desc: 'Construit (puis renforce) un rempart à l’ouest des habitations : les monstres doivent le casser, et il arrête leurs tirs venus de l’extérieur', cost: 70, growth: 1.5, max: 3 },
     df_stone: { tower: 'defense', name: 'Pierre taillée', icon: '🪨', desc: '+30 % de PV pour tous les remparts (et les répare) ; dresse une tour d’angle entre deux remparts voisins pour fermer le passage', cost: 100, growth: 1.5, max: 5 },
     df_spikes: { tower: 'defense', name: 'Pieux', icon: '🔱', desc: 'Les monstres qui frappent un rempart se blessent', cost: 90, growth: 1.5, max: 4 },
     df_armor: { tower: 'defense', name: 'Armurerie', icon: '🛡️', desc: '+6 % de réduction de dégâts pour tous les héros', cost: 110, growth: 1.5, max: 5 },
@@ -1442,6 +1442,7 @@
      * Réglage « récolte rapide » (page) : pas de mini-jeu, rendement ×1 coup après coup comme avant. */
     HV: {
       MIN: 0.4, MAX: 1.5, TOOL: 0.1,
+      SAFE: 70,          // un monstre à moins de 70 px (entre les bords) : le clic attaque au lieu de lancer la récolte (retour joueur)
       CHUNK: [8, 0.4],   // une récolte prend au plus 8 + 0,4 × salle de ce que contient le point (les gros points en demandent plusieurs)
       SCORE: { perfect: 1, good: 0.6, miss: 0 },
       // caverne : 3 coups de pioche au bon moment (un curseur traverse la jauge ; un coup raté fait rebondir la pioche)
@@ -1977,7 +1978,7 @@
     ECO_CAP: 5,
     // Niveaux 5 et 6 (après la spécialisation, qui est le niveau 4) : statistiques du niveau 3 × mul (dégâts, PV, soins, primes,
     // production…) et + add × (niveau − 4) (zone, ralentissement…) ; coût = celui de la spécialisation × cost
-    HIGH: { mul: [1.5, 2.1], scale: ['dmg', 'hp', 'heal', 'castleHeal', 'bounty', 'cap', 'perObstacle'], add: { range: 0.2, slow: 0.05, reveal: 0.3, rate: 0.01 }, cost: [1.25, 1.6] },
+    HIGH: { mul: [1.5, 2.1], scale: ['dmg', 'hp', 'heal', 'castleHeal', 'bounty', 'cap', 'resCap', 'perObstacle'], add: { range: 0.2, slow: 0.05, reveal: 0.3, rate: 0.01, resRate: 0.0025 }, cost: [1.25, 1.6] },
     // nombre de monstres d'une vague : BASE + PER × m + QUAD × m² ; intervalle entre deux apparitions (s)
     WAVES: { base: 5, per: 1, quad: 0.012, gap: 1, gapMin: 0.35, gapPer: 0.012, groupGap: 1.2, bossShare: 0.6 },
     ENRAGE: 300,            // au bout de 5 min de vague, les monstres restants s'énervent (×2, plus rien ne les bloque)
@@ -2158,9 +2159,10 @@
         }
       },
       banque: {
-        cat: 'richesse', name: 'Banque', icon: '🏦', plan: 2, zone: 'mine', desc: 'Après chaque vague, des intérêts sur l’or que tu gardes (plafonnés).',
+        cat: 'richesse', name: 'Banque', icon: '🏦', plan: 2, zone: 'mine', desc: 'Après chaque vague, des intérêts sur l’or que tu gardes, et un peu sur le bois et la pierre (plafonnés).',
         cost: [{ or: 120, pierre: 30 }, { or: 130, pierre: 40 }, { or: 180, pierre: 60, bois: 20 }],
-        lv: [{ rate: 0.05, cap: 30 }, { rate: 0.07, cap: 50 }, { rate: 0.09, cap: 80 }],
+        // rate / cap : intérêts sur l'or ; resRate / resCap : sur le bois et la pierre (chacun son plafond) — relevés après un retour joueur
+        lv: [{ rate: 0.06, cap: 40, resRate: 0.01, resCap: 10 }, { rate: 0.08, cap: 65, resRate: 0.015, resCap: 15 }, { rate: 0.1, cap: 100, resRate: 0.02, resCap: 25 }],
         specCost: { or: 240, pierre: 80 },
         specs: {
           coffre: { name: 'Coffre-fort', icon: '🔐', desc: 'Plafond des intérêts doublé', fx: { capMul: 2 } },
@@ -2222,7 +2224,7 @@
       blinde: { name: 'Blindé', icon: '🛡️', from: 5, hp: 56, spd: 0.85, armor: 0.45, leak: 4, gold: 7, atk: 7, desc: 'Armure : −45 % des dégâts physiques (la magie et les tirs perforants l’ignorent).' },
       volant: { name: 'Volant', icon: '🪽', from: 6, hp: 22, spd: 1.35, armor: 0, fly: true, leak: 2, gold: 5, atk: 0, desc: 'Vole droit vers la tour, au-dessus du chemin, des barricades et des soldats. Les catapultes ne le touchent pas.' },
       separateur: { name: 'Séparateur', icon: '🫧', from: 8, hp: 42, spd: 1.05, armor: 0, split: 2, leak: 2, gold: 5, atk: 4, desc: 'Se divise en 2 petits monstres à sa mort.' },
-      soigneur: { name: 'Soigneur', icon: '💚', from: 11, hp: 36, spd: 1.05, armor: 0, heal: 0.04, leak: 2, gold: 7, atk: 3, desc: 'Soigne les monstres proches (4 % de leurs PV toutes les 2 s).' },
+      soigneur: { name: 'Soigneur', icon: '💚', from: 11, hp: 36, spd: 1.05, armor: 0, heal: 0.04, leak: 2, gold: 7, atk: 3, desc: 'Soigne les monstres proches (4 % de leurs PV toutes les 2 s ; les soins ne se cumulent pas et un soigneur n’en soigne jamais un autre).' },
       camoufle: { name: 'Camouflé', icon: '👻', from: 13, hp: 28, spd: 1.45, armor: 0, stealth: true, leak: 3, gold: 6, atk: 4, desc: 'Invisible : seuls un phare (dans sa zone) ou la tour principale le révèlent.' }
     },
     // petits monstres nés d'un séparateur : part des PV max du parent, vitesse ×1,25
