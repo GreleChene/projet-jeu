@@ -204,7 +204,7 @@ test('bastion (serveur) : prix en Grêlons, zones dans l’ordre, actions renvoy
   assert.throws(() => bastion.applyOps(u, 2, [['b', 'archers', -1, 0]], T), /hors de la carte/);
   bastion.launch(u, T); BS.launch(page);
   assert.throws(() => bastion.ability(u, ['pluie', 3, 3, 999999], T + 1000), /refusée/, 'instant impossible');
-  assert.ok(u.cheat.log.some((l) => l.kind === 'bastion'));
+  assert.ok(u.cheat.log.some((l) => l.kind === 'bastion' && /trop tard/.test(l.detail)));
   while (page.phase === 'wave') BS.step(page);
   const r1 = bastion.endWave(u, { now: T + 1000 });
   assert.ok(r1.wait > 0, 'trop tôt : attendre');
@@ -374,4 +374,21 @@ test('bastion : soin d’urgence (or, coût croissant), glaçons du mode infini,
   assert.match(msg, /arrêtée/);
   assert.strictEqual(xp, 300); assert.strictEqual(v.gold, 50); assert.strictEqual(v.bastion.run, null);
   assert.strictEqual(bastion.legacyCheck(u, () => {}), null, 'une partie sur la nouvelle carte continue');
+});
+
+test('bastion (serveur) : capacités spammées pendant une longue vague — plafond selon la recharge, jamais d’alerte pour un joueur honnête', () => {
+  const u = user(500), T = 1e12;
+  const run = bastion.start(u, 'champ', { now: T, rnd: () => 0.25 });
+  bastion.launch(u, T);
+  const cd = Math.round(BS.abilCd(run.G, 'soin') / B.TICK);
+  // 150 soins à chaque fin de recharge (vague de mode infini de plus de 8 min) : tous acceptés, aucune alerte
+  for (let i = 0; i < 150; i++) bastion.ability(u, ['soin', 0, 0, i * cd], T + 900e3);
+  assert.strictEqual(run.abil.length, 150);
+  assert.ok(!(u.cheat && u.cheat.log.length), 'aucune alerte');
+  // une de plus que la recharge ne le permet : refusée, message clair
+  assert.throws(() => bastion.ability(u, ['soin', 0, 0, 149 * cd + 1], T + 900e3), /refusée/);
+  assert.match(u.cheat.log.at(-1).detail, /Soin d’urgence : plus d’utilisations que sa recharge ne le permet/);
+  // dans le désordre : message clair
+  assert.throws(() => bastion.ability(u, ['pluie', 3, 3, 10], T + 900e3), /refusée/);
+  assert.match(u.cheat.log.at(-1).detail, /plus ancienne que la précédente/);
 });

@@ -139,8 +139,15 @@ function ability(u, a, now = Date.now()) {
   if (!Array.isArray(a) || !B.ABILITIES[a[0]] || ![a[1], a[2], a[3]].every(Number.isInteger)) fail('Capacité invalide');
   const last = run.abil.length ? run.abil[run.abil.length - 1][3] : 0;
   const maxTick = Math.ceil((((now - run.launchAt) / 1000) * MAX_SPEED + 3) / B.TICK);
-  if (a[3] < last || a[3] > maxTick || run.abil.length >= 60) { AC.flag(u, 'bastion', `capacité à un instant impossible (${a[3]} > ${maxTick})`, now); fail('Capacité refusée'); }
-  run.abil.push([String(a[0]), a[1], a[2], a[3]]);
+  // plafond propre à chaque capacité : autant d'utilisations que sa recharge (Forge comprise) le permet depuis le début de la vague
+  // (un joueur honnête ne peut pas le dépasser, même en spammant ; le rejeu refuse de toute façon une capacité en recharge)
+  const id = String(a[0]), cdTicks = Math.max(1, Math.round(BS.abilCd(run.G, id) / B.TICK));
+  const uses = run.abil.reduce((n, x) => n + (x[0] === id), 0), cap = Math.floor(Math.max(0, a[3]) / cdTicks) + 1;
+  const why = a[3] < last ? `capacité plus ancienne que la précédente (instant ${a[3]} < ${last})`
+    : a[3] > maxTick ? `capacité trop tard pour le temps écoulé (instant ${a[3]} > ${maxTick})`
+      : uses >= cap ? `${B.ABILITIES[id].name} : plus d’utilisations que sa recharge ne le permet (${uses + 1} > ${cap})` : null;
+  if (why) { AC.flag(u, 'bastion', why, now); fail('Capacité refusée'); }
+  run.abil.push([id, a[1], a[2], a[3]]);
   run.next = null;
   return run;
 }
