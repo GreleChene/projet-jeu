@@ -211,7 +211,8 @@ test('bastion (serveur) : prix en Grêlons, zones dans l’ordre, actions renvoy
   const r2 = bastion.endWave(u, { now: T + 600e3, grantXp: grant });
   assert.ok(r2.ok);
   assert.deepStrictEqual(run.G, page, 'le serveur trouve le même résultat que la page');
-  assert.strictEqual(run.xp, GD.bastionXp('champ', 1));
+  assert.strictEqual(run.xp, Math.round(GD.bastionXp('champ', 1) * GD.SOLO_XP), 'XP des modes solo ×0,5');
+  assert.strictEqual(GD.SOLO_XP, 0.5);
 });
 
 test('bastion (serveur) : remboursement à la manche 30, plans de la zone et œuf aux gardiens, victoire (zone suivante), mode infini, fin de partie', () => {
@@ -391,4 +392,18 @@ test('bastion (serveur) : capacités spammées pendant une longue vague — plaf
   // dans le désordre : message clair
   assert.throws(() => bastion.ability(u, ['pluie', 3, 3, 10], T + 900e3), /refusée/);
   assert.match(u.cheat.log.at(-1).detail, /plus ancienne que la précédente/);
+});
+
+test('bastion (serveur) : XP ×0,5 seulement pour les parties lancées après le changement (une partie en cours garde son taux)', () => {
+  for (const old of [false, true]) {
+    const u = user(200), T = 1e12;
+    const run = bastion.start(u, 'champ', { now: T, rnd: () => 0.25 });
+    if (old) delete run.xpMul; // partie commencée avant : pas de taux enregistré
+    const ops = spotsNearPath(run.G).slice(0, 2).map(([c, r]) => ['b', 'archers', c, r]);
+    bastion.applyOps(u, 0, ops, T);
+    bastion.launch(u, T);
+    assert.ok(bastion.endWave(u, { now: T + 600e3, grantXp: grant }).ok);
+    assert.notStrictEqual(run.G.phase, 'over', 'manche 1 gagnée');
+    assert.strictEqual(run.xp, old ? GD.bastionXp('champ', 1) : Math.round(GD.bastionXp('champ', 1) / 2));
+  }
 });

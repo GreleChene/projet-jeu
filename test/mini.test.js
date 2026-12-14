@@ -182,7 +182,10 @@ test('mini-jeux : « Rentrer » avec le seau / la charrette termine l’expédit
   assert.deepStrictEqual([1, 7, 13, 31, 80].map(X.startMobs), [3, 4, 5, 8, 8], 'plus nombreux en profondeur (8 au plus)');
   assert.deepStrictEqual([1, 13, 80].map(X.reinfAfter), [20, 24, 30], 'renforts un peu plus tard en profondeur');
   assert.throws(() => mini.act(u, { action: 'home' }, { now: T0 + 1e9 }), /Élimine d’abord/, 'pas de retour tant que les monstres de la salle vivent');
+  const xp0 = run.xp, mobXp = R.mobs.reduce((a, m) => a + X.mobAt(R, m.i).xp, 0);
+  assert.strictEqual(run.xpMul, 0.5, 'XP des modes solo ×0,5, figée au lancement');
   mini.act(u, { action: 'sync', report: { k: R.mobs.map((m) => m.i) } }, { now: T0 + 1e9 + 120e3 });
+  assert.ok(Math.abs(run.xp - xp0 - mobXp * 0.5) < 1e-9, 'moitié de l’XP des monstres');
   run.xp = 50;
   mini.act(u, { action: 'home' }, { now: T0 + 1e9 + 120e3, grantXp: (p, n) => { xp = n; return 0; } });
   assert.ok(run.over && !run.over.dead);

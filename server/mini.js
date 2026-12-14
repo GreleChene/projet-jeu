@@ -145,7 +145,7 @@ function start(u, mode, gear, opts = {}) {
     gen: D ? { bounty: 0, jackpot: 0, fortune: 0 } : { bounty: m.up['bounty_' + mode] || 0, jackpot: m.up['jackpot_' + mode] || 0, fortune: m.up['fortune_' + mode] || 0 },
     hp: st.hp, max: st.hp, baseMax: st.hp, dmg: st.dmg, crit: st.crit, armor: st.armor, shield: st.shield, speed: st.speed, haste: st.haste, stamina: st.stamina,
     buff: { dmg: 0, hp: 0, crit: 0 }, potions: MINI.POTIONS + (up.potion || 0),
-    xp: 0, kills: 0, grelons: 0, log: [],
+    xp: 0, xpMul: GD.SOLO_XP, kills: 0, grelons: 0, log: [], // xpMul : taux d'XP figé au lancement
     bag: [], cart: { items: [], back: 0, skin: M.cart }, sent: { res: {}, tro: {} },
     pets: D ? [] : pets.forRun(u)
   };
@@ -225,7 +225,7 @@ function applyReport(u, run, rep, rnd = Math.random, now = Date.now()) {
     const need = L.contact + Math.max(c.t0 + c.mob.max / L.dps, (sumHp + c.mob.max) / (L.dps * L.aoe));
     if (need > elapsed + GRACE) { refused++; continue; } // refusé pour l'instant (la page le renverra)
     sumHp += c.mob.max;
-    cur.killed.push(c.i); run.kills++; run.xp += c.mob.xp;
+    cur.killed.push(c.i); run.kills++; run.xp += c.mob.xp * (run.xpMul ?? 1); // partie d'avant : ×1
     ach.add(u, 'miniKills'); if (c.mob.boss) ach.add(u, 'guardians'); else if (c.mob.elite) ach.add(u, 'elites');
   }
   if (bad) AC.flag(u, 'rapport', `${bad} monstre(s) inexistant(s), salle ${run.room}`, now);
@@ -364,6 +364,7 @@ function finish(u, m, run, dead, grantXp, now = Date.now()) {
   // succès : expéditions, ressources et butins mis à l'abri, chutes
   ach.add(u, 'expeditions'); if (dead) ach.add(u, 'miniDeaths');
   ach.add(u, 'banked', Object.values(banked.res).reduce((a, n) => a + n, 0)); ach.add(u, 'trophies', Object.values(banked.tro).reduce((a, n) => a + n, 0));
+  run.xp = Math.round(run.xp);
   const levels = grantXp ? grantXp(u, run.xp) || 0 : 0;
   if (!run.daily) m.best[run.mode] = Math.max(m.best[run.mode] || 0, run.room); // le défi du jour ne compte pas pour les records
   const petUps = pets.afterRun(u, run);

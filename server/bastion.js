@@ -95,7 +95,7 @@ function start(u, zone, opts = {}) {
   const DR = D ? GD.dailyBastionRules(D) : null;
   // améliorations de la méta-progression : figées pour toute la partie (jamais au défi du jour, le même pour tous)
   const G = D ? BS.newGame(zone, seed, DR.plans, DR.rules) : BS.newGame(zone, seed, S.unlocked, null, S.meta);
-  S.run = { v: 2, zone, price, G, nops: 0, abil: [], launchAt: 0, startedAt: now, xp: 0, runes: 0, found: [], eggs: 0, refunded: false, log: [], over: null, next: null };
+  S.run = { v: 2, zone, price, G, nops: 0, abil: [], launchAt: 0, startedAt: now, xp: 0, xpMul: GD.SOLO_XP, runes: 0, found: [], eggs: 0, refunded: false, log: [], over: null, next: null };
   if (D) {
     S.run.daily = D.day; S.run.refunded = true; // rien à rembourser
     daily.started(u, 'bastion', D.day, now);
@@ -180,7 +180,7 @@ function afterWave(u, S, run, opts = {}) {
   const G = run.G, rnd = opts.rnd || Math.random, now = opts.now || Date.now();
   if (G.phase === 'over') { finish(u, S, run, 'lost', opts); return; }
   const w = G.wave, Z = B.ZONES[run.zone];
-  run.xp += GD.bastionXp(run.zone, w);
+  run.xp += Math.round(GD.bastionXp(run.zone, w) * (run.xpMul ?? 1)); // taux figé au lancement (partie d'avant : ×1)
   if (run.daily) { // défi du jour : seulement l'XP et le score
     dailyRecord(u, run, false, now);
     if (G.phase === 'won') log(run, `Manche ${B.WIN_WAVE} survécue : défi réussi ! Continue en mode infini pour monter au classement.`);
