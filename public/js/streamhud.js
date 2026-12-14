@@ -13,7 +13,11 @@
   if (!socket) return;
 
   let me = null, live = null, open = true, busy = false, sig = '';
-  try { open = localStorage.getItem('streamHud') !== 'ferme'; } catch (e) { /* stockage indisponible */ }
+  // petit écran (téléphone, petite fenêtre) : le panneau démarre replié, sauf si le joueur l'a déjà ouvert
+  const SMALL = 900;
+  let saved = null;
+  try { saved = localStorage.getItem('streamHud'); } catch (e) { /* stockage indisponible */ }
+  open = saved ? saved !== 'ferme' : window.innerWidth >= SMALL;
 
   // petit utilitaire de création d'éléments (texte toujours en texte)
   function el(tag, attrs, ...kids) {
@@ -66,7 +70,16 @@
       b('nord', 'N', 'n'), b('ouest', 'O', 'o'), b('libre', '✦', 'c'), b('est', 'E', 'e'), b('sud', 'S', 's'));
   }
 
-  function render(force) {
+  // colonne réservée à droite tant que le panneau est ouvert : la scène du stream se redimensionne à côté (stream.js, fit)
+  function reserve() {
+    const w = me && open && root.isConnected ? Math.ceil(root.getBoundingClientRect().width) + 24 : 0;
+    if (w === (window.StreamReserve || 0)) return;
+    window.StreamReserve = w;
+    if (window.StreamFit) window.StreamFit();
+  }
+  window.addEventListener('resize', reserve);
+  function render(force) { paint(force); reserve(); }
+  function paint(force) {
     if (!me) { root.remove(); return; }
     if (!root.isConnected) document.body.append(root);
     const r = live && live.run, h = live && live.hero, v = live && live.vote;

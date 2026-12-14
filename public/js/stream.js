@@ -19,11 +19,16 @@
   const SQ = GD.BOSS_PHASE.SQUASH; // formes posées au sol (attaques annoncées des boss) : hauteur écrasée
 
   /* ----------------------------- mise à l'échelle ----------------------------- */
+  // la scène tient dans la fenêtre, moins la colonne réservée à droite au panneau « Mon héros » quand il est ouvert
+  // (window.StreamReserve, posé par streamhud.js) : plus rien du stream ne passe sous le panneau
   function fit() {
-    const k = Math.min(window.innerWidth / WORLD.W, window.innerHeight / WORLD.H);
+    const R = Math.max(0, Math.min(window.innerWidth * 0.5, window.StreamReserve || 0));
+    const k = Math.min((window.innerWidth - R) / WORLD.W, window.innerHeight / WORLD.H);
     cv.style.width = WORLD.W * k + 'px';
     cv.style.height = WORLD.H * k + 'px';
+    cv.style.right = R + 'px';
   }
+  window.StreamFit = fit;
   window.addEventListener('resize', fit);
   fit();
   // point de l'écran → coordonnées de la carte (dézoom compris) : visée du contrôle manuel (streamhud.js)
