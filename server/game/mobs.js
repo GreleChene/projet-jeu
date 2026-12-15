@@ -145,7 +145,8 @@ module.exports = {
       if (m.hp <= 0) continue;
       const d = MOBS[m.type];
       m.attackAnim -= dt;
-      const speedMul = this.tickStatus(m, dt, (n) => this.damageMob(m, n, m.lastHitBy, { dot: true }));
+      // dégâts sur la durée : au dernier frappeur, sauf le venin, qui reste à l'alchimiste qui l'a posé (s'il est toujours en jeu)
+      const speedMul = this.tickStatus(m, dt, (n, kind, by) => this.damageMob(m, n, by && this.heroes.get(by.id) === by ? by : m.lastHitBy, { dot: true }));
       if (m.hp <= 0) continue;
 
       if (d.aura) {

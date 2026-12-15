@@ -50,3 +50,20 @@ test('invocations : marque de l’aigle à +50 %, PV des invocations plafonnés 
   const st = GD.computeStats({ cls: 'dompteur', gear, attrs: {}, skills: {} });
   assert.strictEqual(st.mods.summonHp, 0.6);
 });
+
+test('alchimiste : son venin lui est compté, même si un autre héros frappe le monstre ensuite', () => {
+  const g = makeGame();
+  const alch = g.addBot({ cls: 'alchimiste', level: 30, noGear: true });
+  const other = g.addBot({ cls: 'chevalier', level: 30, noGear: true });
+  g.startRun(1);
+  g.mobs = [];
+  const m = g.spawnMob('gobelin', 100, 100, {});
+  m.hp = m.maxHp = 1e6;
+  g.addVenom(m, alch, 5);
+  g.damageMob(m, 1, other, {}); // l'autre héros frappe en dernier
+  assert.strictEqual(m.lastHitBy, other);
+  const before = alch.runDmg || 0, otherBefore = other.runDmg || 0;
+  g.updateMobs(0.5); // la vraie boucle des monstres : le venin coule
+  assert.ok((alch.runDmg || 0) > before, 'le venin compte pour l’alchimiste');
+  assert.strictEqual(other.runDmg || 0, otherBefore, 'rien pour le dernier frappeur');
+});

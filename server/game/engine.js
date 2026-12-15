@@ -1376,7 +1376,8 @@ class Game {
     if (!c || m.hp <= 0) return;
     const mods = h.mods || {};
     const prev = m.status.venom && m.status.venom.t > 0 ? m.status.venom.n : 0;
-    m.status.venom = { n: Math.min(c.max + (mods.venomMax || 0), prev + n), dps: h.dmg * c.pct * (1 + (mods.venomMul || 0)), t: c.dur, boss: c.boss };
+    // by : le venin compte pour l'alchimiste (MVP, éliminations), même si un autre héros frappe le monstre ensuite
+    m.status.venom = { n: Math.min(c.max + (mods.venomMax || 0), prev + n), dps: h.dmg * c.pct * (1 + (mods.venomMul || 0)), t: c.dur, boss: c.boss, by: h };
     m.lastHitBy = h;
   }
 
@@ -1405,7 +1406,7 @@ class Game {
     if (s.poison) { s.poison.t -= dt; dmgFn(s.poison.dps * dt, 'poison'); if (s.poison.t <= 0) delete s.poison; }
     if (s.burn) { s.burn.t -= dt; dmgFn(s.burn.dps * dt, 'burn'); if (s.burn.t <= 0) delete s.burn; }
     // venin de l'alchimiste : doses cumulées, renforcé contre les boss
-    if (s.venom) { s.venom.t -= dt; dmgFn(s.venom.n * s.venom.dps * (u.boss ? s.venom.boss : 1) * dt, 'poison'); if (s.venom.t <= 0) delete s.venom; }
+    if (s.venom) { s.venom.t -= dt; dmgFn(s.venom.n * s.venom.dps * (u.boss ? s.venom.boss : 1) * dt, 'poison', s.venom.by); if (s.venom.t <= 0) delete s.venom; }
     for (const k of ['mark', 'acid', 'blind', 'charm']) if (s[k]) { s[k].t -= dt; if (s[k].t <= 0) delete s[k]; }
     return speed;
   }
