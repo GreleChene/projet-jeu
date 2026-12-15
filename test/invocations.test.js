@@ -67,3 +67,53 @@ test('alchimiste : son venin lui est compté, même si un autre héros frappe le
   assert.ok((alch.runDmg || 0) > before, 'le venin compte pour l’alchimiste');
   assert.strictEqual(other.runDmg || 0, otherBefore, 'rien pour le dernier frappeur');
 });
+
+test('enchanteresse : l’ultime charme les 6 monstres les plus proches, un élite à 5 % seulement', () => {
+  const g = makeGame();
+  const h = g.addBot({ cls: 'enchanteresse', level: 30, noGear: true });
+  g.startRun(1);
+  g.mobs = []; g.allies = [];
+  h.x = 500; h.y = 500;
+  // 8 monstres en ligne : les plus loin ont le plus de PV (avant, l'ultime prenait les plus gros)
+  const mobs = [];
+  for (let i = 0; i < 8; i++) { const m = g.spawnMob('gobelin', h.x + 30 + i * 30, h.y, {}); m.hp = m.maxHp = 100 + i * 1000; mobs.push(m); }
+  const elite = g.spawnMob('gobelin', h.x - 20, h.y, { elite: true }); // le plus proche de tous
+  const c = GD.CLASSES.enchanteresse;
+  assert.strictEqual(c.ultElite, 0.05);
+  const rnd = Math.random;
+  try {
+    Math.random = () => 0.5; // l'élite résiste
+    g.mobHash.build(g.mobs);
+    g.useUlt(h, c);
+    const charmed = g.allies.filter((a) => a.charmed).map((a) => a.charmed.mob);
+    assert.deepStrictEqual(charmed, mobs.slice(0, 6), 'les 6 plus proches, hors élite');
+    assert.ok(g.mobs.includes(elite), 'l’élite reste ennemi');
+    // l'élite est envoûté avec un tirage sous 5 %
+    g.mobs = [elite]; g.allies = [];
+    g.mobHash.build(g.mobs);
+    Math.random = () => 0.01;
+    g.useUlt(h, c);
+    assert.strictEqual(g.allies.filter((a) => a.charmed && a.charmed.mob === elite).length, 1);
+  } finally { Math.random = rnd; }
+});
+
+test('enchanteresse : les PV restants d’un monstre envoûté lui sont comptés à la fin du charme', () => {
+  const g = makeGame();
+  const h = g.addBot({ cls: 'enchanteresse', level: 30, noGear: true });
+  g.startRun(1);
+  g.mobs = []; g.allies = [];
+  const m = g.spawnMob('gobelin', h.x + 40, h.y, {});
+  m.hp = m.maxHp = 5000;
+  g.mobHash.build(g.mobs);
+  g.useUlt(h, GD.CLASSES.enchanteresse);
+  const a = g.allies.find((x) => x.charmed);
+  assert.ok(a);
+  a.hp = 3000; // il a pris des coups pendant le charme
+  const before = h.runDmg || 0, kills = h.runKills || 0;
+  a.charmed.t = 0.01;
+  g.mobs = [];
+  g.updateAllies(0.05);
+  assert.strictEqual((h.runDmg || 0) - before, 3000);
+  assert.strictEqual((h.runKills || 0) - kills, 1);
+  assert.strictEqual(a.hp, 0);
+});
