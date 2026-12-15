@@ -141,7 +141,7 @@
   // au-delà de SUMMON_CAP créatures (compétence d'après-ultime, set du Maître-bête), les plus récentes frappent à 50 %
   const SUMMON_OVER_MUL = 0.5;
   // une invocation toutes les SUMMON_EVERY s jusqu'au quota ; SUMMON_RESPAWN s après la mort d'une invocation
-  const SUMMON_EVERY = 10, SUMMON_RESPAWN = 10; // réapparition doublée (5 → 10 s) avec le nerf des invocateurs
+  const SUMMON_EVERY = 20, SUMMON_RESPAWN = 10; // doublés avec le nerf des invocateurs (10 → 20 s, 5 → 10 s)
   // Arbre d'initiation (avant le choix de classe) : une compétence liée à chaque classe.
   // En choisissant sa classe, les points des autres initiations sont rendus.
   const INITIATION = {
