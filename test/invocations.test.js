@@ -1,0 +1,52 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const Game = require('../server/game/engine');
+const GD = require('../shared/constants');
+
+function makeGame() {
+  const db = { data: { settings: {} }, markDirty() {}, userById() { return null; }, syncAttrPoints() {}, gearOf() { return {}; } };
+  const io = { to: () => ({ emit() {} }), sockets: { sockets: new Map() } };
+  return new Game(db, io);
+}
+
+test('invocations : au-delà de la 6e créature, les plus récentes frappent à 50 %', () => {
+  const g = makeGame();
+  const h = g.addBot({ cls: 'dompteur', level: 60, noGear: true });
+  g.startRun(1);
+  g.allies = [];
+  const m = { nid: 9999, type: 'gobelin', hp: 1e9, maxHp: 1e9, x: h.x + 5, y: h.y, size: 10, status: {} };
+  g.mobs = [m];
+  for (let i = 0; i < 8; i++) {
+    const a = g.spawnAlly(h, 'ally_wolf', h.x, h.y);
+    a.x = m.x; a.y = m.y; a.pow = 1; a.retargetT = 1;
+  }
+  const hits = [];
+  g.damageMob = (t, n) => { hits.push(n); return false; };
+  for (const a of g.allies) { a.target = m; a.atkT = 0; }
+  h.buffs.beast = 0; h.buffs.raptor = 0;
+  g.updateAllies(0.01);
+  assert.strictEqual(hits.length, 8);
+  for (let i = 0; i < 6; i++) assert.ok(Math.abs(hits[i] - hits[0]) < 1e-9, 'les 6 premières frappent pareil');
+  for (let i = 6; i < 8; i++) assert.ok(Math.abs(hits[i] - hits[0] * GD.SUMMON_OVER_MUL) < 1e-9, 'les suivantes frappent à 50 %');
+  // la plus ancienne meurt : une des « en trop » reprend toute sa force
+  g.allies[0].hp = 0;
+  g.allies = g.allies.filter((a) => a.hp > 0);
+  hits.length = 0;
+  for (const a of g.allies) a.atkT = 0;
+  g.updateAllies(0.01);
+  assert.strictEqual(hits.filter((n) => n < hits[0] - 1e-9).length, 1);
+});
+
+test('invocations : marque de l’aigle à +50 %, PV des invocations plafonnés à 60 %', () => {
+  assert.strictEqual(GD.MOBS.ally_eagle.marks.v, 0.5);
+  assert.strictEqual(GD.AFFIXES.summonHp.cap, 0.6);
+  // set complet du Maître-bête (+20 %) et effets secondaires « PV des invocations » : plafond commun
+  const gear = {};
+  for (const s of GD.SLOTS) {
+    const t = Object.keys(GD.TEMPLATES).find((k) => GD.TEMPLATES[k].slot === s && GD.TEMPLATES[k].set === 'maitrebete');
+    if (t) gear[s] = { t, r: 5, a: [['summonHp', 0.3]] };
+  }
+  const st = GD.computeStats({ cls: 'dompteur', gear, attrs: {}, skills: {} });
+  assert.strictEqual(st.mods.summonHp, 0.6);
+});

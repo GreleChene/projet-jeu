@@ -126,18 +126,20 @@
   };
   // Invocations débloquées par les nœuds de l'arbre (6 au plus, 9 avec la compétence d'après-ultime)
   const SUMMONS = {
-    rat: { name: 'Rats', icon: '🐀', role: 'frappe à 60 % des dégâts du héros et empoisonne 2 s' },
-    wolf: { name: 'Loups', icon: '🐺', role: 'frappe à 100 % des dégâts du héros, 1,5 fois plus vite que lui' },
-    bear: { name: 'Ours', icon: '🐻', role: 'frappe à 200 % des dégâts du héros, à 0,9× sa vitesse' },
-    pigeon: { name: 'Pigeons', icon: '🕊️', role: 'frappe à 50 % des dégâts du héros, 1,5 fois plus vite que lui' },
-    eagle: { name: 'Aigle', icon: '🪶', role: 'marque un ennemi toutes les 5 s : +100 % de dégâts reçus pendant 3 s' },
-    falcon: { name: 'Faucons', icon: '🦅', role: 'frappe à 150 % des dégâts du héros' },
-    slime: { name: 'Slimes', icon: '🟢', role: '300 % des PV du héros, frappe à 75 % de ses dégâts et ralentit 2 s' },
-    zombie: { name: 'Zombies', icon: '🧟', role: '90 % des PV du héros, frappe à 110 % de ses dégâts' },
-    skelarcher: { name: 'Squelettes archers', icon: '🏹', role: 'tire 1,1 fois plus vite que le héros, 1,2 fois ses chances de critique' }
+    rat: { name: 'Rats', icon: '🐀', role: 'frappe à 45 % des dégâts du héros et empoisonne 2 s' },
+    wolf: { name: 'Loups', icon: '🐺', role: 'frappe à 75 % des dégâts du héros, 1,5 fois plus vite que lui' },
+    bear: { name: 'Ours', icon: '🐻', role: 'frappe à 150 % des dégâts du héros, à 0,9× sa vitesse' },
+    pigeon: { name: 'Pigeons', icon: '🕊️', role: 'frappe à 40 % des dégâts du héros, 1,5 fois plus vite que lui' },
+    eagle: { name: 'Aigle', icon: '🪶', role: 'marque un ennemi toutes les 5 s : +50 % de dégâts reçus pendant 3 s' },
+    falcon: { name: 'Faucons', icon: '🦅', role: 'frappe à 110 % des dégâts du héros' },
+    slime: { name: 'Slimes', icon: '🟢', role: '300 % des PV du héros, frappe à 55 % de ses dégâts et ralentit 2 s' },
+    zombie: { name: 'Zombies', icon: '🧟', role: '90 % des PV du héros, frappe à 80 % de ses dégâts' },
+    skelarcher: { name: 'Squelettes archers', icon: '🏹', role: 'frappe à 75 % des dégâts du héros, tire 1,1 fois plus vite que lui, 1,2 fois ses chances de critique' }
   };
   // 1 créature au rang 1 du nœud, une 2e au rang SUMMON_SECOND_RANK
   const SUMMON_CAP = 6, SUMMON_CAP_MAX = 9, SUMMON_RANK_POWER = 0.2, SUMMON_SECOND_RANK = 3;
+  // au-delà de SUMMON_CAP créatures (compétence d'après-ultime, set du Maître-bête), les plus récentes frappent à 50 %
+  const SUMMON_OVER_MUL = 0.5;
   // une invocation toutes les SUMMON_EVERY s jusqu'au quota ; SUMMON_RESPAWN s après la mort d'une invocation
   const SUMMON_EVERY = 10, SUMMON_RESPAWN = 5;
   // Arbre d'initiation (avant le choix de classe) : une compétence liée à chaque classe.
@@ -202,7 +204,7 @@
     if (c.onHit && c.onHit.burn) out.push(`Ses projectiles brûlent : ${pct(c.onHit.burn)} de ses dégâts par seconde pendant ${sec(c.onHit.dur)}`);
     if (c.healer) out.push('Toutes les 3 s, soigne l’allié le plus blessé (10 % de ses PV max + 120 % des dégâts du héros)');
     if (c.summons) out.push(`Invocation : ${Object.entries(c.summons).map(([k, n]) => `${n} ${(SUMMONS[k] || { name: k }).name.toLowerCase().replace(/s$/, '')} ${(SUMMONS[k] || {}).icon || ''}`).join(', ')} à ses côtés`);
-    if (c.pets) out.push(`Invocations débloquées dans l’arbre : ${c.pets.map((k) => `${SUMMONS[k].icon} ${SUMMONS[k].name}`).join(', ')} (${SUMMON_CAP} au plus, ${SUMMON_CAP_MAX} après l’ultime)`);
+    if (c.pets) out.push(`Invocations débloquées dans l’arbre : ${c.pets.map((k) => `${SUMMONS[k].icon} ${SUMMONS[k].name}`).join(', ')} (${SUMMON_CAP} au plus, ${SUMMON_CAP_MAX} après l’ultime ; au-delà de ${SUMMON_CAP}, les suivantes frappent à ${Math.round(SUMMON_OVER_MUL * 100)} %)`);
     if (c.traps) out.push(`Pose un piège à mâchoires toutes les ${sec(c.traps.every)} (${c.traps.max} au plus) : immobilise ${sec(c.traps.root)} et inflige ${pct(c.traps.mult)} des dégâts`);
     if (c.stealth) out.push(`Devient invisible ${sec(c.stealth.dur)} toutes les ${sec(c.stealth.every)}`);
     if (c.venom) out.push(`Ses fioles empoisonnent : jusqu’à ${c.venom.max} doses, ${pct(c.venom.pct)} des dégâts par dose et par seconde pendant ${sec(c.venom.dur)} ; +${pct(c.venom.boss - 1)} contre les boss`);
@@ -227,7 +229,7 @@
     const S = SUMMONS[n.summon];
     return [`Invocation : ${S.name} ${S.icon}`, ...summonEffects(n.summon).map((l) => `• ${l}`),
       `Rang 1 : 1 créature · rang ${SUMMON_SECOND_RANK} : 2 créatures · +${Math.round(SUMMON_RANK_POWER * 100)} % de PV et de dégâts par rang`,
-      `Une invocation toutes les ${SUMMON_EVERY} s (${SUMMON_RESPAWN} s après une mort) · ${SUMMON_CAP} invocations au plus (${SUMMON_CAP_MAX} après l’ultime)`].join('\n');
+      `Une invocation toutes les ${SUMMON_EVERY} s (${SUMMON_RESPAWN} s après une mort) · ${SUMMON_CAP} invocations au plus (${SUMMON_CAP_MAX} après l’ultime ; au-delà de ${SUMMON_CAP}, les plus récentes frappent à ${Math.round(SUMMON_OVER_MUL * 100)} %)`].join('\n');
   }
   // Branche (spécialisation) déjà entamée : les autres branches sont alors bloquées
   // Arbre : le centre (Paysan), une branche par classe (initiation), une sous-branche par spécialisation.
@@ -645,7 +647,7 @@
     range: { name: 'Portée', of: 'de l’œil lointain', base: 0.05, cap: 0.35 },
     harvest: { name: 'Récolte', of: 'du cueilleur', base: 0.1, cap: 1.5 },
     ult: { name: 'Charge de l’ultime', of: 'de l’éveil', base: 0.06 },
-    summonHp: { name: 'PV des invocations', of: 'du dompteur', base: 0.1, cap: 1.5 },
+    summonHp: { name: 'PV des invocations', of: 'du dompteur', base: 0.1, cap: 0.6 },
     crit: { name: 'Critique', of: 'de précision', base: 0.015 },
     atkspd: { name: 'Vitesse d’attaque', of: 'de célérité', base: 0.03 }
   };
@@ -684,7 +686,7 @@
     stealthDur: (v) => `+${fmtNum(v)} s d’invisibilité`,
     auraPow: (v) => `+${Math.round(v * 100)} % de puissance de l’aura`,
     charmDur: (v) => `+${fmtNum(v)} s de charme`,
-    summonCap: (v) => `+${v} invocation${v > 1 ? 's' : ''} au maximum (jusqu’à 9)`,
+    summonCap: (v) => `+${v} invocation${v > 1 ? 's' : ''} au maximum (jusqu’à 9 ; au-delà de 6, à 50 % des dégâts)`,
     ultDmg: (v) => `+${Math.round(v * 100)} % de puissance de l’ultime`,
     ultArea: (v) => `+${Math.round(v * 100)} % de zone de l’ultime`,
     ultDur: (v) => `+${fmtNum(v)} s de durée de l’ultime`,
@@ -1135,16 +1137,16 @@
     geant_magma: { name: 'Géant de magma', boss: 2, shape: 'elemental', color: '#ff5a1a', hp: 5000, dmg: 140, speed: 30, range: 80, cd: 2, size: 90, aura: { burn: 8, radius: 160 }, xp: 4000, gold: 1200, abilities: [{ type: 'slam', cd: 6, radius: 280, dmg: 1.4, burn: 14 }, { type: 'volley', cd: 7, count: 22, proj: 'fire', dmg: 0.5 }, { type: 'summon', cd: 10, mob: 'elementaire', count: 2 }], p2: { name: 'Fissures de lave', speed: 1.1, cd: 0.85, add: [{ type: 'cross', cd: 7, len: 520, w: 40, dmg: 1.2, el: 'fire', burn: 12 }, { type: 'rain', cd: 8, n: 5, r: 90, dmg: 1, el: 'fire', burn: 10 }] } },
 
     // Invocations alliées (dessinées avec le même style)
-    ally_wolf: { name: 'Loup', ally: true, shape: 'wolf', color: '#9a8a74', hp: 0.6, dmg: 1.0, atkMul: 1.5, speed: 115, range: 22, cd: 0.8, size: 12 },
-    ally_bear: { name: 'Ours', ally: true, shape: 'boar', color: '#6b4a2e', hp: 1.6, dmg: 2.0, atkMul: 0.9, speed: 75, range: 30, cd: 1.3, size: 18 },
+    ally_wolf: { name: 'Loup', ally: true, shape: 'wolf', color: '#9a8a74', hp: 0.6, dmg: 0.75, atkMul: 1.5, speed: 115, range: 22, cd: 0.8, size: 12 },
+    ally_bear: { name: 'Ours', ally: true, shape: 'boar', color: '#6b4a2e', hp: 1.6, dmg: 1.5, atkMul: 0.9, speed: 75, range: 30, cd: 1.3, size: 18 },
     ally_skeleton: { name: 'Squelette', ally: true, shape: 'skeleton', color: '#e8e2cf', hp: 0.5, dmg: 0.5, speed: 85, range: 24, cd: 1, size: 12 },
-    ally_rat: { name: 'Rat', ally: true, shape: 'rat', color: '#7d7684', hp: 0.25, dmg: 0.6, speed: 125, range: 18, cd: 0.9, size: 9, poison: { pct: 0.2, dur: 2 } },
-    ally_slime: { name: 'Slime', ally: true, shape: 'slime', color: '#58c84a', hp: 3.0, dmg: 0.75, speed: 60, range: 22, cd: 1.1, size: 12, onHit: { slow: 0.3, dur: 2 } },
-    ally_zombie: { name: 'Zombie', ally: true, shape: 'zombie', color: '#7a9a5a', hp: 0.9, dmg: 1.1, speed: 50, range: 26, cd: 1.3, size: 15 },
-    ally_falcon: { name: 'Faucon', ally: true, flying: true, shape: 'bird', color: '#9a6a3e', hp: 0.45, dmg: 1.5, speed: 175, range: 20, cd: 1.0, size: 10 },
-    ally_pigeon: { name: 'Pigeon', ally: true, flying: true, shape: 'bird', color: '#9aa3b0', hp: 0.25, dmg: 0.5, atkMul: 1.5, speed: 165, range: 18, cd: 0.8, size: 8 },
-    ally_eagle: { name: 'Aigle', ally: true, flying: true, shape: 'bird', color: '#4a3220', hp: 0.7, dmg: 1.0, speed: 150, range: 24, cd: 1.2, size: 13, marks: { every: 5, v: 1.0, dur: 3 } },
-    ally_skelarcher: { name: 'Squelette archer', ally: true, ranged: true, shape: 'skeleton', color: '#e8e2cf', hp: 0.5, dmg: 1.0, atkMul: 1.1, critMul: 1.2, speed: 80, range: 230, cd: 1.4, size: 12 }
+    ally_rat: { name: 'Rat', ally: true, shape: 'rat', color: '#7d7684', hp: 0.25, dmg: 0.45, speed: 125, range: 18, cd: 0.9, size: 9, poison: { pct: 0.15, dur: 2 } },
+    ally_slime: { name: 'Slime', ally: true, shape: 'slime', color: '#58c84a', hp: 3.0, dmg: 0.55, speed: 60, range: 22, cd: 1.1, size: 12, onHit: { slow: 0.3, dur: 2 } },
+    ally_zombie: { name: 'Zombie', ally: true, shape: 'zombie', color: '#7a9a5a', hp: 0.9, dmg: 0.8, speed: 50, range: 26, cd: 1.3, size: 15 },
+    ally_falcon: { name: 'Faucon', ally: true, flying: true, shape: 'bird', color: '#9a6a3e', hp: 0.45, dmg: 1.1, speed: 175, range: 20, cd: 1.0, size: 10 },
+    ally_pigeon: { name: 'Pigeon', ally: true, flying: true, shape: 'bird', color: '#9aa3b0', hp: 0.25, dmg: 0.4, atkMul: 1.5, speed: 165, range: 18, cd: 0.8, size: 8 },
+    ally_eagle: { name: 'Aigle', ally: true, flying: true, shape: 'bird', color: '#4a3220', hp: 0.7, dmg: 0.75, speed: 150, range: 24, cd: 1.2, size: 13, marks: { every: 5, v: 0.5, dur: 3 } },
+    ally_skelarcher: { name: 'Squelette archer', ally: true, ranged: true, shape: 'skeleton', color: '#e8e2cf', hp: 0.5, dmg: 0.75, atkMul: 1.1, critMul: 1.2, speed: 80, range: 230, cd: 1.4, size: 12 }
   };
   const MOB_IDS = Object.keys(MOBS);
 
@@ -2724,5 +2726,5 @@
     r.egg ? `${r.egg} œuf${r.egg > 1 ? 's' : ''} mystère` : '', r.petEgg ? `${r.petEgg} œuf${r.petEgg > 1 ? 's' : ''} de familier` : '',
     r.energy ? `${r.energy} énergie ⚡` : ''].filter(Boolean).join(' + ');
 
-  return { COMBO, COMBOS, COMBO_IDS, comboOf, combosFor, TWISTS, TWIST_IDS, isTwist, pickTwist, MVP, BETS, QUESTS, questDef, DAILY, dailyDef, dailyMod, dailyRule, dailyWave, dailyBastionRules, parisDay, parisWeek, dayNum, dayOfNum, msToParisMidnight, msToParisMonday, seededRand, BASTION, bastionPrice, bastionRefund, bastionMetaCost, bastionMetaVal, bastionMetaText, bastionRunes, bastionCost, bastionCostText, bastionXp, SOLO_XP, bastionPlanZone, bastionPlanName, bastionPlanKeys, ACH_CATS, ACHIEVEMENTS, COLLECTION_SIZE, achRewardText, bastionBossCap, miniCostText, isTrophyCost, miniGrelons, WARDROBE, wardrobeItem, wardrobeSeason, wardrobeCount, wardrobeCos, miniRoomInfo, miniToolLvl, miniHarvestCap, miniWeapon, miniSkill, miniSkillPeak, miniWeaponUnlocked, miniArmory, miniUnlockText, miniStockOf, miniCanPay, PETS, petPower, petMaxHp, petStage, petName, petSprite, petFxText, MINI, miniStats, miniUpgradeCost, miniUpgradeIds, miniJackpotMul, miniDecor, RESOURCES, RES_IDS, TOWER_RES, HARVEST, upgradeResCost, canPay, costText, TOWER_SPECS, WALLS, passiveLines, summonEffects, SUMMON_EVERY, SUMMON_RESPAWN, SUMMON_SECOND_RANK, POST_ULT, SUMMONS, SUMMON_CAP, SUMMON_CAP_MAX, SUMMON_RANK_POWER, requiredRank, summonRanks, summonText, ultUnlocked, SKILL_MODS, bonusText, isConsumable, setSize, BUILDING_VARIANTS, MODES, DIFFICULTIES, equivalentWave, eraFor, HOUSE_RESPEC_REFUND, houseSpent, HOUSE_UPGRADES, HOUSE_SPECIALS, houseCost, houseOf, houseHp, houseHeal, houseSpecial, placeBuilding, SKILLS, SKILL_TREE, INITIATION, startedBranch, SKILL_MAX_RANK, skillsOfFamily, skillPoints, skillBonus, BUILDINGS, buildingPos, BALANCE, NET, WORLD, PALETTE, CLASSES, BASE_CLASSES, CLASS_IDS, specsOf, PROGRESSION, ATTRIBUTES, ATTR_IDS, emptyAttrs, computeStats, familyOf, SLOTS, SLOT_NAMES, RARITIES, rarMark, rollRarity, GLACONS, recycleValue, SETS, TEMPLATES, STAT_NAMES, canUse, itemStats, itemName, gearFor, setBonuses, itemLook, WEAPON_METAL, SET_SLOTS, SET_JEWELS, SHARDS, TRASH, GUIDE, FORGE, forgeCost, forgeShardsSpent, recycleShards, FUSION, BOSS_LOOT, STAT_WEIGHT, SLOT_BUDGET, AFFIXES, AFFIX_COUNT, JEWEL_AFFIX_COUNT, JEWEL_AFFIX_MUL, rollAffixes, itemAffixes, lineMul, forgeLines, itemPower, setTemplates, rollBossItem, BOSS_PHASE, AI_OPTIONS, DEFAULT_AI, CONTROL, harvestPrio, sectorOf, AUTO_EVERY, autoSlots, nextAutoSlot, hhmm, CHAT, LOOK_OPTIONS, DEFAULT_LOOK, randomLook, sanitizeLook, MOBS, MOB_IDS, BOSS_WAVES, UPGRADES, ERAS, eraOfWave };
+  return { COMBO, COMBOS, COMBO_IDS, comboOf, combosFor, TWISTS, TWIST_IDS, isTwist, pickTwist, MVP, BETS, QUESTS, questDef, DAILY, dailyDef, dailyMod, dailyRule, dailyWave, dailyBastionRules, parisDay, parisWeek, dayNum, dayOfNum, msToParisMidnight, msToParisMonday, seededRand, BASTION, bastionPrice, bastionRefund, bastionMetaCost, bastionMetaVal, bastionMetaText, bastionRunes, bastionCost, bastionCostText, bastionXp, SOLO_XP, bastionPlanZone, bastionPlanName, bastionPlanKeys, ACH_CATS, ACHIEVEMENTS, COLLECTION_SIZE, achRewardText, bastionBossCap, miniCostText, isTrophyCost, miniGrelons, WARDROBE, wardrobeItem, wardrobeSeason, wardrobeCount, wardrobeCos, miniRoomInfo, miniToolLvl, miniHarvestCap, miniWeapon, miniSkill, miniSkillPeak, miniWeaponUnlocked, miniArmory, miniUnlockText, miniStockOf, miniCanPay, PETS, petPower, petMaxHp, petStage, petName, petSprite, petFxText, MINI, miniStats, miniUpgradeCost, miniUpgradeIds, miniJackpotMul, miniDecor, RESOURCES, RES_IDS, TOWER_RES, HARVEST, upgradeResCost, canPay, costText, TOWER_SPECS, WALLS, passiveLines, summonEffects, SUMMON_EVERY, SUMMON_RESPAWN, SUMMON_SECOND_RANK, POST_ULT, SUMMONS, SUMMON_CAP, SUMMON_CAP_MAX, SUMMON_OVER_MUL, SUMMON_RANK_POWER, requiredRank, summonRanks, summonText, ultUnlocked, SKILL_MODS, bonusText, isConsumable, setSize, BUILDING_VARIANTS, MODES, DIFFICULTIES, equivalentWave, eraFor, HOUSE_RESPEC_REFUND, houseSpent, HOUSE_UPGRADES, HOUSE_SPECIALS, houseCost, houseOf, houseHp, houseHeal, houseSpecial, placeBuilding, SKILLS, SKILL_TREE, INITIATION, startedBranch, SKILL_MAX_RANK, skillsOfFamily, skillPoints, skillBonus, BUILDINGS, buildingPos, BALANCE, NET, WORLD, PALETTE, CLASSES, BASE_CLASSES, CLASS_IDS, specsOf, PROGRESSION, ATTRIBUTES, ATTR_IDS, emptyAttrs, computeStats, familyOf, SLOTS, SLOT_NAMES, RARITIES, rarMark, rollRarity, GLACONS, recycleValue, SETS, TEMPLATES, STAT_NAMES, canUse, itemStats, itemName, gearFor, setBonuses, itemLook, WEAPON_METAL, SET_SLOTS, SET_JEWELS, SHARDS, TRASH, GUIDE, FORGE, forgeCost, forgeShardsSpent, recycleShards, FUSION, BOSS_LOOT, STAT_WEIGHT, SLOT_BUDGET, AFFIXES, AFFIX_COUNT, JEWEL_AFFIX_COUNT, JEWEL_AFFIX_MUL, rollAffixes, itemAffixes, lineMul, forgeLines, itemPower, setTemplates, rollBossItem, BOSS_PHASE, AI_OPTIONS, DEFAULT_AI, CONTROL, harvestPrio, sectorOf, AUTO_EVERY, autoSlots, nextAutoSlot, hhmm, CHAT, LOOK_OPTIONS, DEFAULT_LOOK, randomLook, sanitizeLook, MOBS, MOB_IDS, BOSS_WAVES, UPGRADES, ERAS, eraOfWave };
 });

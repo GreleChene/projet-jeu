@@ -629,6 +629,15 @@ module.exports = {
   },
 
   updateAllies(dt) {
+    // au-delà de SUMMON_CAP créatures par héros, les plus récentes frappent moins fort (SUMMON_OVER_MUL) :
+    // this.allies est dans l'ordre d'apparition, les plus anciennes gardent toute leur force
+    const count = new Map();
+    for (const a of this.allies) {
+      if (a.hp <= 0 || a.charmed) continue;
+      const n = (count.get(a.ownerId) || 0) + 1;
+      count.set(a.ownerId, n);
+      a.over = n > GD.SUMMON_CAP;
+    }
     for (const a of this.allies) {
       if (a.hp <= 0) continue;
       const o = this.heroes.get(a.ownerId);
@@ -672,7 +681,7 @@ module.exports = {
           a.atkT = a.cd;
           a.attackAnim = 0.2;
           a.facing = Math.atan2(t.y - a.y, t.x - a.x);
-          const dmg = a.charmed ? a.power : o.dmg * MOBS[a.type].dmg * (o.buffs.beast > 0 ? 1.5 + md(o, 'ultDmg') : 1) * (raptor ? 1.5 : 1) * (o.summonMult || 1) * (a.pow || 1);
+          const dmg = a.charmed ? a.power : o.dmg * MOBS[a.type].dmg * (o.buffs.beast > 0 ? 1.5 + md(o, 'ultDmg') : 1) * (raptor ? 1.5 : 1) * (o.summonMult || 1) * (a.pow || 1) * (a.over ? GD.SUMMON_OVER_MUL : 1);
           const ad = MOBS[a.type];
           const crit = !a.charmed && ad.critMul && Math.random() < Math.min(0.9, (o.crit || 0) * ad.critMul);
           const hit = dmg * (crit ? 2 : 1);
