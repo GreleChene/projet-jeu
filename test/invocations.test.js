@@ -68,7 +68,7 @@ test('alchimiste : son venin lui est compté, même si un autre héros frappe le
   assert.strictEqual(other.runDmg || 0, otherBefore, 'rien pour le dernier frappeur');
 });
 
-test('enchanteresse : l’ultime charme les 6 monstres les plus proches, sans limite de rayon', () => {
+test('enchanteresse : l’ultime charme les 4 monstres les plus proches, sans limite de rayon', () => {
   const g = makeGame();
   const h = g.addBot({ cls: 'enchanteresse', level: 30, noGear: true });
   g.startRun(1);
@@ -84,8 +84,9 @@ test('enchanteresse : l’ultime charme les 6 monstres les plus proches, sans li
   g.mobHash.build(g.mobs);
   g.useUlt(h, GD.CLASSES.enchanteresse);
   const charmed = g.allies.filter((a) => a.charmed).map((a) => a.charmed.mob);
-  assert.deepStrictEqual(charmed, mobs.slice(0, 6), 'les 6 plus proches, même loin');
-  assert.deepStrictEqual(g.mobs, mobs.slice(6), 'les 2 plus loin restent ennemis');
+  assert.strictEqual(GD.CLASSES.enchanteresse.ultN, 4);
+  assert.deepStrictEqual(charmed, mobs.slice(0, 4), 'les 4 plus proches, même loin');
+  assert.deepStrictEqual(g.mobs, mobs.slice(4), 'les plus loin restent ennemis');
 });
 
 test('enchanteresse : les PV restants d’un monstre envoûté lui sont comptés à la fin du charme', () => {

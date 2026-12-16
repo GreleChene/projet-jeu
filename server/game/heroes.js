@@ -749,10 +749,10 @@ module.exports = {
         return asap ? n >= 1 : n >= 5 || (!!t && t.boss && U.dist(h, t) < 300) || (emergency && n >= 1);
       }
       case 'enchant': {
-        // l'ultime prend les 6 monstres les plus proches, où qu'ils soient
+        // l'ultime prend les c.ultN monstres les plus proches, où qu'ils soient
         const near = this.mobsInRadius(h.x, h.y, 320);
         const n = this.mobs.filter((m) => m.hp > 0 && !m.boss).length;
-        return asap ? n >= 1 || near.length >= 1 : n >= 6 || near.some((m) => m.elite || m.boss);
+        return asap ? n >= 1 || near.length >= 1 : n >= (c.ultN || 6) || near.some((m) => m.elite || m.boss);
       }
       case 'frenzy': {
         const n = near(150);
@@ -873,10 +873,10 @@ module.exports = {
         break;
       }
       case 'enchant': {
-        // les boss proches (320) sont seulement étourdis ; les 6 monstres les plus proches sont charmés, sans limite de rayon
+        // les boss proches (320) sont seulement étourdis ; les c.ultN (4) monstres les plus proches sont charmés, sans limite de rayon
         for (const m of this.mobsInRadius(h.x, h.y, 320)) if (m.boss && m.hp > 0) { m.status.freeze = { t: 2.5 + UT * 0.5 }; this.fx(['text', Math.round(m.x), Math.round(m.y - m.size - 16), 'étourdi', '#ff7ad9']); }
         const d2 = (m) => (m.x - h.x) ** 2 + (m.y - h.y) ** 2;
-        const cand = this.mobs.filter((m) => m.hp > 0 && !m.boss).sort((a, b) => d2(a) - d2(b)).slice(0, 6 + UC);
+        const cand = this.mobs.filter((m) => m.hp > 0 && !m.boss).sort((a, b) => d2(a) - d2(b)).slice(0, (c.ultN || 6) + UC);
         for (const m of cand) {
           this.mobs = this.mobs.filter((x) => x !== m);
           this.allies.push({
