@@ -242,7 +242,15 @@ test('réglages : un ancien planning (heure de référence + toutes les N heures
   g.saveSettings();
   const g2 = new Game(db, { to: () => ({ emit() {} }), sockets: { sockets: new Map() } });
   assert.deepStrictEqual(g2.settings.autoPlan, [{ at: '20:00', mode: 'classic' }]);
-  assert.deepStrictEqual(g2.publicRunInfo().daily, { plan: [{ at: '20:00', mode: 'classic' }] });
+  // planning envoyé à la page (fenêtre de l'en-tête) : horaires, inscriptions par mode, modificateur de la prochaine
+  assert.deepStrictEqual(g2.publicRunInfo().daily, { plan: [{ at: '20:00', mode: 'classic' }], wait: { quick: 300, classic: 600 }, twistNext: false });
+  g2.settings.autoCount = 2; // twistEvery = 3 : la 3e partie automatique aura un modificateur
+  assert.strictEqual(g2.publicRunInfo().daily.twistNext, true);
+  // l'horaire du planning qui a lancé la partie est retenu (« en cours » dans la fenêtre), jamais pour une partie de l'admin
+  g2.startRun(1, { mode: 'classic', auto: true, slot: '20:00' });
+  assert.strictEqual(g2.publicRunInfo().slot, '20:00');
+  g2.startRun(1, { mode: 'classic', slot: '20:00' });
+  assert.strictEqual(g2.publicRunInfo().slot, null);
 });
 
 test('recrues : ne rendent pas la partie plus difficile ; gardiens des mini-jeux : jamais d’invocations en continu', () => {

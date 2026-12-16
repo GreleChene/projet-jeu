@@ -903,7 +903,7 @@ function dailyCheck(now = new Date()) {
   // partie rapide (préparation autoWait) ou classique de 100 manches (autoWaitClassic) ; au début de la 1re manche :
   // annulée sans joueur, sinon recrues en partie rapide seulement
   const wait = due.mode === 'classic' ? s.autoWaitClassic : s.autoWait;
-  game.startRun(1, { mode: due.mode, difficulty: 'normal', auto: true, prep: wait, join: wait, twist });
+  game.startRun(1, { mode: due.mode, difficulty: 'normal', auto: true, prep: wait, join: wait, twist, slot: GD.hhmm(due.t) });
   console.log(`Lancement automatique d’une partie ${due.mode === 'classic' ? 'classique (100 manches)' : 'rapide'} (${GD.hhmm(due.t)}, heure de Paris)${twist ? ` avec le modificateur ${GD.TWISTS[twist].name}` : ''}.`);
   return true;
 }

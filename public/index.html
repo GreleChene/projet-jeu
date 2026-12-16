@@ -52,12 +52,13 @@
       <span class="chip" id="hdrShards" title="Éclats de glace : obtenus en recyclant, ils servent à la forge"></span>
       <button class="chip chip-btn" id="hdrIce" title="Glaçons à faire fondre (onglet Équipement)"></button>
       <a class="chip hidden" id="hdrAdmin" href="/admin">🛠️ Admin</a>
-      <span class="chip hdr-plan" id="hdrPlan" title="Planning des batailles de défense de tour (heure de Paris)"></span>
+      <button class="chip chip-btn hdr-plan" id="hdrPlan" aria-haspopup="true" aria-expanded="false" title="Voir tous les horaires des batailles de défense de tour (heure de Paris)"></button>
       <button class="small hdr-bell" id="hdrBell" title="Notifications (achats, dons, butin, succès…)">🔔<span class="badge hidden" id="bellBadge"></span></button>
       <button class="small" id="hdrSettings" title="Affichage : taille du texte et thème">⚙️</button>
       <button class="small" id="hdrSound" title="Son : musique et bruitages (tout le site)">🔊</button>
       <div class="hdr-pop notif-pop hidden" id="notifPop"></div>
       <div class="hdr-pop settings-pop hidden" id="settingsPop"></div>
+      <div class="hdr-pop plan-pop hidden" id="planPop"></div>
     </header>
     <div class="wrap">
       <div class="lock-banner hidden" id="lockBanner">🔒 Ton héros est en bataille : sa classe, ses statistiques, ses compétences, son équipement et son habitation sont <b>figés jusqu’à la fin de la partie</b> (ces changements s’appliqueront à la prochaine bataille). L’<b>IA</b> et l’apparence restent modifiables en pleine bataille. Les récompenses (XP, Grêlons, glaçons) sont versées à la fin de la partie.</div>

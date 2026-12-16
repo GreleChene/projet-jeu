@@ -266,8 +266,8 @@
     if (s < 86400) return `il y a ${Math.floor(s / 3600)} h`;
     return `il y a ${Math.floor(s / 86400)} j`;
   };
-  function closePops(except) { $$('.hdr-pop').forEach((p) => { if (p !== except) p.classList.add('hidden'); }); }
-  document.addEventListener('click', (e) => { if (!e.target.isConnected) return; /* bouton redessiné pendant le clic */ if (!e.target.closest('.hdr-pop') && !e.target.closest('#hdrBell') && !e.target.closest('#hdrSettings')) closePops(); });
+  function closePops(except) { $$('.hdr-pop').forEach((p) => { if (p !== except) p.classList.add('hidden'); }); const pb = $('#hdrPlan'); if (pb && except !== $('#planPop')) pb.setAttribute('aria-expanded', 'false'); }
+  document.addEventListener('click', (e) => { if (!e.target.isConnected) return; /* bouton redessiné pendant le clic */ if (!e.target.closest('.hdr-pop') && !e.target.closest('#hdrBell') && !e.target.closest('#hdrSettings') && !e.target.closest('#hdrPlan')) closePops(); });
   function renderBell() {
     if (!me) return;
     const unread = (me.notifs || []).filter((n) => n.t > (me.notifSeen || 0)).length;
@@ -369,7 +369,66 @@
     chip.textContent = txt;
     const nx = $('#heroNext');
     if (nx) nx.textContent = txt;
+    planRun = r;
+    renderPlanPop();
   }
+
+  // Fenêtre du planning (clic sur la puce de l'en-tête) : tous les horaires du jour, la prochaine bataille mise en avant
+  let planRun = null, planSig = '';
+  const fmtHM = (t) => GD.hhmm(t).replace(':', ' h ').replace(' h 00', ' h');
+  const fmtWait = (min) => min >= 60 ? `${Math.floor(min / 60)} h${min % 60 ? ' ' + String(min % 60).padStart(2, '0') : ''}` : `${Math.max(1, min)} min`;
+  function renderPlanPop(force) {
+    const pop = $('#planPop');
+    if (!pop || pop.classList.contains('hidden')) return;
+    const r = planRun || {};
+    const D = r.daily && typeof r.daily === 'object' && Array.isArray(r.daily.plan) ? r.daily : null;
+    const [h, m] = PARIS_HM.format(new Date()).split(':').map(Number);
+    const now = h * 60 + m;
+    const busy = ['intermission', 'wave'].includes(r.phase);
+    // on ne redessine que si quelque chose a changé (les infos de partie arrivent très souvent)
+    const sig = JSON.stringify([D, now, busy, r.slot, r.canJoin]);
+    if (!force && sig === planSig) return;
+    planSig = sig;
+    const head = el('div', { class: 'row' }, el('b', {}, '🗓️ Planning des batailles'), el('span', { class: 'spacer' }), el('span', { class: 'tiny muted' }, 'heure de Paris'));
+    const slots = D ? GD.planSlots(D.plan) : [];
+    if (!slots.length) {
+      pop.replaceChildren(head, el('p', { class: 'small muted' }, 'Pas de lancement automatique pour l’instant : les batailles sont lancées par l’admin, surveille le stream.'));
+      return;
+    }
+    const next = GD.nextPlanSlot(D.plan, now), wait = D.wait || {};
+    const rows = slots.map((s) => {
+      const classic = s.mode === 'classic', M = GD.MODES[s.mode] || {};
+      const w = Math.round((classic ? wait.classic : wait.quick) / 60) || (classic ? 10 : 5);
+      const live = busy && r.slot === s.at;
+      const isNext = !live && next && next.at === s.t;
+      const past = !live && !isNext && s.t <= now;
+      let tag = null;
+      if (live) tag = el('span', { class: 'plan-tag live' }, r.canJoin ? '⚔️ Inscriptions ouvertes' : '⚔️ En cours');
+      else if (isNext) tag = el('span', { class: 'plan-tag next' }, `${next.tomorrow ? 'Demain' : 'Prochaine'} · dans ${fmtWait((s.t - now + 1440) % 1440 || 1440)}`);
+      else if (past) tag = el('span', { class: 'plan-tag' }, 'Passée');
+      return el('div', { class: 'plan-row' + (isNext || live ? ' next' : '') + (past ? ' past' : '') },
+        el('span', { class: 'plan-time' }, fmtHM(s.t)),
+        el('div', { class: 'plan-info' },
+          el('div', { class: 'row plan-head' }, el('b', {}, classic ? `🏰 Classique · ${M.waves || 100} manches` : '⚡ Partie rapide'), tag || ''),
+          el('div', { class: 'tiny muted' }, classic
+            ? `${w} min d’inscriptions, puis jusqu’à ≈ 1 h 15 de combat · sans recrues`
+            : `${w} min d’inscriptions, puis ≈ 20 min de combat · recrues jusqu’à 3 héros`),
+          isNext && D.twistNext ? el('div', { class: 'tiny plan-twist' }, '🎲 Avec un modificateur de partie surprise') : ''));
+    });
+    const go = el('button', { class: 'small primary', type: 'button', onclick: () => { pop.classList.add('hidden'); $('#hdrPlan').setAttribute('aria-expanded', 'false'); $('#tabs [data-tab="battle"]').click(); } }, '⚔️ Aller à la bataille');
+    pop.replaceChildren(head, ...rows,
+      el('p', { class: 'tiny muted plan-foot' }, 'Inscris-toi pendant les inscriptions depuis l’onglet ⚔️ Bataille, le stream ou !join sur le tchat Twitch. Sans aucun joueur au début de la 1re manche, la partie est annulée.'),
+      el('div', { class: 'row' }, el('span', { class: 'spacer' }), go));
+  }
+  $('#hdrPlan').addEventListener('click', () => {
+    const pop = $('#planPop');
+    closePops(pop);
+    pop.classList.toggle('hidden');
+    $('#hdrPlan').setAttribute('aria-expanded', String(!pop.classList.contains('hidden')));
+    renderPlanPop(true);
+  });
+  // l'heure avance même sans nouvelles infos de partie : « dans 2 h 15 », « passée »…
+  setInterval(() => renderPlanPop(), 20e3);
 
   let lastVoteSig = '';
   function renderLive() {
@@ -1846,7 +1905,7 @@
         el('p', {}, 'Quand tu rejoins une bataille, la classe, les statistiques, les compétences, l’équipement et l’habitation de ton héros sont figés jusqu’à la fin de la partie (l’apparence et l’IA restent modifiables). Toutes les récompenses de la partie (XP, Grêlons, glaçons) sont versées à la fin de la partie, ou quand ton héros la quitte.'),
         el('p', {}, 'Ton héros se bat tout seul grâce à son IA. Toi, tu choisis sa classe, ses statistiques, son équipement et son comportement depuis ce site, et tu votes avec l’équipe.'),
         el('p', {}, 'IA : posture, cible prioritaire, usage de l’ultime, esquive des attaques de boss (toujours, seulement si blessé, ou jamais) et côté à garder (toute la carte, ou « Garder le nord / le sud / l’est / l’ouest » : ton héros se poste dans ce quart de la carte et n’y chasse que les monstres de ce côté, sauf pour se défendre). Tu peux la changer à tout moment, même en pleine bataille (onglet 🧠 IA, « IA en direct » dans l’onglet Bataille, ou le panneau « 🎮 Mon héros » de la vue du stream, où tu peux aussi voter).'),
-        el('p', {}, 'Des batailles se lancent automatiquement à heures fixes (le planning est affiché en haut de la page) : des batailles rapides (35 manches, 5 minutes pour s’inscrire) et une bataille classique de 100 manches le soir (10 minutes pour s’inscrire). Sans aucun inscrit, la bataille est annulée ; en bataille rapide, à moins de 3 héros, des recrues (au quart du niveau du joueur le plus faible, sans armure) complètent l’équipe ; jamais de recrue en bataille classique. Après une défaite ou une victoire, l’écran de fin reste affiché 5 minutes, puis on attend la bataille suivante.'),
+        el('p', {}, 'Des batailles se lancent automatiquement à heures fixes (le planning est affiché en haut de la page : clique dessus pour voir tous les horaires) : des batailles rapides (35 manches, 5 minutes pour s’inscrire) et une bataille classique de 100 manches le soir (10 minutes pour s’inscrire). Sans aucun inscrit, la bataille est annulée ; en bataille rapide, à moins de 3 héros, des recrues (au quart du niveau du joueur le plus faible, sans armure) complètent l’équipe ; jamais de recrue en bataille classique. Après une défaite ou une victoire, l’écran de fin reste affiché 5 minutes, puis on attend la bataille suivante.'),
         el('p', {}, '🏛️ La salle du Conseil est le tchat du site (aussi affiché dans l’onglet Bataille pour discuter pendant la partie) : sois courtois, l’admin peut supprimer les messages et rendre muet. Clique sur un pseudo (salle du Conseil, classements) pour ouvrir la fiche du joueur : son héros, son titre, ses records, ses succès les plus rares et son familier.')),
       sec('⚡ Modes et difficultés', ul([
         `Classique : ${GD.MODES.classic.waves} manches.`,

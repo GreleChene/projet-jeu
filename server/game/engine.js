@@ -226,6 +226,7 @@ class Game {
     this.phase = 'intermission';
     // partie automatique : préparation et inscriptions plus longues, recrues ou annulation au début de la 1re manche
     this.run.auto = !!opts.auto;
+    this.run.slot = opts.auto && typeof opts.slot === 'string' ? opts.slot : null; // horaire du planning qui l'a lancée (« HH:MM »)
     this.run.timer = Math.max(5, opts.prep || this.settings.prepTime);
     this.paused = false;
     this.openJoin(opts.join !== undefined ? opts.join : this.settings.joinWindow);
@@ -1634,6 +1635,16 @@ class Game {
     }
   }
 
+  // planning des lancements automatiques, pour l'en-tête de la page joueur (fenêtre « Planning des batailles »)
+  planInfo() {
+    const s = this.settings, every = Number(s.twistEvery) || 0;
+    return {
+      plan: GD.sanitizePlan(s.autoPlan),
+      wait: { quick: Number(s.autoWait) || 0, classic: Number(s.autoWaitClassic) || 0 },
+      twistNext: every > 0 && ((s.autoCount || 0) + 1) % every === 0
+    };
+  }
+
   publicRunInfo() {
     const r = this.run;
     return {
@@ -1643,8 +1654,9 @@ class Game {
       canJoin: this.canJoin(), joinEndsAt: Number.isFinite(r.joinUntil) ? r.joinUntil : null,
       voting: !!r.vote, nextVote: this.nextVoteWave(), voteEvery: this.voteEvery(),
       pact: r.pactActive ? 'active' : r.pactNext ? 'next' : null, era: GD.eraFor(r.mode, Math.max(1, r.wave)).name, ...this.modeInfo(),
-      // lancements automatiques (heure de Paris) : planning [{ at: 'HH:MM', mode }]
-      daily: this.settings.dailyStart ? { plan: GD.sanitizePlan(this.settings.autoPlan) } : null,
+      // lancements automatiques (heure de Paris) : planning [{ at: 'HH:MM', mode }], inscriptions (s) par mode,
+      // et si la prochaine partie automatique aura un modificateur (une sur twistEvery, lequel reste une surprise)
+      daily: this.settings.dailyStart ? this.planInfo() : null, slot: r.slot || null,
       endsIn: (this.phase === 'gameover' || this.phase === 'victory') && r.endAt ? Math.max(0, Math.ceil((r.endAt - Date.now()) / 1000)) : null
     };
   }

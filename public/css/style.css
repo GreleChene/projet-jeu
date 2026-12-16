@@ -998,3 +998,21 @@ html[data-cb="1"] :is(.slot, .inv-item, .col-piece, .fz-slot, .reveal, .pet-card
 html[data-cb="1"] .item-chip[data-rk]::before { padding: 0 4px; margin-right: 4px; }
 /* application installée (plein écran) : laisser la place à l'encoche et à la barre d'état du téléphone */
 html.standalone body { padding-top: env(safe-area-inset-top); padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+
+/* ===== Planning des batailles : puce cliquable de l'en-tête + fenêtre de tous les horaires ===== */
+header.top .chip-btn.hdr-plan { color: var(--gold); font-weight: 700; font-size: .9rem; padding: 4px 12px; }
+header.top .chip-btn.hdr-plan::after { content: ' ▾'; opacity: .75; }
+header.top .chip-btn.hdr-plan:hover, header.top .chip-btn.hdr-plan[aria-expanded="true"] { filter: brightness(1.15); box-shadow: inset 0 0 0 1.5px var(--gold); }
+@media (max-width: 760px) { header.top .chip-btn.hdr-plan { font-size: .78rem; padding: 3px 9px; } }
+.plan-pop { width: min(420px, calc(100vw - 24px)); }
+.plan-row { display: flex; gap: 10px; align-items: flex-start; padding: 8px 6px; border-bottom: 1px solid var(--border); }
+.plan-row.next { border-left: 3px solid var(--gold); padding-left: 8px; background: rgba(242,193,78,.1); }
+.plan-row.past { opacity: .55; }
+.plan-time { font-weight: 800; font-size: 1.05rem; min-width: 3.8em; color: var(--gold); }
+.plan-info { flex: 1 1 auto; display: flex; flex-direction: column; gap: 2px; }
+.plan-head { gap: 6px; flex-wrap: wrap; }
+.plan-tag { font-size: .72rem; font-weight: 700; border: 1.5px solid var(--outline); border-radius: 999px; padding: 1px 8px; background: var(--panel2); }
+.plan-tag.next { color: var(--gold); }
+.plan-tag.live { color: var(--ok); }
+.plan-twist { color: var(--gold); }
+.plan-foot { margin: 8px 0 6px; }
