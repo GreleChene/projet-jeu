@@ -621,12 +621,10 @@ module.exports = {
   },
 
   endCharm(a) {
-    // les PV qui restaient au monstre envoûté comptent comme dégâts de l'enchanteresse (MVP, moments forts, paris)
-    const o = this.heroes.get(a.ownerId);
-    if (o && a.hp > 0) this.credit(o, 'dmg', a.hp);
     a.hp = 0;
     const m = a.charmed.mob;
     m.x = a.x; m.y = a.y; m.hp = 0;
+    const o = this.heroes.get(a.ownerId);
     this.onMobDeath(m, o || null);
   },
 
@@ -749,8 +747,10 @@ module.exports = {
         return asap ? n >= 1 : n >= 5 || (!!t && t.boss && U.dist(h, t) < 300) || (emergency && n >= 1);
       }
       case 'enchant': {
-        const cand = this.mobsInRadius(h.x, h.y, 320);
-        return asap ? cand.length >= 1 : cand.length >= 6 || cand.some((m) => m.boss);
+        // l'ultime prend les 6 monstres les plus proches, où qu'ils soient
+        const near = this.mobsInRadius(h.x, h.y, 320);
+        const n = this.mobs.filter((m) => m.hp > 0 && !m.boss).length;
+        return asap ? n >= 1 || near.length >= 1 : n >= 6 || near.some((m) => m.elite || m.boss);
       }
       case 'frenzy': {
         const n = near(150);
@@ -871,16 +871,10 @@ module.exports = {
         break;
       }
       case 'enchant': {
-        // les boss touchés sont seulement étourdis ; les 6 monstres les plus proches sont charmés,
-        // un élite seulement une fois sur 20 (c.ultElite) : sinon il résiste et le suivant est pris
-        const near = this.mobsInRadius(h.x, h.y, 320).filter((m) => m.hp > 0);
-        for (const m of near) if (m.boss) { m.status.freeze = { t: 2.5 + UT * 0.5 }; this.fx(['text', Math.round(m.x), Math.round(m.y - m.size - 16), 'étourdi', '#ff7ad9']); }
-        const cand = [];
-        for (const m of near.filter((x) => !x.boss).sort((a, b) => U.dist(h, a) - U.dist(h, b))) {
-          if (cand.length >= 6 + UC) break;
-          if (m.elite && !(Math.random() < (c.ultElite || 0))) { this.fx(['text', Math.round(m.x), Math.round(m.y - m.size - 16), 'résiste', '#ff7ad9']); continue; }
-          cand.push(m);
-        }
+        // les boss proches (320) sont seulement étourdis ; les 6 monstres les plus proches sont charmés, sans limite de rayon
+        for (const m of this.mobsInRadius(h.x, h.y, 320)) if (m.boss && m.hp > 0) { m.status.freeze = { t: 2.5 + UT * 0.5 }; this.fx(['text', Math.round(m.x), Math.round(m.y - m.size - 16), 'étourdi', '#ff7ad9']); }
+        const d2 = (m) => (m.x - h.x) ** 2 + (m.y - h.y) ** 2;
+        const cand = this.mobs.filter((m) => m.hp > 0 && !m.boss).sort((a, b) => d2(a) - d2(b)).slice(0, 6 + UC);
         for (const m of cand) {
           this.mobs = this.mobs.filter((x) => x !== m);
           this.allies.push({
