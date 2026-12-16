@@ -828,23 +828,34 @@
   /* ------------------------------------------------------------------ */
   /* Lancements automatiques de la défense de tour                       */
   /* ------------------------------------------------------------------ */
-  // intervalles possibles (heures) : un diviseur de 24 pour que les horaires restent les mêmes chaque jour
-  const AUTO_EVERY = [1, 2, 3, 4, 6, 8, 12, 24];
-  // horaires de la journée (en minutes depuis minuit, heure de Paris), à partir de l'heure de référence « HH:MM »
-  function autoSlots(at, every) {
-    const m = /^(\d\d):(\d\d)$/.exec(at || '');
-    if (!m) return [];
-    const step = (AUTO_EVERY.includes(Number(every)) ? Number(every) : 24) * 60, base = (Number(m[1]) * 60 + Number(m[2])) % step;
-    const out = [];
-    for (let t = base; t < 1440; t += step) out.push(t);
-    return out;
+  // planning (heure de Paris) : liste d'horaires, chacun avec son mode (MODES : rapide ou classique de 100 manches).
+  // Par défaut (planning B, choix du propriétaire) : rapides à 14 h, 17 h et 23 h, classique à 21 h.
+  const AUTO_PLAN = [{ at: '14:00', mode: 'quick' }, { at: '17:00', mode: 'quick' }, { at: '21:00', mode: 'classic' }, { at: '23:00', mode: 'quick' }];
+  const AUTO_PLAN_MAX = 24;
+  // planning nettoyé : horaires « HH:MM » valides, mode connu, un seul lancement par horaire, dans l'ordre de la journée
+  function sanitizePlan(list) {
+    const seen = new Map();
+    for (const x of Array.isArray(list) ? list : []) {
+      const at = x && String(x.at || '');
+      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(at)) continue;
+      seen.set(at, { at, mode: x.mode === 'classic' ? 'classic' : 'quick' });
+    }
+    return [...seen.values()].sort((a, b) => (a.at < b.at ? -1 : 1)).slice(0, AUTO_PLAN_MAX);
   }
-  // prochain horaire à partir de « minutes » (minutes depuis minuit) : { at: minutes, tomorrow }
-  function nextAutoSlot(at, every, minutes) {
-    const slots = autoSlots(at, every);
+  // horaires en minutes depuis minuit : [{ t, at, mode }]
+  function planSlots(plan) { return sanitizePlan(plan).map((x) => ({ t: Number(x.at.slice(0, 2)) * 60 + Number(x.at.slice(3)), at: x.at, mode: x.mode })); }
+  // prochain horaire à partir de « minutes » (minutes depuis minuit) : { at: minutes, mode, tomorrow }
+  function nextPlanSlot(plan, minutes) {
+    const slots = planSlots(plan);
     if (!slots.length) return null;
-    const t = slots.find((x) => x > minutes);
-    return t === undefined ? { at: slots[0], tomorrow: true } : { at: t, tomorrow: false };
+    const s = slots.find((x) => x.t > minutes);
+    return s ? { at: s.t, mode: s.mode, tomorrow: false } : { at: slots[0].t, mode: slots[0].mode, tomorrow: true };
+  }
+  // horaire à lancer maintenant : le plus récent (éventuellement la veille) s'il date de moins de « window » minutes → { t, mode, late }
+  function dueAutoSlot(plan, minutes, window = 30) {
+    let best = null;
+    for (const s of planSlots(plan)) { const late = (minutes - s.t + 1440) % 1440; if (!best || late < best.late) best = { t: s.t, mode: s.mode, late }; }
+    return best && best.late <= window ? best : null;
   }
   const hhmm = (t) => `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
 
@@ -2726,5 +2737,5 @@
     r.egg ? `${r.egg} œuf${r.egg > 1 ? 's' : ''} mystère` : '', r.petEgg ? `${r.petEgg} œuf${r.petEgg > 1 ? 's' : ''} de familier` : '',
     r.energy ? `${r.energy} énergie ⚡` : ''].filter(Boolean).join(' + ');
 
-  return { COMBO, COMBOS, COMBO_IDS, comboOf, combosFor, TWISTS, TWIST_IDS, isTwist, pickTwist, MVP, BETS, QUESTS, questDef, DAILY, dailyDef, dailyMod, dailyRule, dailyWave, dailyBastionRules, parisDay, parisWeek, dayNum, dayOfNum, msToParisMidnight, msToParisMonday, seededRand, BASTION, bastionPrice, bastionRefund, bastionMetaCost, bastionMetaVal, bastionMetaText, bastionRunes, bastionCost, bastionCostText, bastionXp, SOLO_XP, bastionPlanZone, bastionPlanName, bastionPlanKeys, ACH_CATS, ACHIEVEMENTS, COLLECTION_SIZE, achRewardText, bastionBossCap, miniCostText, isTrophyCost, miniGrelons, WARDROBE, wardrobeItem, wardrobeSeason, wardrobeCount, wardrobeCos, miniRoomInfo, miniToolLvl, miniHarvestCap, miniWeapon, miniSkill, miniSkillPeak, miniWeaponUnlocked, miniArmory, miniUnlockText, miniStockOf, miniCanPay, PETS, petPower, petMaxHp, petStage, petName, petSprite, petFxText, MINI, miniStats, miniUpgradeCost, miniUpgradeIds, miniJackpotMul, miniDecor, RESOURCES, RES_IDS, TOWER_RES, HARVEST, upgradeResCost, canPay, costText, TOWER_SPECS, WALLS, passiveLines, summonEffects, SUMMON_EVERY, SUMMON_RESPAWN, SUMMON_SECOND_RANK, POST_ULT, SUMMONS, SUMMON_CAP, SUMMON_CAP_MAX, SUMMON_OVER_MUL, SUMMON_RANK_POWER, requiredRank, summonRanks, summonText, ultUnlocked, SKILL_MODS, bonusText, isConsumable, setSize, BUILDING_VARIANTS, MODES, DIFFICULTIES, equivalentWave, eraFor, HOUSE_RESPEC_REFUND, houseSpent, HOUSE_UPGRADES, HOUSE_SPECIALS, houseCost, houseOf, houseHp, houseHeal, houseSpecial, placeBuilding, SKILLS, SKILL_TREE, INITIATION, startedBranch, SKILL_MAX_RANK, skillsOfFamily, skillPoints, skillBonus, BUILDINGS, buildingPos, BALANCE, NET, WORLD, PALETTE, CLASSES, BASE_CLASSES, CLASS_IDS, specsOf, PROGRESSION, ATTRIBUTES, ATTR_IDS, emptyAttrs, computeStats, familyOf, SLOTS, SLOT_NAMES, RARITIES, rarMark, rollRarity, GLACONS, recycleValue, SETS, TEMPLATES, STAT_NAMES, canUse, itemStats, itemName, gearFor, setBonuses, itemLook, WEAPON_METAL, SET_SLOTS, SET_JEWELS, SHARDS, TRASH, GUIDE, FORGE, forgeCost, forgeShardsSpent, recycleShards, FUSION, BOSS_LOOT, STAT_WEIGHT, SLOT_BUDGET, AFFIXES, AFFIX_COUNT, JEWEL_AFFIX_COUNT, JEWEL_AFFIX_MUL, rollAffixes, itemAffixes, lineMul, forgeLines, itemPower, setTemplates, rollBossItem, BOSS_PHASE, AI_OPTIONS, DEFAULT_AI, CONTROL, harvestPrio, sectorOf, AUTO_EVERY, autoSlots, nextAutoSlot, hhmm, CHAT, LOOK_OPTIONS, DEFAULT_LOOK, randomLook, sanitizeLook, MOBS, MOB_IDS, BOSS_WAVES, UPGRADES, ERAS, eraOfWave };
+  return { COMBO, COMBOS, COMBO_IDS, comboOf, combosFor, TWISTS, TWIST_IDS, isTwist, pickTwist, MVP, BETS, QUESTS, questDef, DAILY, dailyDef, dailyMod, dailyRule, dailyWave, dailyBastionRules, parisDay, parisWeek, dayNum, dayOfNum, msToParisMidnight, msToParisMonday, seededRand, BASTION, bastionPrice, bastionRefund, bastionMetaCost, bastionMetaVal, bastionMetaText, bastionRunes, bastionCost, bastionCostText, bastionXp, SOLO_XP, bastionPlanZone, bastionPlanName, bastionPlanKeys, ACH_CATS, ACHIEVEMENTS, COLLECTION_SIZE, achRewardText, bastionBossCap, miniCostText, isTrophyCost, miniGrelons, WARDROBE, wardrobeItem, wardrobeSeason, wardrobeCount, wardrobeCos, miniRoomInfo, miniToolLvl, miniHarvestCap, miniWeapon, miniSkill, miniSkillPeak, miniWeaponUnlocked, miniArmory, miniUnlockText, miniStockOf, miniCanPay, PETS, petPower, petMaxHp, petStage, petName, petSprite, petFxText, MINI, miniStats, miniUpgradeCost, miniUpgradeIds, miniJackpotMul, miniDecor, RESOURCES, RES_IDS, TOWER_RES, HARVEST, upgradeResCost, canPay, costText, TOWER_SPECS, WALLS, passiveLines, summonEffects, SUMMON_EVERY, SUMMON_RESPAWN, SUMMON_SECOND_RANK, POST_ULT, SUMMONS, SUMMON_CAP, SUMMON_CAP_MAX, SUMMON_OVER_MUL, SUMMON_RANK_POWER, requiredRank, summonRanks, summonText, ultUnlocked, SKILL_MODS, bonusText, isConsumable, setSize, BUILDING_VARIANTS, MODES, DIFFICULTIES, equivalentWave, eraFor, HOUSE_RESPEC_REFUND, houseSpent, HOUSE_UPGRADES, HOUSE_SPECIALS, houseCost, houseOf, houseHp, houseHeal, houseSpecial, placeBuilding, SKILLS, SKILL_TREE, INITIATION, startedBranch, SKILL_MAX_RANK, skillsOfFamily, skillPoints, skillBonus, BUILDINGS, buildingPos, BALANCE, NET, WORLD, PALETTE, CLASSES, BASE_CLASSES, CLASS_IDS, specsOf, PROGRESSION, ATTRIBUTES, ATTR_IDS, emptyAttrs, computeStats, familyOf, SLOTS, SLOT_NAMES, RARITIES, rarMark, rollRarity, GLACONS, recycleValue, SETS, TEMPLATES, STAT_NAMES, canUse, itemStats, itemName, gearFor, setBonuses, itemLook, WEAPON_METAL, SET_SLOTS, SET_JEWELS, SHARDS, TRASH, GUIDE, FORGE, forgeCost, forgeShardsSpent, recycleShards, FUSION, BOSS_LOOT, STAT_WEIGHT, SLOT_BUDGET, AFFIXES, AFFIX_COUNT, JEWEL_AFFIX_COUNT, JEWEL_AFFIX_MUL, rollAffixes, itemAffixes, lineMul, forgeLines, itemPower, setTemplates, rollBossItem, BOSS_PHASE, AI_OPTIONS, DEFAULT_AI, CONTROL, harvestPrio, sectorOf, AUTO_PLAN, sanitizePlan, planSlots, nextPlanSlot, dueAutoSlot, hhmm, CHAT, LOOK_OPTIONS, DEFAULT_LOOK, randomLook, sanitizeLook, MOBS, MOB_IDS, BOSS_WAVES, UPGRADES, ERAS, eraOfWave };
 });

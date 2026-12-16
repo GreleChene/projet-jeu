@@ -56,13 +56,13 @@ const DEFAULT_SETTINGS = {
   bossIntermission: 30, // secondes d'entracte avant une manche de boss (paris du chat)
   autoNext: true, // enchaîne les manches automatiquement
   autoRestart: false, // relance une partie après une défaite
-  dailyStart: true, // lance automatiquement une partie de défense de tour (heure de Paris)…
-  dailyTime: '23:00', // … à cette heure de référence…
-  autoEvery: 2, // … puis toutes les N heures (diviseur de 24 : 2 h → 23 h, 1 h, 3 h… ; 24 = une fois par jour)
+  dailyStart: true, // lance automatiquement des parties de défense de tour selon le planning…
+  autoPlan: GD.AUTO_PLAN.map((x) => ({ ...x })), // … horaires (heure de Paris) et mode de chacun : rapide (35 manches) ou classique (100 manches)
   streamChat: true, // affiche les derniers messages de la salle du Conseil sur le stream
   streamMusic: true, // musique sur le stream (par zone : douce à l'entracte, épique en manche, angoissante avec un boss)
-  autoWait: 300, // parties automatiques (rapides) : préparation et inscriptions, en secondes
-  autoMinHeroes: 5, // parties automatiques : des recrues (bots) complètent l'équipe jusqu'à ce nombre de héros
+  autoWait: 300, // parties automatiques rapides : préparation et inscriptions, en secondes
+  autoWaitClassic: 600, // parties automatiques classiques (100 manches) : préparation et inscriptions, en secondes
+  autoMinHeroes: 3, // parties automatiques rapides : des recrues (bots) complètent l'équipe jusqu'à ce nombre de héros (jamais en classique)
   twistEvery: 2, // parties automatiques : un modificateur de partie (GD.TWISTS) une partie sur N (0 = jamais, 1 = toujours)
   endDelay: 5, // minutes d'affichage de l'écran de fin avant le retour à l'attente (0 = jusqu'à la validation de l'admin)
   joinWindow: 180, // secondes pendant lesquelles on peut rejoindre après le lancement (0 = toute la partie)
@@ -80,6 +80,9 @@ class Game {
     if (!saved.timingV2) { if (saved.prepTime === 30) delete saved.prepTime; saved.timingV2 = true; }
     if (!saved.timingV3) { delete saved.intermission; delete saved.pause; saved.timingV3 = true; } // entracte unique (votes pendant les manches)
     if (!saved.timingV4) { delete saved.intermission; saved.timingV4 = true; } // entracte 15 s (MVP), 30 s avant un boss (paris)
+    // planning des lancements automatiques (choix du propriétaire : planning B) à la place de « heure de référence + toutes les N heures » ;
+    // recrues réduites à 3 (au quart du niveau du plus faible), jamais en partie classique
+    if (!saved.autoPlanV1) { delete saved.dailyTime; delete saved.autoEvery; delete saved.autoPlan; delete saved.autoMinHeroes; saved.autoPlanV1 = true; }
     this.settings = { ...DEFAULT_SETTINGS, ...saved };
     this.nid = 1;
     this.heroes = new Map(); // id -> héros
@@ -348,8 +351,8 @@ class Game {
     return h;
   }
 
-  // Partie automatique, fin de la préparation : annulée sans joueur ; sinon des recrues complètent l'équipe
-  // (moitié du niveau du joueur le plus bas, arrondie au-dessous, au moins 1 ; classe et compétences au hasard, sans armure). Renvoie false si la partie est annulée.
+  // Partie automatique, fin de la préparation : annulée sans joueur ; sinon, en partie rapide seulement, des recrues complètent l'équipe
+  // (quart du niveau du joueur le plus bas, arrondi au-dessous, au moins 1 ; classe et compétences au hasard, sans armure). Renvoie false si la partie est annulée.
   autoFill() {
     const players = [...this.heroes.values()].filter((h) => !h.isBot);
     if (!players.length) {
@@ -358,9 +361,10 @@ class Game {
       this.pushFeed('🚫 Aucun joueur inscrit : la bataille automatique est annulée.');
       return false;
     }
-    const need = Math.max(0, (this.settings.autoMinHeroes || 0) - this.heroes.size);
+    // pas de recrues en partie classique (100 manches) : seulement les joueurs (demande du propriétaire)
+    const need = this.run.mode === 'classic' ? 0 : Math.max(0, (this.settings.autoMinHeroes || 0) - this.heroes.size);
     if (need) {
-      const lvl = Math.max(1, Math.floor(Math.min(...players.map((h) => h.level || 1)) / 2)); // moitié du plus bas niveau (demande du propriétaire)
+      const lvl = Math.max(1, Math.floor(Math.min(...players.map((h) => h.level || 1)) / 4)); // quart du plus bas niveau (demande du propriétaire)
       for (let i = 0; i < need; i++) {
         const tree = randomTree(lvl);
         const h = this.addBot({ level: lvl, tree, noGear: true, name: `Recrue${this.nid}` });
@@ -1639,8 +1643,8 @@ class Game {
       canJoin: this.canJoin(), joinEndsAt: Number.isFinite(r.joinUntil) ? r.joinUntil : null,
       voting: !!r.vote, nextVote: this.nextVoteWave(), voteEvery: this.voteEvery(),
       pact: r.pactActive ? 'active' : r.pactNext ? 'next' : null, era: GD.eraFor(r.mode, Math.max(1, r.wave)).name, ...this.modeInfo(),
-      // lancements automatiques (heure de Paris) : heure de référence et intervalle en heures
-      daily: this.settings.dailyStart ? { at: this.settings.dailyTime, every: this.settings.autoEvery } : null,
+      // lancements automatiques (heure de Paris) : planning [{ at: 'HH:MM', mode }]
+      daily: this.settings.dailyStart ? { plan: GD.sanitizePlan(this.settings.autoPlan) } : null,
       endsIn: (this.phase === 'gameover' || this.phase === 'victory') && r.endAt ? Math.max(0, Math.ceil((r.endAt - Date.now()) / 1000)) : null
     };
   }

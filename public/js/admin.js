@@ -131,15 +131,35 @@
     ['streamChat', 'Afficher la salle du Conseil (tchat) sur le stream', 'checkbox'],
     ['streamMusic', 'Musique sur le stream (par zone : entracte, manche, boss)', 'checkbox'],
     ['endDelay', 'Retour à l’attente après l’écran de fin (min, 0 = validation de l’admin)', 'number', 1],
-    ['dailyStart', 'Lancer automatiquement des parties', 'checkbox'],
-    ['dailyTime', 'Heure de référence des lancements automatiques (heure de Paris)', 'time'],
-    ['autoEvery', 'Puis toutes les… (heures)', 'select', GD.AUTO_EVERY],
-    ['autoWait', 'Parties automatiques (rapides) : préparation et inscriptions (s)', 'number', 30],
-    ['autoMinHeroes', 'Parties automatiques : recrues (bots) jusqu’à N héros (0 = aucune)', 'number', 1],
+    ['dailyStart', 'Lancer automatiquement des parties (planning ci-dessous)', 'checkbox'],
+    ['autoWait', 'Parties automatiques rapides : préparation et inscriptions (s)', 'number', 30],
+    ['autoWaitClassic', 'Parties automatiques classiques (100 manches) : préparation et inscriptions (s)', 'number', 30],
+    ['autoMinHeroes', 'Parties automatiques rapides : recrues (bots) jusqu’à N héros, au quart du niveau du plus faible (0 = aucune ; jamais en classique)', 'number', 1],
     ['twistEvery', 'Parties automatiques : modificateur de partie (brouillard, nuit, boss en double…)', 'select', [[0, 'jamais'], [1, 'à chaque partie'], [2, 'une partie sur deux'], [3, 'une partie sur trois']]]
   ];
+  // Planning des lancements automatiques (heure de Paris) : un horaire par ligne, rapide ou classique
+  let plan = [];
+  function planRow(x, i) {
+    return el('div', { class: 'row', style: 'gap:6px;align-items:center;margin:3px 0' },
+      el('input', { type: 'time', value: x.at, style: 'width:auto', onchange: (e) => { plan[i].at = e.target.value; } }),
+      el('select', { style: 'width:auto', onchange: (e) => { plan[i].mode = e.target.value; } },
+        el('option', { value: 'quick', selected: x.mode !== 'classic' }, '⚡ Rapide (35 manches)'),
+        el('option', { value: 'classic', selected: x.mode === 'classic' }, '🏰 Classique (100 manches)')),
+      el('button', { type: 'button', class: 'small danger', title: 'Retirer cet horaire', onclick: () => { plan.splice(i, 1); renderPlanEditor(); } }, '✖'));
+  }
+  function renderPlanEditor() {
+    const box = $('#planEditor');
+    if (!box) return;
+    box.replaceChildren(
+      el('label', {}, 'Planning des parties automatiques (heure de Paris)'),
+      ...(plan.length ? plan.map(planRow) : [el('div', { class: 'small muted' }, 'Aucun horaire : aucune partie automatique.')]),
+      el('div', { class: 'row', style: 'gap:6px;margin-top:4px' },
+        el('button', { type: 'button', class: 'small', onclick: () => { plan.push({ at: '20:00', mode: 'quick' }); renderPlanEditor(); } }, '➕ Ajouter un horaire'),
+        el('button', { type: 'button', class: 'small', title: 'Rapides à 14 h, 17 h et 23 h, classique à 21 h', onclick: () => { plan = GD.AUTO_PLAN.map((x) => ({ ...x })); renderPlanEditor(); } }, '↺ Planning par défaut')));
+  }
   function renderSettings(s) {
-    $('#settings').replaceChildren(...SETTINGS.map(([k, label, type, step]) => el('div', {},
+    plan = GD.sanitizePlan(s.autoPlan).map((x) => ({ ...x }));
+    $('#settings').replaceChildren(el('div', { id: 'planEditor', style: 'grid-column:1/-1' }), ...SETTINGS.map(([k, label, type, step]) => el('div', {},
       el('label', { for: 'set_' + k }, label),
       type === 'checkbox'
         ? el('input', { id: 'set_' + k, type, checked: !!s[k], style: 'width:auto' })
@@ -149,11 +169,13 @@
             return el('option', { value: val, selected: Number(s[k]) === val }, lab);
           }))
           : el('input', { id: 'set_' + k, type, step, value: s[k] }))));
+    renderPlanEditor();
   }
   async function saveSettings() {
     const body = {};
     for (const [k, , type] of SETTINGS) body[k] = type === 'checkbox' ? $('#set_' + k).checked : type === 'time' ? $('#set_' + k).value : Number($('#set_' + k).value);
-    try { await api('/api/admin/game/settings', { body }); $('#setNotice').textContent = 'Enregistré ✓'; setTimeout(() => ($('#setNotice').textContent = ''), 1500); }
+    body.autoPlan = GD.sanitizePlan(plan);
+    try { const r = await api('/api/admin/game/settings', { body }); if (r && r.settings) { plan = GD.sanitizePlan(r.settings.autoPlan).map((x) => ({ ...x })); renderPlanEditor(); } $('#setNotice').textContent = 'Enregistré ✓'; setTimeout(() => ($('#setNotice').textContent = ''), 1500); }
     catch (e) { toast(e.message); }
   }
 

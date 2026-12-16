@@ -356,15 +356,15 @@
   function renderPlan(r) {
     const chip = $('#hdrPlan');
     if (!chip || !r) return;
-    const D = r.daily && typeof r.daily === 'object' ? r.daily : typeof r.daily === 'string' ? { at: r.daily, every: 24 } : null;
+    const D = r.daily && typeof r.daily === 'object' && Array.isArray(r.daily.plan) ? r.daily : null;
     const [h, m] = PARIS_HM.format(new Date()).split(':').map(Number);
-    const next = D ? GD.nextAutoSlot(D.at, D.every, h * 60 + m) : null;
+    const next = D ? GD.nextPlanSlot(D.plan, h * 60 + m) : null;
     const fmt = (t) => GD.hhmm(t).replace(':', ' h ').replace(' h 00', ' h');
-    const every = D && Number(D.every) < 24 ? ` · toutes les ${D.every} h` : '';
+    const kind = next && next.mode === 'classic' ? 'bataille classique (100 manches)' : 'bataille rapide';
     let txt;
     if (r.phase === 'intermission' || r.phase === 'wave') txt = `⚔️ Bataille en cours${r.wave ? ` · manche ${r.wave}` : ''}${r.canJoin ? ' · inscriptions ouvertes' : ''}`;
     else if (!next) txt = '🗓️ Bataille lancée par l’admin';
-    else txt = `🗓️ Prochaine bataille rapide : ${next.tomorrow ? 'demain' : next.at >= 18 * 60 ? 'ce soir' : 'aujourd’hui'} à ${fmt(next.at)}${every}`;
+    else txt = `🗓️ Prochaine ${kind} : ${next.tomorrow ? 'demain' : next.at >= 18 * 60 ? 'ce soir' : 'aujourd’hui'} à ${fmt(next.at)}`;
     if ((r.phase === 'gameover' || r.phase === 'victory') && r.endsIn != null) txt = `🏁 Fin de partie dans ${Math.ceil(r.endsIn / 60)} min · ` + txt.replace('🗓️ ', '');
     chip.textContent = txt;
     const nx = $('#heroNext');
@@ -1846,7 +1846,7 @@
         el('p', {}, 'Quand tu rejoins une bataille, la classe, les statistiques, les compétences, l’équipement et l’habitation de ton héros sont figés jusqu’à la fin de la partie (l’apparence et l’IA restent modifiables). Toutes les récompenses de la partie (XP, Grêlons, glaçons) sont versées à la fin de la partie, ou quand ton héros la quitte.'),
         el('p', {}, 'Ton héros se bat tout seul grâce à son IA. Toi, tu choisis sa classe, ses statistiques, son équipement et son comportement depuis ce site, et tu votes avec l’équipe.'),
         el('p', {}, 'IA : posture, cible prioritaire, usage de l’ultime, esquive des attaques de boss (toujours, seulement si blessé, ou jamais) et côté à garder (toute la carte, ou « Garder le nord / le sud / l’est / l’ouest » : ton héros se poste dans ce quart de la carte et n’y chasse que les monstres de ce côté, sauf pour se défendre). Tu peux la changer à tout moment, même en pleine bataille (onglet 🧠 IA, « IA en direct » dans l’onglet Bataille, ou le panneau « 🎮 Mon héros » de la vue du stream, où tu peux aussi voter).'),
-        el('p', {}, 'Des batailles rapides se lancent automatiquement à heures fixes (le planning est affiché en haut de la page), avec 5 minutes pour s’inscrire : sans aucun inscrit, la bataille est annulée ; à moins de 5, des recrues (à la moitié du niveau du joueur le plus faible, sans armure) complètent l’équipe. Après une défaite ou une victoire, l’écran de fin reste affiché 5 minutes, puis on attend la bataille suivante.'),
+        el('p', {}, 'Des batailles se lancent automatiquement à heures fixes (le planning est affiché en haut de la page) : des batailles rapides (35 manches, 5 minutes pour s’inscrire) et une bataille classique de 100 manches le soir (10 minutes pour s’inscrire). Sans aucun inscrit, la bataille est annulée ; en bataille rapide, à moins de 3 héros, des recrues (au quart du niveau du joueur le plus faible, sans armure) complètent l’équipe ; jamais de recrue en bataille classique. Après une défaite ou une victoire, l’écran de fin reste affiché 5 minutes, puis on attend la bataille suivante.'),
         el('p', {}, '🏛️ La salle du Conseil est le tchat du site (aussi affiché dans l’onglet Bataille pour discuter pendant la partie) : sois courtois, l’admin peut supprimer les messages et rendre muet. Clique sur un pseudo (salle du Conseil, classements) pour ouvrir la fiche du joueur : son héros, son titre, ses records, ses succès les plus rares et son familier.')),
       sec('⚡ Modes et difficultés', ul([
         `Classique : ${GD.MODES.classic.waves} manches.`,

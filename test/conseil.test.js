@@ -55,15 +55,23 @@ test('tchat : seuls les derniers messages sont gardés ; banni et muet ne peuven
   assert.strictEqual(chat.remove('inconnu'), false);
 });
 
-test('lancements automatiques : horaires toutes les N heures à partir de l’heure de référence', () => {
-  assert.deepStrictEqual(GD.autoSlots('23:00', 2).map(GD.hhmm), ['01:00', '03:00', '05:00', '07:00', '09:00', '11:00', '13:00', '15:00', '17:00', '19:00', '21:00', '23:00']);
-  assert.deepStrictEqual(GD.autoSlots('23:00', 24).map(GD.hhmm), ['23:00']);
-  assert.deepStrictEqual(GD.autoSlots('20:30', 6).map(GD.hhmm), ['02:30', '08:30', '14:30', '20:30']);
-  assert.deepStrictEqual(GD.autoSlots('23:00', 5).map(GD.hhmm), ['23:00'], 'intervalle invalide : une fois par jour');
-  assert.deepStrictEqual(GD.autoSlots('n’importe quoi', 2), []);
-  assert.deepStrictEqual(GD.nextAutoSlot('23:00', 2, 22 * 60), { at: 23 * 60, tomorrow: false });
-  assert.deepStrictEqual(GD.nextAutoSlot('23:00', 2, 23 * 60 + 5), { at: 60, tomorrow: true });
-  assert.deepStrictEqual(GD.nextAutoSlot('23:00', 2, 9 * 60), { at: 11 * 60, tomorrow: false });
+test('lancements automatiques : planning (horaires + mode), planning B par défaut', () => {
+  // planning B (choix du propriétaire) : rapides à 14 h, 17 h et 23 h, classique (100 manches) à 21 h
+  assert.deepStrictEqual(GD.planSlots(GD.AUTO_PLAN).map((x) => `${x.at} ${x.mode}`), ['14:00 quick', '17:00 quick', '21:00 classic', '23:00 quick']);
+  // nettoyage : horaires invalides retirés, doublons fusionnés (le dernier gagne), mode inconnu → rapide, trié
+  assert.deepStrictEqual(GD.sanitizePlan([{ at: '25:00', mode: 'quick' }, { at: '09:30', mode: 'x' }, { at: '08:00', mode: 'classic' }, { at: '09:30', mode: 'classic' }, null, 'n’importe quoi']),
+    [{ at: '08:00', mode: 'classic' }, { at: '09:30', mode: 'classic' }]);
+  assert.deepStrictEqual(GD.sanitizePlan('n’importe quoi'), []);
+  assert.strictEqual(GD.sanitizePlan(Array.from({ length: 100 }, (_, k) => ({ at: GD.hhmm(k * 10), mode: 'quick' }))).length, 24, '24 horaires au plus');
+  // prochain horaire
+  assert.deepStrictEqual(GD.nextPlanSlot(GD.AUTO_PLAN, 18 * 60), { at: 21 * 60, mode: 'classic', tomorrow: false });
+  assert.deepStrictEqual(GD.nextPlanSlot(GD.AUTO_PLAN, 23 * 60 + 5), { at: 14 * 60, mode: 'quick', tomorrow: true });
+  assert.strictEqual(GD.nextPlanSlot([], 600), null);
+  // horaire à lancer : moins de 30 min après, y compris juste après minuit pour un horaire de la veille
+  assert.deepStrictEqual(GD.dueAutoSlot(GD.AUTO_PLAN, 21 * 60 + 10), { t: 21 * 60, mode: 'classic', late: 10 });
+  assert.strictEqual(GD.dueAutoSlot(GD.AUTO_PLAN, 21 * 60 + 31), null);
+  assert.deepStrictEqual(GD.dueAutoSlot([{ at: '23:50', mode: 'quick' }], 10), { t: 23 * 60 + 50, mode: 'quick', late: 20 });
+  assert.strictEqual(GD.dueAutoSlot(GD.AUTO_PLAN, 12 * 60), null);
 });
 
 function makeGame() {
@@ -166,44 +174,75 @@ test('recrues des parties automatiques : arbre de compétences valide tiré au h
   }
 });
 
-test('partie automatique : rapide, 5 min ; annulée sans joueur ; sinon recrues à la moitié du niveau du plus faible, sans armure', () => {
+test('partie automatique : rapide, 5 min ; annulée sans joueur ; sinon 3 héros au moins avec des recrues au quart du niveau du plus faible, sans armure ; aucune recrue en classique', () => {
   const users = {};
   const mk = (id, level) => (users[id] = { id, pseudo: id, cls: 'habitant', level, xp: 0, gold: 0, glacons: 0, look: GD.randomLook(), ai: { ...GD.DEFAULT_AI }, attrs: GD.emptyAttrs(), skills: {}, house: {}, inventory: [], equip: {}, stats: { kills: 0, bossKills: 0, deaths: 0, runs: 0, bestWave: 0 } });
   const db = { data: { settings: {} }, markDirty() {}, userById: (id) => users[id] || null, syncAttrPoints() {}, gearOf() { return {}; }, giveItem(p, it) { (p.inventory ||= []).push(it); return it; } }; // butin de boss (10 % par boss)
   const g = new Game(db, { to: () => ({ emit() {} }), sockets: { sockets: new Map() } });
-  const auto = () => g.startRun(1, { mode: 'quick', difficulty: 'normal', auto: true, prep: g.settings.autoWait, join: g.settings.autoWait });
+  assert.strictEqual(g.settings.autoMinHeroes, 3);
+  assert.deepStrictEqual(g.settings.autoPlan, GD.AUTO_PLAN, 'planning B par défaut');
+  const auto = (mode = 'quick') => g.startRun(1, { mode, difficulty: 'normal', auto: true, prep: g.settings.autoWait, join: g.settings.autoWait });
+  const recruits = () => [...g.heroes.values()].filter((h) => h.autoBot);
   // personne : annulée au bout de la préparation
   auto();
   assert.strictEqual(g.run.mode, 'quick');
   assert.ok(g.run.timer >= 299 && g.publicRunInfo().joinEndsAt - Date.now() > 295e3, '5 min de préparation et d’inscriptions');
   g.run.timer = 0.01; g.tick(0.05);
   assert.strictEqual(g.phase, 'lobby', 'annulée');
-  // deux joueurs (niveaux 4 et 9) : 3 recrues Paysannes de niveau 2 (moitié de 4), sans armure
+  // un joueur de niveau 9 : 2 recrues Paysannes de niveau 2 (quart de 9), sans armure
   auto();
-  g.joinUser(mk('a', 9)); g.joinUser(mk('b', 4));
+  g.joinUser(mk('a', 9));
   g.run.timer = 0.01; g.tick(0.05);
   assert.strictEqual(g.phase, 'wave');
-  const bots = [...g.heroes.values()].filter((h) => h.autoBot);
-  assert.strictEqual(bots.length, 3);
-  for (const h of bots) {
+  assert.strictEqual(recruits().length, 2);
+  for (const h of recruits()) {
     assert.strictEqual(h.level, 2);
     assert.strictEqual(h.cls, 'habitant', 'niveau 2 : Paysan');
     assert.ok(Object.values(h.bot.gear).every((x) => !x), 'sans armure');
   }
   // fin de partie : les recrues s'en vont
   g.stopRun();
-  assert.strictEqual([...g.heroes.values()].filter((h) => h.autoBot).length, 0);
-  // arrondi au-dessous, au moins 1 : niveau 15 → 7, niveau 1 → 1
-  for (const [lv, want] of [[15, 7], [1, 1]]) {
-    auto(); g.joinUser(mk('c' + lv, lv)); g.run.timer = 0.01; g.tick(0.05);
-    for (const h of [...g.heroes.values()].filter((x) => x.autoBot)) assert.strictEqual(h.level, want, `joueur niveau ${lv} → recrues niveau ${want}`);
+  assert.strictEqual(recruits().length, 0);
+  // arrondi au-dessous, au moins 1 : niveau 30 → 7, niveau 3 → 1 ; le plus faible des joueurs compte
+  for (const [lvs, want] of [[[30], 7], [[3], 1], [[40, 12], 3]]) {
+    auto(); lvs.forEach((lv, k) => g.joinUser(mk(`c${lv}_${k}`, lv))); g.run.timer = 0.01; g.tick(0.05);
+    assert.strictEqual(recruits().length, 3 - lvs.length);
+    for (const h of recruits()) assert.strictEqual(h.level, want, `joueurs ${lvs} → recrues niveau ${want}`);
     g.stopRun();
   }
-  // 5 joueurs ou plus : aucune recrue
+  // 3 joueurs ou plus : aucune recrue
   auto();
-  for (const id of ['c', 'd', 'e', 'f', 'h']) g.joinUser(mk(id, 12));
+  for (const id of ['d', 'e', 'f']) g.joinUser(mk(id, 12));
   g.run.timer = 0.01; g.tick(0.05);
-  assert.strictEqual([...g.heroes.values()].filter((h) => h.autoBot).length, 0);
+  assert.strictEqual(recruits().length, 0);
+  g.stopRun();
+  // partie classique (100 manches) : jamais de recrue, même seul ; annulée sans joueur
+  auto('classic');
+  g.run.timer = 0.01; g.tick(0.05);
+  assert.strictEqual(g.phase, 'lobby', 'classique annulée sans joueur');
+  auto('classic');
+  g.joinUser(mk('solo', 20));
+  g.run.timer = 0.01; g.tick(0.05);
+  assert.strictEqual(g.phase, 'wave');
+  assert.strictEqual(g.run.mode, 'classic');
+  assert.strictEqual(recruits().length, 0, 'aucune recrue en classique');
+  assert.strictEqual(g.heroes.size, 1);
+});
+
+test('réglages : un ancien planning (heure de référence + toutes les N heures, 5 recrues) passe au planning B', () => {
+  const db = { data: { settings: { game: { timingV2: true, timingV3: true, timingV4: true, dailyTime: '23:00', autoEvery: 2, autoMinHeroes: 5, twistEvery: 3 } } }, markDirty() {}, userById() { return null; }, syncAttrPoints() {}, gearOf() { return {}; } };
+  const g = new Game(db, { to: () => ({ emit() {} }), sockets: { sockets: new Map() } });
+  assert.deepStrictEqual(g.settings.autoPlan, GD.AUTO_PLAN);
+  assert.strictEqual(g.settings.autoMinHeroes, 3);
+  assert.strictEqual(g.settings.dailyTime, undefined);
+  assert.strictEqual(g.settings.autoEvery, undefined);
+  assert.strictEqual(g.settings.twistEvery, 3, 'les autres réglages sont gardés');
+  // un planning réglé ensuite par l'admin est gardé au redémarrage
+  g.settings.autoPlan = [{ at: '20:00', mode: 'classic' }];
+  g.saveSettings();
+  const g2 = new Game(db, { to: () => ({ emit() {} }), sockets: { sockets: new Map() } });
+  assert.deepStrictEqual(g2.settings.autoPlan, [{ at: '20:00', mode: 'classic' }]);
+  assert.deepStrictEqual(g2.publicRunInfo().daily, { plan: [{ at: '20:00', mode: 'classic' }] });
 });
 
 test('recrues : ne rendent pas la partie plus difficile ; gardiens des mini-jeux : jamais d’invocations en continu', () => {

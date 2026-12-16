@@ -865,9 +865,8 @@ app.post('/api/admin/game/:action', admin, (req, res) => {
       if (b.streamChat !== undefined) s.streamChat = !!b.streamChat;
       if (b.streamMusic !== undefined) s.streamMusic = !!b.streamMusic;
       if (b.dailyStart !== undefined) s.dailyStart = !!b.dailyStart;
-      if (b.dailyTime !== undefined && /^([01]\d|2[0-3]):[0-5]\d$/.test(String(b.dailyTime))) s.dailyTime = String(b.dailyTime);
-      if (b.autoEvery !== undefined && GD.AUTO_EVERY.includes(Number(b.autoEvery))) s.autoEvery = Number(b.autoEvery);
-      num('endDelay', 0, 120); num('autoWait', 30, 1800); num('autoMinHeroes', 0, 20);
+      if (b.autoPlan !== undefined) s.autoPlan = GD.sanitizePlan(b.autoPlan); // planning : horaires valides, rapide ou classique
+      num('endDelay', 0, 120); num('autoWait', 30, 1800); num('autoWaitClassic', 30, 3600); num('autoMinHeroes', 0, 20);
       if (b.twistEvery !== undefined && [0, 1, 2, 3].includes(Number(b.twistEvery))) s.twistEvery = Number(b.twistEvery);
       game.saveSettings();
       break;
@@ -877,9 +876,9 @@ app.post('/api/admin/game/:action', admin, (req, res) => {
   res.json({ ok: true, run: game.publicRunInfo(), settings: game.settings });
 });
 
-// Lancements automatiques : une partie de défense de tour à l'heure de référence puis toutes les autoEvery heures (heure
-// de Paris, quel que soit le fuseau du serveur). Pendant 30 min après chaque horaire (moins si les horaires sont rapprochés),
-// tant qu'aucune partie n'est en cours ; une seule fois par horaire.
+// Lancements automatiques : une partie de défense de tour à chaque horaire du planning (autoPlan : rapide ou classique, heure
+// de Paris, quel que soit le fuseau du serveur). Pendant 30 min après chaque horaire, tant qu'aucune partie n'est en cours ;
+// une seule fois par horaire.
 const PARIS = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
 function parisNow(d = new Date()) {
   const p = Object.fromEntries(PARIS.formatToParts(d).map((x) => [x.type, x.value]));
@@ -887,15 +886,11 @@ function parisNow(d = new Date()) {
 }
 function dailyCheck(now = new Date()) {
   const s = game.settings;
-  const slots = s.dailyStart ? GD.autoSlots(s.dailyTime, s.autoEvery) : [];
-  if (!slots.length) return false;
-  const { minutes } = parisNow(now);
-  // horaire le plus récent (éventuellement la veille) et minutes écoulées depuis
-  let late = Infinity, slot = 0;
-  for (const t of slots) { const d = (minutes - t + 1440) % 1440; if (d < late) { late = d; slot = t; } }
-  const every = GD.AUTO_EVERY.includes(Number(s.autoEvery)) ? Number(s.autoEvery) : 24;
-  if (late > Math.min(30, every * 30)) return false;
-  const key = `${parisNow(new Date(now.getTime() - late * 60e3)).day} ${GD.hhmm(slot)}`;
+  if (!s.dailyStart) return false;
+  // horaire le plus récent (éventuellement la veille), s'il date de moins de 30 min
+  const due = GD.dueAutoSlot(s.autoPlan, parisNow(now).minutes);
+  if (!due) return false;
+  const key = `${parisNow(new Date(now.getTime() - due.late * 60e3)).day} ${GD.hhmm(due.t)}`;
   if (s.lastDaily === key) return false;
   if (!['lobby', 'gameover', 'victory'].includes(game.phase)) return false; // une partie est déjà en cours
   s.lastDaily = key;
@@ -905,9 +900,11 @@ function dailyCheck(now = new Date()) {
   const twist = tEvery > 0 && s.autoCount % tEvery === 0 ? GD.pickTwist(s.lastTwist) : null;
   if (twist) s.lastTwist = twist;
   game.saveSettings();
-  // partie rapide ; préparation et inscriptions autoWait secondes ; recrues ou annulation au début de la 1re manche
-  game.startRun(1, { mode: 'quick', difficulty: 'normal', auto: true, prep: s.autoWait, join: s.autoWait, twist });
-  console.log(`Lancement automatique d’une partie rapide (${GD.hhmm(slot)}, heure de Paris)${twist ? ` avec le modificateur ${GD.TWISTS[twist].name}` : ''}.`);
+  // partie rapide (préparation autoWait) ou classique de 100 manches (autoWaitClassic) ; au début de la 1re manche :
+  // annulée sans joueur, sinon recrues en partie rapide seulement
+  const wait = due.mode === 'classic' ? s.autoWaitClassic : s.autoWait;
+  game.startRun(1, { mode: due.mode, difficulty: 'normal', auto: true, prep: wait, join: wait, twist });
+  console.log(`Lancement automatique d’une partie ${due.mode === 'classic' ? 'classique (100 manches)' : 'rapide'} (${GD.hhmm(due.t)}, heure de Paris)${twist ? ` avec le modificateur ${GD.TWISTS[twist].name}` : ''}.`);
   return true;
 }
 setInterval(() => { try { dailyCheck(); } catch (e) { console.warn('Lancement automatique :', e.message); } }, 20e3).unref();
