@@ -621,10 +621,12 @@ module.exports = {
   },
 
   endCharm(a) {
+    // les PV qui restaient au monstre envoûté comptent comme dégâts de l'enchanteresse (MVP, moments forts, paris)
+    const o = this.heroes.get(a.ownerId);
+    if (o && a.hp > 0) this.credit(o, 'dmg', a.hp);
     a.hp = 0;
     const m = a.charmed.mob;
     m.x = a.x; m.y = a.y; m.hp = 0;
-    const o = this.heroes.get(a.ownerId);
     this.onMobDeath(m, o || null);
   },
 

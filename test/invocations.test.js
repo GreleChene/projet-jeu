@@ -87,3 +87,23 @@ test('enchanteresse : l’ultime charme les 6 monstres les plus proches, sans li
   assert.deepStrictEqual(charmed, mobs.slice(0, 6), 'les 6 plus proches, même loin');
   assert.deepStrictEqual(g.mobs, mobs.slice(6), 'les 2 plus loin restent ennemis');
 });
+
+test('enchanteresse : les PV restants d’un monstre envoûté lui sont comptés à la fin du charme', () => {
+  const g = makeGame();
+  const h = g.addBot({ cls: 'enchanteresse', level: 30, noGear: true });
+  g.startRun(1);
+  g.mobs = []; g.allies = [];
+  const m = g.spawnMob('gobelin', h.x + 40, h.y, {});
+  m.hp = m.maxHp = 5000;
+  g.mobHash.build(g.mobs);
+  g.useUlt(h, GD.CLASSES.enchanteresse);
+  const a = g.allies.find((x) => x.charmed);
+  assert.ok(a);
+  a.hp = 3000; // il a pris des coups pendant le charme
+  const before = h.runDmg || 0, kills = h.runKills || 0;
+  a.charmed.t = 0.01;
+  g.mobs = [];
+  g.updateAllies(0.05);
+  assert.strictEqual((h.runDmg || 0) - before, 3000);
+  assert.strictEqual((h.runKills || 0) - kills, 1);
+});
