@@ -53,7 +53,7 @@
     mage: { name: 'Mage', tier: 1, parent: 'habitant', unstable: { every: 5, r: 60, mult: 0.8 }, color: '#8e44ad', weapon: 'staff', projectile: 'orb', hp: 90, dmg: 14, range: 260, cd: 1.2, speed: 75, armor: 0, desc: 'Lance des orbes arcaniques à distance.' },
     glace: { name: 'Mage de glace', tier: 2, parent: 'mage', color: '#6ec6ff', weapon: 'staff', projectile: 'ice', hp: 100, dmg: 15, range: 270, cd: 1.15, speed: 75, armor: 0.05, onHit: { slow: 0.35, dur: 1.5 }, ult: 'frostcone', ultName: 'Vague de froid', ultDesc: 'Cône glacial devant lui : 150 % des dégâts et gèle les ennemis 2,5 s.', desc: 'Ralentit tout ce qu’il touche.' },
     feu: { name: 'Mage de feu', tier: 2, parent: 'mage', color: '#ff6a1a', weapon: 'staff', projectile: 'fire', hp: 95, dmg: 18, range: 270, cd: 1.2, speed: 75, armor: 0.03, onHit: { burn: 0.25, dur: 3 }, ult: 'fireball', ultName: 'Boule de feu', ultDesc: 'Énorme boule de feu qui explose : 300 % des dégâts de base du héros en zone.', desc: 'Tout finit en cendres.' },
-    soin: { name: 'Mage de soin', tier: 2, parent: 'mage', color: '#7dff8a', weapon: 'staff', projectile: 'holy', hp: 110, dmg: 10, range: 240, cd: 1.2, speed: 78, armor: 0.05, healer: true, ult: 'massheal', ultName: 'Bénédiction', ultDesc: 'Soigne tous les alliés de 75 % de leurs PV max.', desc: 'Soigne régulièrement l’allié le plus blessé.' },
+    soin: { name: 'Mage de soin', tier: 2, parent: 'mage', color: '#7dff8a', weapon: 'staff', projectile: 'holy', hp: 110, dmg: 10, range: 240, cd: 1.2, speed: 78, armor: 0.05, healer: true, heal: { pct: 0.07, dmg: 0.8, every: 3, ult: 0.4 }, ult: 'massheal', ultName: 'Bénédiction', ultDesc: 'Soigne tous les alliés de 40 % de leurs PV max.', desc: 'Soigne régulièrement l’allié le plus blessé.' },
 
     eleveur: { name: 'Éleveur', tier: 1, parent: 'habitant', color: '#2e9e57', weapon: 'whip', hp: 120, dmg: 9, range: 110, cd: 1.0, speed: 80, armor: 0.05, summons: { wolf: 1 }, desc: 'Combat aux côtés d’un loup apprivoisé.' },
     dompteur: { name: 'Dompteur', tier: 2, parent: 'eleveur', color: '#d98c3a', weapon: 'whip', hp: 150, dmg: 11, range: 120, cd: 1.0, speed: 80, armor: 0.08, pets: ['rat', 'wolf', 'bear'], extraPets: ['bear', 'wolf', 'rat'], ult: 'beastcall', ultName: 'Cri de la meute', ultDesc: 'Soigne ses bêtes et augmente leurs dégâts de 50 % pendant 10 s.', desc: 'Rats, loups et ours obéissent à sa voix (6 invocations au plus).' },
@@ -202,7 +202,7 @@
     if (c.rage) out.push(`Rage : jusqu’à +${pct(c.rage.max)} de dégâts quand ses PV baissent (maximum sous 30 % de PV) ; se soigne de ${pct(c.rage.leech)} des dégâts infligés`);
     if (c.onHit && c.onHit.slow) out.push(`Ses projectiles ralentissent de ${pct(c.onHit.slow)} pendant ${sec(c.onHit.dur)}`);
     if (c.onHit && c.onHit.burn) out.push(`Ses projectiles brûlent : ${pct(c.onHit.burn)} de ses dégâts par seconde pendant ${sec(c.onHit.dur)}`);
-    if (c.healer) out.push('Toutes les 3 s, soigne l’allié le plus blessé (10 % de ses PV max + 120 % des dégâts du héros)');
+    if (c.healer) out.push(`Toutes les ${c.heal.every} s, soigne l’allié le plus blessé (${pct(c.heal.pct)} de ses PV max + ${pct(c.heal.dmg)} des dégâts du héros)`);
     if (c.summons) out.push(`Invocation : ${Object.entries(c.summons).map(([k, n]) => `${n} ${(SUMMONS[k] || { name: k }).name.toLowerCase().replace(/s$/, '')} ${(SUMMONS[k] || {}).icon || ''}`).join(', ')} à ses côtés`);
     if (c.pets) out.push(`Invocations débloquées dans l’arbre : ${c.pets.map((k) => `${SUMMONS[k].icon} ${SUMMONS[k].name}`).join(', ')} (${SUMMON_CAP} au plus, ${SUMMON_CAP_MAX} après l’ultime ; au-delà de ${SUMMON_CAP}, les suivantes frappent à ${Math.round(SUMMON_OVER_MUL * 100)} %)`);
     if (c.traps) out.push(`Pose un piège à mâchoires toutes les ${sec(c.traps.every)} (${c.traps.max} au plus) : immobilise ${sec(c.traps.root)} et inflige ${pct(c.traps.mult)} des dégâts`);
@@ -283,6 +283,7 @@
     TOWER_BASE_HP: 200,
     ULT_TIME: 60, // secondes pour charger un ultime
     REVIVE_HP: 0.6, // vote « Résurrection » / Infirmerie : part des PV max rendus au héros réanimé
+    BOSS_HEAL_CUT: 0.4, // Plaie maudite : soins des héros −40 % tant qu'un boss est en vie
     INTERMISSION_HEAL: 0.1, // soin de la tour à chaque entracte (part des PV max des héros) ; +13 % par niveau de « Fontaine de vie »
     WAVE_HP_LINEAR: 0.05, // PV des monstres : +5 % par manche — × (1 + LIN×(m-1) + QUAD×(m-1)²)
     WAVE_HP_QUAD: 0,

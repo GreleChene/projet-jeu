@@ -573,9 +573,9 @@ module.exports = {
     if (owner && owner.cls && !opts.dot && !opts.byAlly && owner.alive) {
       const rc = CLASSES[owner.cls] && CLASSES[owner.cls].rage;
       const leech = (rc ? rc.leech : 0) + ((owner.mods && owner.mods.leech) || 0);
-      if (leech) owner.hp = Math.min(owner.maxHp, owner.hp + amount * leech);
+      if (leech) owner.hp = Math.min(owner.maxHp, owner.hp + amount * leech * this.bossHealMul);
       // Bénédiction (tour de soin) : vol de vie pour tous les héros
-      if (this.run.upgrades.so_leech) owner.hp = Math.min(owner.maxHp, owner.hp + amount * 0.01 * this.run.upgrades.so_leech);
+      if (this.run.upgrades.so_leech) owner.hp = Math.min(owner.maxHp, owner.hp + amount * 0.01 * this.run.upgrades.so_leech * this.bossHealMul);
     }
     if (opts.extra && owner) {
       // Orbe instable : explosion autour de la cible

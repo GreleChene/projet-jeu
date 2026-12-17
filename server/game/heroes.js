@@ -50,7 +50,7 @@ module.exports = {
         if (!h.alive) continue;
       }
       // Souffle de vie (tour de soin) : légère régénération pendant les manches
-      if (this.run.upgrades.so_regen) h.hp = Math.min(h.maxHp, h.hp + h.maxHp * 0.003 * this.run.upgrades.so_regen * dt);
+      if (this.run.upgrades.so_regen) h.hp = Math.min(h.maxHp, h.hp + h.maxHp * 0.003 * this.run.upgrades.so_regen * dt * this.bossHealMul);
       const c = CLASSES[h.cls];
       if (c.ult && h.ultUnlocked && h.ult < 1) h.ult = Math.min(1, h.ult + (dt / GD.BALANCE.ULT_TIME) * (h.ultRate || 1));
 
@@ -167,7 +167,7 @@ module.exports = {
         for (const o of this.heroes.values()) {
           if (!o.alive || o.hp >= o.maxHp || (o.x - h.x) ** 2 + (o.y - h.y) ** 2 >= 170 * 170) continue;
           const before = o.hp;
-          o.hp = Math.min(o.maxHp, o.hp + o.maxHp * md(h, 'auraHeal'));
+          o.hp = Math.min(o.maxHp, o.hp + o.maxHp * md(h, 'auraHeal') * this.bossHealMul);
           this.credit(h, 'heal', o.hp - before);
         }
       }
@@ -222,7 +222,7 @@ module.exports = {
     if (c.healer) {
       T.heal -= dt;
       if (T.heal <= 0) {
-        T.heal = 3;
+        T.heal = c.heal.every;
         let best = null, br = 0.95;
         for (const o of this.heroes.values()) {
           if (!o.alive || (o.x - h.x) ** 2 + (o.y - h.y) ** 2 > 320 * 320) continue;
@@ -230,7 +230,7 @@ module.exports = {
           if (r < br) { br = r; best = o; }
         }
         if (best) {
-          this.healHero(best, (best.maxHp * 0.1 + h.dmg * 1.2) * (1 + md(h, 'healMul')), h);
+          this.healHero(best, (best.maxHp * c.heal.pct + h.dmg * c.heal.dmg) * (1 + md(h, 'healMul')), h);
           this.fx(['beam', h.x, h.y, best.x, best.y]);
         }
       }
@@ -531,7 +531,7 @@ module.exports = {
       const c = CLASSES[h.cls];
       // Parade sacrée (paladin) : attaque annulée, petit soin
       if (c.parry && Math.random() < c.parry.chance) {
-        h.hp = Math.min(h.maxHp, h.hp + h.maxHp * c.parry.heal);
+        h.hp = Math.min(h.maxHp, h.hp + h.maxHp * c.parry.heal * this.bossHealMul);
         this.fx(['text', Math.round(h.x), Math.round(h.y - 50), 'Parade !', '#f2c14e']);
         return;
       }
@@ -586,7 +586,7 @@ module.exports = {
   healHero(h, n, by) {
     if (!h.alive) return;
     const before = h.hp;
-    h.hp = Math.min(h.maxHp, h.hp + n);
+    h.hp = Math.min(h.maxHp, h.hp + n * this.bossHealMul); // Plaie maudite : −40 % tant qu'un boss vit
     if (by) this.credit(by, 'heal', h.hp - before);
     const got = Math.round(h.hp - before);
     if (got > 0) this.fx(['num', Math.round(h.x), Math.round(h.y - 30), got, 2]);
@@ -809,10 +809,10 @@ module.exports = {
         if (t) this.shoot({ kind: 'fireball', side: 'hero', x: h.x, y: h.y - 10, tx: t.x, ty: t.y, dmg: h.baseDmg * 3 * UD, explode: Math.round(150 * UA), speed: 520, owner: h, onHit: { burn: h.dmg * 0.4, dur: 4 } });
         break;
       case 'massheal':
-        // tous les alliés : 75 % de leurs PV max (+ bouclier béni)
+        // tous les alliés : 40 % de leurs PV max (+ bouclier béni) ; Plaie maudite comprise (healHero)
         this.fx(['healring', Math.round(h.x), Math.round(h.y), 900]);
-        for (const o of this.heroes.values()) if (o.alive) { this.healHero(o, o.maxHp * (0.75 + UH), h); if (UT > 0) o.buffs.shield = Math.max(o.buffs.shield || 0, UT); }
-        for (const a of this.allies) if (!a.charmed) a.hp = Math.min(a.maxHp, a.hp + a.maxHp * (0.75 + UH));
+        for (const o of this.heroes.values()) if (o.alive) { this.healHero(o, o.maxHp * (CLASSES[h.cls].heal.ult + UH), h); if (UT > 0) o.buffs.shield = Math.max(o.buffs.shield || 0, UT); }
+        for (const a of this.allies) if (!a.charmed) a.hp = Math.min(a.maxHp, a.hp + a.maxHp * (CLASSES[h.cls].heal.ult + UH));
         break;
       case 'beastcall':
         // soigne ses bêtes, +50 % de dégâts pendant 10 s

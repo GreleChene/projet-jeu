@@ -1242,6 +1242,12 @@
         }
         if (b[2] != null) text(`${fmtHp(b[2])} / ${fmtHp(b[3])} PV`, cx, y + 12, 12, '#ffffff', 'center', 'b');
       });
+      // Plaie maudite : soins réduits tant qu'un boss est en vie
+      const plaie = `🩸 Plaie maudite : soins des héros −${Math.round(GD.BALANCE.BOSS_HEAL_CUT * 100)} %`;
+      ctx.font = `800 14px ${FONT_B}`;
+      const pw = ctx.measureText(plaie).width + 28;
+      panel(WORLD.CX - pw / 2, y + 22, pw, 26);
+      text(plaie, WORLD.CX, y + 40, 14, '#ff8fa0', 'center', 'b');
     }
     if (s.vote) drawVote(s);
     drawMvp(s);

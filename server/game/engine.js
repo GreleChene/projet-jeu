@@ -87,6 +87,7 @@ class Game {
     this.nid = 1;
     this.heroes = new Map(); // id -> héros
     this.mobs = [];
+    this.bossHealMul = 1; // Plaie maudite (recalculé à chaque tick)
     this.allies = []; // invocations
     this.projectiles = [];
     this.zones = [];
@@ -1005,6 +1006,8 @@ class Game {
     if (this.phase === 'wave' || this.phase === 'intermission') r.playTime = (r.playTime || 0) + dt;
     this.updateBuildingPresence();
     this.mobHash.build(this.mobs);
+    // Plaie maudite : tant qu'un boss est en vie, tous les soins des héros sont réduits
+    this.bossHealMul = this.mobs.some((m) => m.boss && m.hp > 0) ? 1 - GD.BALANCE.BOSS_HEAL_CUT : 1;
     switch (this.phase) {
       case 'lobby':
         this.updateHeroes(dt);
@@ -1121,7 +1124,7 @@ class Game {
     if (up.so_wallheal > 0 && r.walls.length) {
       for (const h of this.heroes.values()) {
         if (!h.alive || h.hp >= h.maxHp) continue;
-        if (r.walls.some((w) => w.hp > 0 && (w.x - h.x) ** 2 + (w.y - h.y) ** 2 < 70 * 70)) h.hp = Math.min(h.maxHp, h.hp + h.maxHp * 0.004 * up.so_wallheal * dt);
+        if (r.walls.some((w) => w.hp > 0 && (w.x - h.x) ** 2 + (w.y - h.y) ** 2 < 70 * 70)) h.hp = Math.min(h.maxHp, h.hp + h.maxHp * 0.004 * up.so_wallheal * dt * this.bossHealMul);
       }
     }
   }
