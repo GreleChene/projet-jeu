@@ -72,7 +72,7 @@ function profile(u, users, opts = {}, now = Date.now()) {
       expeditions: ach.value(u, 'expeditions'),
       bastion: Object.fromEntries(Object.keys(GD.BASTION.ZONES).map((k) => [k, (bs.best && bs.best[k]) || 0])),
       bastionWins: Object.values(bs.wins || {}).reduce((s, v) => s + (v || 0), 0),
-      achDone: ach.value(u, 'achCount'), achTotal: GD.ACHIEVEMENTS.length,
+      achDone: ach.value(u, 'achCount'), achTotal: GD.ACHIEVEMENTS.filter((a) => !a.legacy || ((u.ach && u.ach.done) || {})[a.id]).length,
       cosmetics: ach.value(u, 'cosmetics'), collection: ach.value(u, 'colTotal'), collectionTotal: GD.COLLECTION_SIZE
     },
     rare: rareAchievements(u, users, now),

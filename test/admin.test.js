@@ -32,7 +32,6 @@ test('réinitialisation : le compte reste, toutes ses données repartent de zér
   db.data.market.push({ id: 'l1', sellerId: u.id, price: 10 }, { id: 'l2', sellerId: autre.id, price: 10 });
   db.data.trades.push({ id: 't1', fromId: autre.id, toId: u.id }, { id: 't2', fromId: autre.id, toId: 'x' });
   db.data.daily = { day: '2026-12-05', mini: { [u.id]: { s: 9 }, [autre.id]: { s: 3 } }, bastion: { [u.id]: { s: 12 } } };
-  db.data.bets = { m: { tower: { [u.id]: ['tient', 50], [autre.id]: ['tombe', 20] }, dmg: {} } };
 
   const same = db.resetUser(u);
   assert.strictEqual(same, u, 'même objet (les autres modules gardent la référence)');
@@ -54,7 +53,6 @@ test('réinitialisation : le compte reste, toutes ses données repartent de zér
   assert.deepStrictEqual(db.data.trades.map((t) => t.id), ['t2']);
   assert.deepStrictEqual(Object.keys(db.data.daily.mini), [autre.id]);
   assert.deepStrictEqual(db.data.daily.bastion, {});
-  assert.deepStrictEqual(Object.keys(db.data.bets.m.tower), [autre.id]);
   assert.strictEqual(db.userById(u.id), u, 'le compte existe toujours');
 });
 

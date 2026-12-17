@@ -654,6 +654,11 @@
   const AFFIX_COUNT = [0, 0, 1, 2, 2, 3];        // pièces de set, selon la rareté
   const JEWEL_AFFIX_COUNT = [1, 1, 2, 2, 3, 3];  // bijoux (universels et de set)
   const JEWEL_AFFIX_MUL = 1.5;                  // bijoux universels seulement (un bijou de set compte pour le set)
+  // valeur d'un effet secondaire : base × rareté (× 1,5 pour un bijou universel) × (0,8 à 1,2 selon la qualité q, de 0 à 1)
+  const affixMul = (tid, r) => { const t = TEMPLATES[tid] || {}; return (RARITIES[r] || RARITIES[0]).mult * (t.jewel && !t.setJewel ? JEWEL_AFFIX_MUL : 1); };
+  const affixValue = (tid, r, k, q) => +(AFFIXES[k].base * affixMul(tid, r) * (0.8 + 0.4 * q)).toFixed(4);
+  // qualité d'un effet déjà tiré (sa place dans la fourchette de valeurs), de 0 à 1
+  const affixQuality = (tid, r, k, v) => { const b = AFFIXES[k] ? AFFIXES[k].base * affixMul(tid, r) : 0; return b ? Math.max(0, Math.min(1, (v / b - 0.8) / 0.4)) : 0.5; };
   function rollAffixes(tid, r, rnd) {
     const t = TEMPLATES[tid];
     if (!t || t.consumable) return [];
@@ -661,10 +666,34 @@
     const n = (t.jewel ? JEWEL_AFFIX_COUNT : AFFIX_COUNT)[r] || 0, keys = Object.keys(AFFIXES), out = [];
     while (out.length < n && keys.length) {
       const k = keys.splice(Math.floor(rnd() * keys.length), 1)[0];
-      const v = AFFIXES[k].base * (RARITIES[r] || RARITIES[0]).mult * (t.jewel && !t.setJewel ? JEWEL_AFFIX_MUL : 1) * (0.8 + 0.4 * rnd());
-      out.push([k, +v.toFixed(4)]);
+      out.push([k, affixValue(tid, r, k, rnd())]);
     }
     return out;
+  }
+  // Effet secondaire sans effet pour une classe : PV des invocations sans invocation, charge de l'ultime sans ultime (Paysan, classes de base)
+  function affixUseless(k, cls) {
+    const c = CLASSES[cls];
+    if (k === 'summonHp') return !(c && (c.summons || (c.pets && c.pets.length)));
+    if (k === 'ult') return !(c && c.ult);
+    return false;
+  }
+  // Réenchantement (forge de l'Atelier) : change UN effet secondaire d'un objet — toujours le même ensuite (it.rl = son rang),
+  // parmi CHOICES effets proposés que l'objet n'a pas (d'abord ceux utiles à la classe), même qualité, forge de la ligne gardée ;
+  // prix : gold / shards × rang de rareté, × GROW à chaque essai sur cet objet (it.rn), choix en attente dans it.ro
+  const REENCHANT = { gold: 50, shards: 3, GROW: 1.5, CHOICES: 3 };
+  function reenchantCost(it) {
+    const k = ((it && it.r) || 0) + 1, m = REENCHANT.GROW ** ((it && it.rn) || 0);
+    return { gold: Math.round((REENCHANT.gold * k * m) / 5) * 5, shards: Math.round(REENCHANT.shards * k * m) };
+  }
+  function reenchantChoices(it, i, cls, rnd) {
+    rnd = rnd || Math.random;
+    const a = (it && it.a) || [], line = a[i];
+    if (!line || !AFFIXES[line[0]]) return [];
+    const have = new Set(a.map(([k]) => k)), pool = Object.keys(AFFIXES).filter((k) => !have.has(k));
+    const good = pool.filter((k) => !affixUseless(k, cls)), bad = pool.filter((k) => affixUseless(k, cls)), out = [];
+    for (const list of [good, bad]) while (out.length < REENCHANT.CHOICES && list.length) out.push(list.splice(Math.floor(rnd() * list.length), 1)[0]);
+    const q = affixQuality(it.t, it.r, line[0], line[1]);
+    return out.map((k) => [k, affixValue(it.t, it.r, k, q)]);
   }
   // Forge d'une ligne (statistique ou effet secondaire) : +15 % par niveau mis sur cette ligne
   const lineMul = (item, k) => 1 + FORGE.LINE * Math.max(0, Math.min(FORGE.MAX, ((item && item.fs) || {})[k] || 0));
@@ -866,7 +895,7 @@
   const CHAT = { MAX_LEN: 200, KEEP: 150, RATE: 0.5, BURST: 3, MUTE_HOURS: 24, STREAM: 6, STREAM_SHOW: 75 };
 
   /* ------------------------------------------------------------------ */
-  /* Défense de tour : MVP de la manche et paris en Grêlons du chat       */
+  /* Défense de tour : MVP de la manche et moments forts                 */
   /* ------------------------------------------------------------------ */
   // MVP : à chaque entracte, le stream montre le héros (joueur) qui a fait le plus de dégâts, de soins et de récolte
   // pendant la manche (entracte précédent compris) ; l'écran de fin montre les « moments forts » de la partie.
@@ -887,17 +916,6 @@
       ['runDodges', '🤸', 'Insaisissable', 'esquives'],
       ['runCombos', '🤝', 'Esprit d’équipe', 'combos']
     ]
-  };
-  // Paris : pendant l'entracte qui précède une manche de boss, les viewers misent des Grêlons (site ou « !parie » dans le chat Twitch).
-  // Pari mutuel : les gagnants se partagent toutes les mises de leur question, au prorata ; sans gagnant, tout est remboursé.
-  const BETS = {
-    MIN: 10, MAX: 500, // mise en Grêlons (une mise par question ; miser de nouveau remplace la mise précédente)
-    RESULT_SHOW: 15, // secondes d'affichage du résultat sur le stream
-    DMG_SHOW: 4, // héros affichés sur le stream pour la question des dégâts
-    MARKETS: {
-      tower: { icon: '🏰', name: 'La tour tient-elle face au boss ?', picks: { tient: 'La tour tient', tombe: 'La tour tombe' } },
-      dmg: { icon: '⚔️', name: 'Qui fera le plus de dégâts pendant la manche du boss ?' }
-    }
   };
 
   /* ------------------------------------------------------------------ */
@@ -942,7 +960,6 @@
       { id: 'kills', cat: 'tour', stat: 'kills', n: 100, icon: '💀', label: (n) => `Élimine ${n} monstres en défense de tour` },
       { id: 'games', cat: 'tour', stat: 'games', n: 1, icon: '⚔️', label: () => 'Termine une partie de défense de tour' },
       { id: 'harvest', cat: 'tour', stat: 'harvest', n: 30, icon: '🧺', label: (n) => `Récolte ${n} ressources en défense de tour` },
-      { id: 'bets', cat: 'tour', stat: 'bets', n: 1, icon: '🎲', label: () => 'Parie des Grêlons avant un boss (page ou « !parie »)' },
       { id: 'expe', cat: 'mini', stat: 'expeditions', n: 1, icon: '🧭', label: () => 'Termine une expédition' },
       { id: 'miniKills', cat: 'mini', stat: 'miniKills', n: 40, icon: '🗡️', label: (n) => `Vaincs ${n} monstres en expédition` },
       { id: 'banked', cat: 'mini', stat: 'banked', n: 150, icon: '🏠', label: (n) => `Mets ${n} ressources à l’abri en expédition` },
@@ -2609,6 +2626,7 @@
   achSeries('objets', 'fullSet', '👑', () => 'Porte toutes les pièces d’un même set', [[1, 'Tenue complète', 'Tiré à quatre épingles']]);
   achSeries('objets', 'fusions', '⚗️', (n) => (n === 1 ? 'Réussis une fusion d’objets' : `Réussis ${n} fusions d’objets`),
     [[1, 'Apprenti alchimiste', 'Alchimiste'], [25, 'Maître alchimiste', 'Maître alchimiste'], [100, 'Grand œuvre', 'Faiseur d’or']]);
+  achSeries('objets', 'reenchants', '🔄', (n) => (n === 1 ? 'Réenchante un effet secondaire dans la forge' : `Réenchante ${n} effets secondaires dans la forge`), [[1, 'Nouvel enchantement', 'Enchanteur'], [25, 'Maître des runes', 'Maître enchanteur']]);
   achSeries('objets', 'forged5', '🔨', (n) => (n === 1 ? 'Forge un objet jusqu’à +5' : `Forge ${n} objets jusqu’à +5`), [[1, 'Chef-d’œuvre', 'Forgeron'], [10, 'Maître de forge', 'Maître forgeron']]);
   achSeries('objets', 'bossItems', '🎁', (n) => (n === 1 ? 'Obtiens une pièce d’un set de boss' : `Obtiens ${n} pièces de sets de boss`),
     [[1, 'Butin de géant', 'Pilleur de boss'], [10, 'Trophées de guerre', 'Chasseur de reliques'], [40, 'Trésor des titans', 'Seigneur du butin']]);
@@ -2693,11 +2711,13 @@
     [[1, 'Première parole', 'Conseiller'], [100, 'Orateur', 'Orateur du Conseil'], [1000, 'Voix du Conseil', 'Grand orateur']]);
   achSeries('divers', 'twitch', '📺', () => 'Lie ton compte Twitch', [[1, 'Connecté', 'Viewer fidèle']]);
   achSeries('divers', 'achCount', '🏅', (n) => `Débloque ${n} succès`, [[10, 'Chasseur de succès', 'Chasseur de succès'], [50, 'Complétionniste', 'Complétionniste']]);
-  // MVP de la manche et paris du chat (défense de tour)
+  // MVP de la manche (défense de tour)
   achSeries('tour', 'mvp', '🌟', (n) => (n === 1 ? 'Sois MVP d’une manche (dégâts, soins ou récolte)' : `Sois MVP de ${n} manches (dégâts, soins ou récolte)`),
     [[1, 'Joueur de la manche', 'MVP'], [25, 'Habitué du podium', 'Habitué du podium'], [100, 'Superstar', 'Superstar de la tour']]);
-  achSeries('divers', 'betsWon', '🎲', (n) => (n === 1 ? 'Gagne un pari en Grêlons' : `Gagne ${n} paris en Grêlons`),
-    [[1, 'Premier pari gagné', 'Parieur'], [10, 'Bon pronostic', 'Pronostiqueur'], [50, 'Oracle', 'Oracle des paris']]);
+  // paris en Grêlons, retirés du jeu : succès gardés (titre, récompense) par ceux qui les ont, plus obtenables,
+  // affichés seulement s'ils sont débloqués et hors des totaux (legacy)
+  achSeries('divers', 'betsWon', '🎲', (n) => (n === 1 ? 'Gagne un pari en Grêlons (les paris n’existent plus)' : `Gagne ${n} paris en Grêlons (les paris n’existent plus)`),
+    [[1, 'Premier pari gagné', 'Parieur'], [10, 'Bon pronostic', 'Pronostiqueur'], [50, 'Oracle', 'Oracle des paris']], { legacy: true });
   // quêtes du jour / de la semaine et défis du jour
   achSeries('divers', 'quests', '📅', (n) => (n === 1 ? 'Termine une quête du jour' : `Termine ${nfmt(n)} quêtes du jour`),
     [[1, 'Première quête', 'Apprenti quêteur'], [50, 'Quêteur assidu', 'Quêteur assidu'], [300, 'Légende des quêtes', 'Légende des quêtes']]);
@@ -2737,5 +2757,5 @@
     r.egg ? `${r.egg} œuf${r.egg > 1 ? 's' : ''} mystère` : '', r.petEgg ? `${r.petEgg} œuf${r.petEgg > 1 ? 's' : ''} de familier` : '',
     r.energy ? `${r.energy} énergie ⚡` : ''].filter(Boolean).join(' + ');
 
-  return { COMBO, COMBOS, COMBO_IDS, comboOf, combosFor, TWISTS, TWIST_IDS, isTwist, pickTwist, MVP, BETS, QUESTS, questDef, DAILY, dailyDef, dailyMod, dailyRule, dailyWave, dailyBastionRules, parisDay, parisWeek, dayNum, dayOfNum, msToParisMidnight, msToParisMonday, seededRand, BASTION, bastionPrice, bastionRefund, bastionMetaCost, bastionMetaVal, bastionMetaText, bastionRunes, bastionCost, bastionCostText, bastionXp, SOLO_XP, bastionPlanZone, bastionPlanName, bastionPlanKeys, ACH_CATS, ACHIEVEMENTS, COLLECTION_SIZE, achRewardText, bastionBossCap, miniCostText, isTrophyCost, miniGrelons, WARDROBE, wardrobeItem, wardrobeSeason, wardrobeCount, wardrobeCos, miniRoomInfo, miniToolLvl, miniHarvestCap, miniWeapon, miniSkill, miniSkillPeak, miniWeaponUnlocked, miniArmory, miniUnlockText, miniStockOf, miniCanPay, PETS, petPower, petMaxHp, petStage, petName, petSprite, petFxText, MINI, miniStats, miniUpgradeCost, miniUpgradeIds, miniJackpotMul, miniDecor, RESOURCES, RES_IDS, TOWER_RES, HARVEST, upgradeResCost, canPay, costText, TOWER_SPECS, WALLS, passiveLines, summonEffects, SUMMON_EVERY, SUMMON_RESPAWN, SUMMON_SECOND_RANK, POST_ULT, SUMMONS, SUMMON_CAP, SUMMON_CAP_MAX, SUMMON_OVER_MUL, SUMMON_RANK_POWER, requiredRank, summonRanks, summonText, ultUnlocked, SKILL_MODS, bonusText, isConsumable, setSize, BUILDING_VARIANTS, MODES, DIFFICULTIES, equivalentWave, eraFor, HOUSE_RESPEC_REFUND, houseSpent, HOUSE_UPGRADES, HOUSE_SPECIALS, houseCost, houseOf, houseHp, houseHeal, houseSpecial, placeBuilding, SKILLS, SKILL_TREE, INITIATION, startedBranch, SKILL_MAX_RANK, skillsOfFamily, skillPoints, skillBonus, BUILDINGS, buildingPos, BALANCE, NET, WORLD, PALETTE, CLASSES, BASE_CLASSES, CLASS_IDS, specsOf, PROGRESSION, ATTRIBUTES, ATTR_IDS, emptyAttrs, computeStats, familyOf, SLOTS, SLOT_NAMES, RARITIES, rarMark, rollRarity, GLACONS, recycleValue, SETS, TEMPLATES, STAT_NAMES, canUse, itemStats, itemName, gearFor, setBonuses, itemLook, WEAPON_METAL, SET_SLOTS, SET_JEWELS, SHARDS, TRASH, GUIDE, FORGE, forgeCost, forgeShardsSpent, recycleShards, FUSION, BOSS_LOOT, STAT_WEIGHT, SLOT_BUDGET, AFFIXES, AFFIX_COUNT, JEWEL_AFFIX_COUNT, JEWEL_AFFIX_MUL, rollAffixes, itemAffixes, lineMul, forgeLines, itemPower, setTemplates, rollBossItem, BOSS_PHASE, AI_OPTIONS, DEFAULT_AI, CONTROL, harvestPrio, sectorOf, AUTO_PLAN, sanitizePlan, planSlots, nextPlanSlot, dueAutoSlot, hhmm, CHAT, LOOK_OPTIONS, DEFAULT_LOOK, randomLook, sanitizeLook, MOBS, MOB_IDS, BOSS_WAVES, UPGRADES, ERAS, eraOfWave };
+  return { COMBO, COMBOS, COMBO_IDS, comboOf, combosFor, TWISTS, TWIST_IDS, isTwist, pickTwist, MVP, QUESTS, questDef, DAILY, dailyDef, dailyMod, dailyRule, dailyWave, dailyBastionRules, parisDay, parisWeek, dayNum, dayOfNum, msToParisMidnight, msToParisMonday, seededRand, BASTION, bastionPrice, bastionRefund, bastionMetaCost, bastionMetaVal, bastionMetaText, bastionRunes, bastionCost, bastionCostText, bastionXp, SOLO_XP, bastionPlanZone, bastionPlanName, bastionPlanKeys, ACH_CATS, ACHIEVEMENTS, COLLECTION_SIZE, achRewardText, bastionBossCap, miniCostText, isTrophyCost, miniGrelons, WARDROBE, wardrobeItem, wardrobeSeason, wardrobeCount, wardrobeCos, miniRoomInfo, miniToolLvl, miniHarvestCap, miniWeapon, miniSkill, miniSkillPeak, miniWeaponUnlocked, miniArmory, miniUnlockText, miniStockOf, miniCanPay, PETS, petPower, petMaxHp, petStage, petName, petSprite, petFxText, MINI, miniStats, miniUpgradeCost, miniUpgradeIds, miniJackpotMul, miniDecor, RESOURCES, RES_IDS, TOWER_RES, HARVEST, upgradeResCost, canPay, costText, TOWER_SPECS, WALLS, passiveLines, summonEffects, SUMMON_EVERY, SUMMON_RESPAWN, SUMMON_SECOND_RANK, POST_ULT, SUMMONS, SUMMON_CAP, SUMMON_CAP_MAX, SUMMON_OVER_MUL, SUMMON_RANK_POWER, requiredRank, summonRanks, summonText, ultUnlocked, SKILL_MODS, bonusText, isConsumable, setSize, BUILDING_VARIANTS, MODES, DIFFICULTIES, equivalentWave, eraFor, HOUSE_RESPEC_REFUND, houseSpent, HOUSE_UPGRADES, HOUSE_SPECIALS, houseCost, houseOf, houseHp, houseHeal, houseSpecial, placeBuilding, SKILLS, SKILL_TREE, INITIATION, startedBranch, SKILL_MAX_RANK, skillsOfFamily, skillPoints, skillBonus, BUILDINGS, buildingPos, BALANCE, NET, WORLD, PALETTE, CLASSES, BASE_CLASSES, CLASS_IDS, specsOf, PROGRESSION, ATTRIBUTES, ATTR_IDS, emptyAttrs, computeStats, familyOf, SLOTS, SLOT_NAMES, RARITIES, rarMark, rollRarity, GLACONS, recycleValue, SETS, TEMPLATES, STAT_NAMES, canUse, itemStats, itemName, gearFor, setBonuses, itemLook, WEAPON_METAL, SET_SLOTS, SET_JEWELS, SHARDS, TRASH, GUIDE, FORGE, forgeCost, forgeShardsSpent, recycleShards, FUSION, BOSS_LOOT, STAT_WEIGHT, SLOT_BUDGET, AFFIXES, AFFIX_COUNT, JEWEL_AFFIX_COUNT, JEWEL_AFFIX_MUL, rollAffixes, affixValue, affixQuality, affixUseless, REENCHANT, reenchantCost, reenchantChoices, itemAffixes, lineMul, forgeLines, itemPower, setTemplates, rollBossItem, BOSS_PHASE, AI_OPTIONS, DEFAULT_AI, CONTROL, harvestPrio, sectorOf, AUTO_PLAN, sanitizePlan, planSlots, nextPlanSlot, dueAutoSlot, hhmm, CHAT, LOOK_OPTIONS, DEFAULT_LOOK, randomLook, sanitizeLook, MOBS, MOB_IDS, BOSS_WAVES, UPGRADES, ERAS, eraOfWave };
 });

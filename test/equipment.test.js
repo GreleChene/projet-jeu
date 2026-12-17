@@ -60,6 +60,58 @@ test('effets secondaires : nombre selon la rareté, bijoux, plafonds, forge', ()
   assert.strictEqual(GD.itemName({ t: 'bijou_anneau', a: [['leech', 0.02]] }), 'Anneau du vampire');
 });
 
+test('réenchantement : 3 effets proposés (utiles à la classe d’abord), même qualité, forge gardée, une seule ligne, prix croissant', () => {
+  // paladin : ni invocation… mais un ultime ; Paysan : ni l'un ni l'autre
+  assert.ok(GD.affixUseless('summonHp', 'paladin') && !GD.affixUseless('ult', 'paladin'));
+  assert.ok(GD.affixUseless('summonHp', 'habitant') && GD.affixUseless('ult', 'habitant'));
+  assert.ok(!GD.affixUseless('summonHp', 'dompteur') && !GD.affixUseless('summonHp', 'eleveur') && !GD.affixUseless('crit', 'habitant'));
+  const u = user({ shards: 1000 });
+  // légendaire : PV des invocations en haut de sa fourchette (qualité 1), forgé 2 fois
+  const top = GD.affixValue('rempart_body', 4, 'summonHp', 1);
+  const it = item('rempart_body', 4, { a: [['harvest', GD.affixValue('rempart_body', 4, 'harvest', 0)], ['summonHp', top]], f: 2, fs: { summonHp: 2 } });
+  u.inventory.push(it);
+  const before = { g: u.gold, s: u.shards }, cost = GD.reenchantCost(it);
+  assert.deepStrictEqual(cost, { gold: 250, shards: 15 });
+  const r = EQ.reenchant(u, it.uid, 'summonHp');
+  assert.strictEqual(before.g - u.gold, 250);
+  assert.strictEqual(before.s - u.shards, 15);
+  assert.strictEqual(r.choices.length, GD.REENCHANT.CHOICES);
+  for (const [k, v] of r.choices) {
+    assert.ok(!['harvest', 'summonHp'].includes(k), 'jamais un effet que l’objet a déjà');
+    assert.ok(!GD.affixUseless(k, 'paladin'), 'les effets inutiles à la classe ne sont proposés qu’en dernier recours');
+    assert.strictEqual(v, GD.affixValue('rempart_body', 4, k, 1), 'même qualité que l’ancien effet');
+  }
+  assert.throws(() => EQ.reenchant(u, it.uid, 'summonHp'), /déjà proposés/, 'un seul tirage en attente');
+  const pick = r.choices[1][0];
+  EQ.reenchantPick(u, it.uid, pick);
+  assert.deepStrictEqual(it.a[1], r.choices[1]);
+  assert.deepStrictEqual(it.fs, { [pick]: 2 }, 'la forge de la ligne passe au nouvel effet');
+  assert.strictEqual(it.ro, undefined);
+  assert.throws(() => EQ.reenchantPick(u, it.uid, pick), /Aucun effet/);
+  // seule la ligne déjà réenchantée peut encore changer ; prix ×1,5
+  assert.throws(() => EQ.reenchant(u, it.uid, 'harvest'), /seul l’effet/);
+  assert.deepStrictEqual(GD.reenchantCost(it), { gold: 375, shards: 23 });
+  const r2 = EQ.reenchant(u, it.uid, pick);
+  assert.ok(r2.choices.every(([k]) => k !== pick && k !== 'harvest'));
+  EQ.reenchantPick(u, it.uid, 'keep');
+  assert.strictEqual(it.a[1][0], pick, 'garder l’ancien effet');
+  assert.strictEqual(u.ach.c.reenchants, 2);
+  // refus : objet en vente, effet absent, pas assez d'éclats ; l'offre en attente ne suit pas l'objet donné
+  const it2 = item('rempart_body', 2, { a: [['crit', 0.02]] }); u.inventory.push(it2);
+  assert.throws(() => EQ.reenchant(u, it2.uid, 'leech'), /effet secondaire/);
+  u.lockedTest = { [it2.uid]: 'vente' };
+  assert.throws(() => EQ.reenchant(u, it2.uid, 'crit'), /vente/);
+  u.lockedTest = {};
+  const poor = user({ shards: 0 }), it3 = item('rempart_body', 2, { a: [['crit', 0.02]] }); poor.inventory.push(it3);
+  assert.throws(() => EQ.reenchant(poor, it3.uid, 'crit'), /éclats/);
+  assert.strictEqual(it3.rn, undefined, 'rien n’est compté sans paiement');
+  EQ.reenchant(u, it2.uid, 'crit');
+  const other = user();
+  db.giveItem(other, it2);
+  assert.strictEqual(other.inventory[0].ro, undefined);
+  assert.strictEqual(other.inventory[0].rl, 0, 'la ligne choisie et le prix suivent l’objet');
+});
+
 test('forge : coût en Grêlons et éclats, +5 au plus, succès', () => {
   const u = user({ shards: 1000 });
   const it = item('rempart_body', 2); u.inventory.push(it);

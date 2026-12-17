@@ -127,6 +127,49 @@ function create({ db, lockOf, ach }) {
     return { item: it, cost };
   }
 
+  // Réenchantement : change UN effet secondaire (toujours le même ensuite sur cet objet) ; le serveur propose
+  // GD.REENCHANT.CHOICES effets au choix (même qualité, d'abord ceux utiles à la classe) gardés dans it.ro jusqu'au choix
+  function reenchant(u, uid, key, rnd = Math.random) {
+    const it = find(u, uid);
+    if (!it) fail('Objet introuvable');
+    if (GD.isConsumable(it.t)) fail('Un parchemin ne se réenchante pas.');
+    const lock = lockOf(u, it.uid);
+    if (lock) fail(`Cet objet est en ${lock}.`);
+    if (it.ro) fail('Choisis d’abord parmi les effets déjà proposés pour cet objet.');
+    const a = it.a || [], i = a.findIndex(([k]) => k === key);
+    if (i < 0 || !GD.AFFIXES[key]) fail('Choisis l’effet secondaire à changer.');
+    if (it.rl !== undefined && it.rl !== i && a[it.rl]) fail(`Sur cet objet, seul l’effet « ${(GD.AFFIXES[a[it.rl][0]] || { name: '?' }).name} » peut être changé.`);
+    const choices = GD.reenchantChoices(it, i, u.cls, rnd);
+    if (!choices.length) fail('Aucun autre effet possible pour cet objet.');
+    const cost = GD.reenchantCost(it);
+    if ((u.gold || 0) < cost.gold) fail(`Il faut ${cost.gold} Grêlons.`);
+    if ((u.shards || 0) < cost.shards) fail(`Il faut ${cost.shards} éclats de glace (recycle des objets pour en obtenir).`);
+    u.gold -= cost.gold; u.shards -= cost.shards;
+    it.rl = i;
+    it.rn = (it.rn || 0) + 1;
+    it.ro = { i, o: choices };
+    ach.add(u, 'reenchants');
+    return { item: it, cost, choices };
+  }
+  // choix parmi les effets proposés (clé d'effet), ou 'keep' pour garder l'ancien ; la forge de la ligne passe au nouvel effet
+  function reenchantPick(u, uid, key) {
+    const it = find(u, uid);
+    if (!it) fail('Objet introuvable');
+    if (!it.ro || !Array.isArray(it.ro.o)) fail('Aucun effet n’est proposé pour cet objet.');
+    const lock = lockOf(u, it.uid);
+    if (lock) fail(`Cet objet est en ${lock}.`);
+    const { i, o } = it.ro, a = it.a || [];
+    if (key !== 'keep') {
+      const c = o.find(([k]) => k === key);
+      if (!c || !a[i]) fail('Choisis un des effets proposés.');
+      const old = a[i][0];
+      a[i] = [c[0], c[1]];
+      if (it.fs && it.fs[old]) { it.fs = { ...it.fs, [c[0]]: it.fs[old] }; delete it.fs[old]; }
+    }
+    delete it.ro;
+    return { item: it, kept: key === 'keep' };
+  }
+
   // Fusion de 3 objets de la même rareté : objet de la rareté suivante (du même set si les 3 en sont, sinon au hasard).
   // Échec possible (FUSION.fail) : 1 ou 2 des 3 objets disparaissent, les autres restent. Les Grêlons sont dépensés.
   function fusionInfo(u, uids) {
@@ -214,7 +257,7 @@ function create({ db, lockOf, ach }) {
     fail('Action inconnue');
   }
 
-  return { EquipError, rollItem, toggleFav, recycle, bulkList, recycleBulk, forge, fusionInfo, fuse, seriesPool, fuseSeries, restore, purgeTrash, outfit, take, newItem, OUTFITS };
+  return { EquipError, rollItem, toggleFav, recycle, bulkList, recycleBulk, forge, reenchant, reenchantPick, fusionInfo, fuse, seriesPool, fuseSeries, restore, purgeTrash, outfit, take, newItem, OUTFITS };
 }
 
 module.exports = { create, EquipError };

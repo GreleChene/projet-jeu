@@ -53,7 +53,7 @@ const DEFAULT_SETTINGS = {
   voteEvery: 2, // vote des viewers toutes les N manches
   difficulty: 1, // multiplicateur global
   intermission: 15, // secondes d'entracte entre deux manches (MVP de la manche sur le stream ; les votes ont lieu pendant les manches)
-  bossIntermission: 30, // secondes d'entracte avant une manche de boss (paris du chat)
+  bossIntermission: 30, // secondes d'entracte avant une manche de boss (MVP, préparation)
   autoNext: true, // enchaîne les manches automatiquement
   autoRestart: false, // relance une partie après une défaite
   dailyStart: true, // lance automatiquement des parties de défense de tour selon le planning…
@@ -100,7 +100,24 @@ class Game {
     this.resetRun();
     this.phase = 'lobby';
     this.mvp = null; // MVP de la dernière manche (bandeau de l'entracte sur le stream)
-    this.initBets(); // paris restés ouverts avant un redémarrage : remboursés
+    this.refundOldBets(); // les paris ont été retirés : mises restées ouvertes avant la mise à jour remboursées
+  }
+
+  // Les paris en Grêlons ont été retirés du jeu : mises restées ouvertes dans la base (db.data.bets) rendues une fois
+  refundOldBets() {
+    const b = this.db.data.bets;
+    if (!b) return;
+    const back = {};
+    for (const M of Object.values(b.m || {})) for (const [uid, x] of Object.entries(M || {})) back[uid] = (back[uid] || 0) + (Math.max(0, Math.floor(Number(Array.isArray(x) ? x[1] : 0))) || 0);
+    const PF = require('../profile');
+    for (const [uid, amt] of Object.entries(back)) {
+      const u = amt > 0 && this.db.userById(uid);
+      if (!u) continue;
+      u.gold = (u.gold || 0) + amt;
+      PF.pushNotif(u, `🎲 Les paris ont été retirés du jeu : ta mise est remboursée (+${amt} Grêlons).`);
+    }
+    delete this.db.data.bets;
+    this.db.markDirty();
   }
 
   /* ============================== Partie ============================== */
@@ -212,7 +229,6 @@ class Game {
   startRun(fromWave = 1, opts = {}) {
     if (opts.mode && GD.MODES[opts.mode]) this.nextMode = opts.mode;
     if (opts.difficulty && GD.DIFFICULTIES[opts.difficulty]) this.nextDifficulty = opts.difficulty;
-    if (this.db.data.bets) this.refundBets('nouvelle partie');
     this.removePlayerHeroes();
     this.resetRun();
     this.mvp = null;
@@ -253,7 +269,6 @@ class Game {
   }
 
   stopRun() {
-    if (this.db.data.bets) this.refundBets('partie arrêtée');
     this.finishRun(false, true);
     this.removePlayerHeroes();
     this.phase = 'lobby';
@@ -267,7 +282,6 @@ class Game {
   }
 
   gameOver() {
-    this.settleBets('tombe'); // paris de la manche du boss : la tour est tombée
     this.phase = 'gameover';
     this.run.timer = 25;
     this.scheduleEnd();
@@ -658,7 +672,6 @@ class Game {
     const r = this.run;
     // le vote de la manche précédente (resté ouvert pendant l'entracte) s'applique au début de cette manche
     const voted = this.closeVote();
-    this.lockBets(n); // paris du chat : fermés au début de la manche du boss
     r.wave = n;
     r.pactActive = r.pactNext;
     r.pactNext = false;
@@ -690,7 +703,6 @@ class Game {
     const bossCount = r.bossCount > 0 ? r.bossCount : (BOSS_WAVES[this.eqWave(r.wave)] || []).length;
     const wasBoss = bossCount > 0;
     if (wasBoss || r.mode === 'quick') this.terrainChanged(); // partie rapide : corruption à chaque manche
-    this.settleBets('tient'); // paris de la manche du boss : la tour a tenu
     // MVP de la manche (bandeau de l'entracte sur le stream), puis nouvelles statistiques pour la manche suivante
     const mvp = this.waveMvp();
     this.mvp = mvp ? { w: r.wave, list: mvp.map((x) => (x ? [x.h.name, x.h.cls, x.v] : 0)) } : null;
@@ -745,11 +757,10 @@ class Game {
     if (r.wave >= this.maxWave()) { this.closeVote(true); return this.victory(); }
     // le vote reste ouvert pendant l'entracte : il est appliqué au début de la manche suivante
     this.phase = 'intermission';
-    // entracte plus long avant un boss : le chat a le temps de parier
+    // entracte plus long avant un boss : le temps de se préparer
     const bossNext = this.isBossWave(r.wave + 1);
     r.timer = bossNext ? this.settings.bossIntermission : this.settings.intermission;
-    if (bossNext) this.openBets(r.wave + 1);
-    this.announce(`Manche ${r.wave} terminée !`, bossNext ? '🎲 Un boss approche : pariez avec !parie' : wasBoss ? 'Le terrain se transforme…' : 'Récoltez avant la prochaine manche !');
+    this.announce(`Manche ${r.wave} terminée !`, bossNext ? '⚠️ Un boss approche : préparez-vous !' : wasBoss ? 'Le terrain se transforme…' : 'Récoltez avant la prochaine manche !');
   }
 
   isBossWave(n) { return n >= 1 && n <= this.maxWave() && !!BOSS_WAVES[this.eqWave(n)]; }
@@ -1622,7 +1633,7 @@ class Game {
       // moments forts de la partie (écran de fin) et MVP de la manche (entracte) : [manche, [pseudo, classe, valeur] ou 0 par catégorie]
       hl: (this.phase === 'gameover' || this.phase === 'victory') && r.highlights && r.highlights.length ? r.highlights : undefined,
       mv: this.phase === 'intermission' && this.mvp && this.mvp.w === r.wave ? [this.mvp.w, this.mvp.list] : undefined,
-      bt: this.betsSnap(), m: mobs, a: allies, p: proj, z: zones, e: ev
+      m: mobs, a: allies, p: proj, z: zones, e: ev
     };
   }
 
@@ -1688,7 +1699,7 @@ class Game {
   playerState(userId) {
     const h = this.heroes.get(userId);
     const r = this.run;
-    const out = { run: this.publicRunInfo(), hero: null, vote: null, bets: this.betsState(userId) };
+    const out = { run: this.publicRunInfo(), hero: null, vote: null };
     const u = this.db.userById(userId);
     if (u) out.profile = { level: u.level, xp: u.xp, xpNext: PROGRESSION.xpForLevel(u.level), attrPoints: u.attrPoints || 0, glacons: u.glacons || 0 };
     if (r.vote) {
@@ -1719,6 +1730,6 @@ class Game {
   }
 }
 
-Object.assign(Game.prototype, require('./heroes'), require('./mobs'), require('./telegraph'), require('./combos'), require('./bets'));
+Object.assign(Game.prototype, require('./heroes'), require('./mobs'), require('./telegraph'), require('./combos'));
 module.exports = Game;
 Game.randomTree = randomTree; // pour les tests

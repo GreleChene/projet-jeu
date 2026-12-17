@@ -57,6 +57,19 @@ function ensure(u, now = Date.now()) {
     for (const q of S.list || []) if (!q.got && complete(u, q)) { claimDay(u, S, q, auto); auto.n++; }
     S.day = day; S.list = drawDay(u, day); S.rr = 0; S.all = 0;
   }
+  // quête du jour retirée du jeu (ex. les paris) : remplacée par une autre de la catégorie manquante (récupérée si elle l'était)
+  if (Array.isArray(S.list) && S.list.some((q) => !GD.questDef(q.id))) {
+    const rnd = GD.seededRand(`quetes-remplace:${u.id}:${day}`);
+    S.list = S.list.map((q) => {
+      if (GD.questDef(q.id)) return q;
+      const used = S.list.map((x) => GD.questDef(x.id)).filter(Boolean).map((d) => d.cat);
+      const cat = Object.keys(Q.CATS).find((c) => !used.includes(c)) || Object.keys(Q.CATS)[0];
+      const pool = Q.DAY.filter((d) => d.cat === cat && !S.list.some((x) => x.id === d.id));
+      const list = pool.length ? pool : Q.DAY.filter((d) => !S.list.some((x) => x.id === d.id));
+      const id = list[Math.floor(rnd() * list.length)].id;
+      return { ...fresh(u, id), got: q.got || 0 };
+    });
+  }
   if (S.week !== week) {
     if (S.wk && !S.wk.got && complete(u, S.wk)) { claimWeek(u, S, auto); auto.n++; }
     S.week = week; S.wk = drawWeek(u, week);

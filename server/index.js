@@ -559,6 +559,9 @@ app.post('/api/me/guide/claim', auth, (req, res) => {
 app.post('/api/inventory/fav', auth, (req, res) => eqReply(res, req.user, () => ({ fav: EQ.toggleFav(req.user, String((req.body || {}).uid || '')) })));
 // forge : +1 niveau (Grêlons + éclats de glace)
 app.post('/api/inventory/forge', auth, (req, res) => eqReply(res, req.user, () => { const r = EQ.forge(req.user, String((req.body || {}).uid || ''), String((req.body || {}).line || '')); return { level: r.item.f, cost: r.cost }; }));
+// réenchantement : change un effet secondaire (3 effets proposés, Grêlons + éclats), puis choix (ou 'keep')
+app.post('/api/inventory/reenchant', auth, (req, res) => eqReply(res, req.user, () => { const b = req.body || {}, r = EQ.reenchant(req.user, String(b.uid || ''), String(b.line || '')); return { choices: r.choices, cost: r.cost }; }));
+app.post('/api/inventory/reenchant/pick', auth, (req, res) => eqReply(res, req.user, () => { const b = req.body || {}, r = EQ.reenchantPick(req.user, String(b.uid || ''), String(b.pick || '')); return { kept: r.kept }; }));
 // fusion de 3 objets de même rareté
 app.post('/api/inventory/fuse', auth, (req, res) => eqReply(res, req.user, () => {
   const u = req.user, r = EQ.fuse(u, ((req.body || {}).uids || []).slice(0, 3));
@@ -672,14 +675,6 @@ app.post('/api/market/cancel', auth, (req, res) => {
 // Comptes liés (même connexion ces 30 derniers jours) : pas de don, d'échange ni d'achat entre eux, sauf autorisation de l'admin
 const LINK_MSG = 'Impossible : ce joueur utilise la même connexion que toi (comptes liés). Si vous êtes de la même famille, demande à l’admin d’autoriser les échanges entre vos comptes.';
 const linkBlocked = (a, b) => !isAdmin(a) && !isAdmin(b) && AC.transferBlocked(a, b, players());
-
-// Paris en Grêlons (avant une manche de boss) : { market: 'tower' | 'dmg', pick: 'tient' | 'tombe' | id du héros, amount }
-app.post('/api/me/bet', auth, (req, res) => {
-  const b = req.body || {};
-  const r = game.placeBet(req.user, String(b.market || ''), String(b.pick || ''), b.amount === 'max' ? 'max' : Number(b.amount));
-  if (r.error) return res.status(400).json({ error: r.error });
-  res.json({ ok: true, text: r.text, user: publicUser(req.user), bets: game.betsState(req.user.id) });
-});
 
 app.post('/api/market/buy', auth, (req, res) => {
   const u = req.user;
@@ -1139,9 +1134,6 @@ game.onBossDefeated = (u, types) => {
   wardrobeSync(u);
   db.markDirty();
 };
-// paris : notifications (cloche + direct) et comptes liés (pas de choix opposés entre comptes de la même connexion)
-game.notifyUser = notify;
-game.betLinked = linkBlocked;
 game.onRunEnd = (userId, r) => {
   PF.logRun(db.userById(userId), game.run || {}, r); // « Mes dernières parties »
   for (const s of io.sockets.sockets.values()) if (s.data.userId === userId) s.emit('runEnd', r);

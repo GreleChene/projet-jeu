@@ -496,7 +496,6 @@
       renderLiveAI();
       $('#sKills').textContent = h.kills; $('#sXp').textContent = h.xp; $('#sGold').textContent = h.gold + (h.glacons ? ` · ${h.glacons} 🧊` : '');
     }
-    renderBets();
     // vote d'équipe
     const v = live.vote;
     $('#voteBox').classList.toggle('hidden', !v || !h);
@@ -519,49 +518,6 @@
     }
   }
   setInterval(() => { if (live) renderLive(); }, 1000);
-
-  // Paris en Grêlons (entracte avant une manche de boss) : la tour tient / tombe, qui fera le plus de dégâts
-  let lastBetSig = '', betAmt = 50, betBusy = false;
-  async function placeBet(market, pick) {
-    if (betBusy) return;
-    betBusy = true;
-    try {
-      const d = await api('/api/me/bet', { body: { market, pick, amount: betAmt } });
-      toast(d.text); setUser(d.user);
-      if (live) { live.bets = d.bets; lastBetSig = ''; renderBets(); }
-    } catch (e) { toast(e.message); }
-    betBusy = false;
-  }
-  function renderBets() {
-    const b = live && live.bets, box = $('#betBox');
-    box.classList.toggle('hidden', !b);
-    if (!b) return;
-    const open = b.state === 'open';
-    const sig = JSON.stringify([b, me.gold, betAmt]);
-    if (sig === lastBetSig) return;
-    lastBetSig = sig;
-    const pick = (label, pool, mine, onclick, extra = {}) => el('button', { class: 'option bet-opt' + (mine ? ' voted' : ''), disabled: !open || extra.disabled, title: extra.title || '', onclick },
-      el('span', { class: 'name', style: extra.color ? `color:${extra.color}` : '' }, label),
-      el('span', { class: 'desc' }, `${pool[0]} Grêlons · ${pool[1]} parieur${pool[1] > 1 ? 's' : ''}`),
-      mine ? el('span', { class: 'desc bet-mine' }, `Ta mise : ${mine[1]}`) : '');
-    const mt = b.mine.tower, md = b.mine.dmg;
-    const amtInput = el('input', { type: 'number', min: b.min, max: b.max, step: 10, value: betAmt, class: 'bet-amt', 'aria-label': 'Mise en Grêlons' });
-    amtInput.addEventListener('change', () => { betAmt = Math.max(b.min, Math.min(b.max, Math.floor(Number(amtInput.value) || b.min))); renderBets(); });
-    const quick = [b.min, 50, 100, 250, b.max].filter((v, i, a) => a.indexOf(v) === i).map((v) => el('button', { class: 'small' + (betAmt === v ? ' primary' : ''), onclick: () => { betAmt = v; renderBets(); } }, String(v)));
-    box.replaceChildren(
-      el('div', { class: 'row' }, el('h2', { style: 'margin:0' }, `🎲 Paris · manche ${b.wave}`), b.boss.length ? el('span', { class: 'small muted' }, ` boss : ${b.boss.join(', ')}`) : '',
-        el('span', { class: 'spacer' }), el('span', { class: 'chip' }, open ? `⏳ ${b.timer != null ? b.timer + ' s' : 'ouverts'}` : '🔒 fermés : résultat à la fin de la manche')),
-      open ? el('div', { class: 'row bet-stake' }, el('span', { class: 'small' }, 'Mise :'), amtInput, ...quick, el('span', { class: 'small muted' }, `tu as ${me.gold} Grêlons`)) : '',
-      el('label', {}, '🏰 La tour tient-elle face au boss ?'),
-      el('div', { class: 'options bet-opts' },
-        pick('✅ La tour tient', b.tower.tient, mt && mt[0] === 'tient' ? mt : null, () => placeBet('tower', 'tient'), { color: 'var(--ok)' }),
-        pick('💥 La tour tombe', b.tower.tombe, mt && mt[0] === 'tombe' ? mt : null, () => placeBet('tower', 'tombe'),
-          { color: 'var(--danger)', disabled: b.inRun, title: b.inRun ? 'Ton héros défend la tour : tu ne peux pas parier qu’elle tombe' : '' })),
-      b.dmg.length ? el('label', {}, '⚔️ Qui fera le plus de dégâts pendant la manche du boss ?') : '',
-      b.dmg.length ? el('div', { class: 'options bet-opts' }, ...b.dmg.map((h) => pick(h.name, h.pool, md && md[0] === h.id ? md : null, () => placeBet('dmg', h.id), { color: (GD.CLASSES[h.cls] || {}).color }))) : '',
-      el('p', { class: 'small muted' }, `Pari mutuel : les gagnants de chaque question se partagent toutes ses mises, au prorata de leur mise (personne n’a vu juste : tout est rendu). Une mise par question, de ${b.min} à ${b.max} Grêlons ; miser de nouveau remplace ta mise. Aussi dans le chat Twitch : !parie tient 50, !parie tombe 50, !parie <pseudo> 50.`)
-    );
-  }
 
   // Barre d'XP de l'onglet Bataille (mise à jour en direct)
   function renderXp(p) {
@@ -974,6 +930,13 @@
   const rarMark = (r) => (rarHidden(r) ? '?' : GD.rarMark(r));
   const rarColor = (r) => (GD.RARITIES[r] && GD.RARITIES[r].hidden && !me.mysticFound ? '#a596b8' : R(r).color);
   const LOCK_LABEL = { 'vente': '🏪 En vente', 'échange': '🔄 Proposé en échange' };
+  // effet secondaire sans effet pour la classe du joueur (PV des invocations sans invocation, charge de l'ultime sans ultime) : grisé
+  const OFF_TXT = 'sans effet pour ta classe';
+  const affOff = (k) => !!me && GD.affixUseless(k, me.cls);
+  const affText = (k, v) => GD.bonusText(k, v) + (affOff(k) ? ` (${OFF_TXT})` : '');
+  const affLine = (k, v) => affOff(k)
+    ? el('div', { class: 'aff-off', title: `Cet effet ne sert à rien pour ta classe actuelle (${(GD.CLASSES[me.cls] || { name: '?' }).name}) : tu peux le changer dans la forge (🔄).` }, '✦ ', GD.bonusText(k, v), el('span', { class: 'aff-off-tag' }, ` · ${OFF_TXT}`))
+    : el('div', {}, '✦ ', GD.bonusText(k, v));
 
   // Carte d'objet réutilisable (inventaire, place marchande)
   function itemCard(it, opts = {}) {
@@ -988,7 +951,7 @@
         t.consumable ? '' : el('span', { class: 'power-tag', title: 'Puissance de l’objet (statistiques et effets secondaires)' }, ` ⚜ ${GD.itemPower(it)}`),
         el('b', {}, GD.itemName(it, me.cls), it.f ? el('span', { class: 'forge-tag' }, ` +${it.f}`) : ''),
         t.jewel ? el('span', { class: 'muted' }, t.setJewel ? 'Bijou de set : effets secondaires seulement, compte pour le set' : 'Bijou : seulement des effets secondaires') : el('span', { class: 'muted' }, statsText(it)),
-        aff.length ? el('div', { class: 'affix-lines' }, ...aff.map(([k, v]) => el('div', {}, '✦ ', GD.bonusText(k, v)))) : '',
+        aff.length ? el('div', { class: 'affix-lines' }, ...aff.map(([k, v]) => affLine(k, v))) : '',
         t.consumable ? el('div', { class: 'muted' }, 'Objet à usage unique')
           : t.jewel && !t.setJewel ? '' : el('div', { class: 'muted' }, `${t.boss ? '🎁 Set de boss ' : 'Set '}${GD.SETS[t.set].name}${t.families ? ' (' + t.families.map((f) => GD.CLASSES[f].name).join(', ') + ')' : ' (toutes classes)'}${usable ? '' : ' · pas pour ta classe'}`),
         ...(opts.lines || []).map((l) => el('div', { class: 'small' }, l)),
@@ -1053,7 +1016,8 @@
       const v = (bm[k] || 0) - (am[k] || 0);
       if (Math.abs(v) < 1e-4) continue;
       const txt = GD.bonusText(k, Math.abs(v));
-      rows.push({ v, txt: /^\+/.test(txt) ? (v > 0 ? txt : txt.replace(/^\+/, '−')) : `${v > 0 ? '✦ gagne : ' : '✖ perd : '}${txt}` });
+      const off = v > 0 && affOff(k); // effet gagné qui ne sert à rien à la classe : grisé
+      rows.push({ v, off, txt: (/^\+/.test(txt) ? (v > 0 ? txt : txt.replace(/^\+/, '−')) : `${v > 0 ? '✦ gagne : ' : '✖ perd : '}${txt}`) + (off ? ` (${OFF_TXT})` : '') });
     }
     return { free: !cur[t.slot], rows };
   }
@@ -1062,7 +1026,7 @@
     if (!d) return '';
     return el('div', { class: 'gear-diff' },
       d.free ? el('span', { class: 'gd-free', title: 'Emplacement libre : s’équipe sans rien remplacer' }, '🆕 Libre') : '',
-      d.rows.length ? d.rows.map((r) => el('span', { class: r.v > 0 ? 'up' : 'down' }, r.txt))
+      d.rows.length ? d.rows.map((r) => el('span', { class: r.off ? 'off' : r.v > 0 ? 'up' : 'down' }, r.txt))
         : el('span', { class: 'muted' }, '= aucun changement de stats'));
   }
 
@@ -1117,7 +1081,7 @@
           el('div', { class: 'wr-body' },
             el('div', {}, el('b', {}, GD.itemName(it, me.cls)), it.f ? el('span', { class: 'forge-tag' }, ` +${it.f}`) : '', ' ', el('span', { class: 'tiny', style: `color:${rarColor(it.r)}` }, rarName(it.r)), el('span', { class: 'power-tag' }, ` ⚜ ${GD.itemPower(it)}`)),
             t.jewel ? el('div', { class: 'small muted' }, t.setJewel ? `Bijou du set ${GD.SETS[t.set].name}` : 'Bijou') : el('div', { class: 'small muted' }, statsText(it)),
-            aff.length ? el('div', { class: 'affix-lines' }, aff.map(([k, v]) => '✦ ' + GD.bonusText(k, v)).join(' · ')) : ''),
+            aff.length ? el('div', { class: 'affix-lines' }, aff.map(([k, v]) => '✦ ' + affText(k, v)).join(' · ')) : ''),
           el('div', { class: 'wr-btns' }, el('button', { class: 'small', title: 'Forger cet objet (Atelier)', onclick: () => goAtelier(me.equip[s]) }, '🔨'),
             el('button', { class: 'small', title: 'Retirer cet objet', onclick: () => equip(null, s) }, '✖')));
       }),
@@ -1262,7 +1226,7 @@
           el('span', { class: 'tiny', style: `color:${rarColor(it.r)}` }, rarName(it.r)), t.consumable ? '' : el('span', { class: 'power-tag' }, ` ⚜ ${GD.itemPower(it)}`),
           opts.worn ? el('span', { class: 'tiny muted' }, ' · porté') : '', d && d.free ? el('span', { class: 'gd-free' }, '🆕') : '',
           gain ? el('span', { class: 'tiny', style: 'color:var(--ok)' }, ` ▲${gain}`) : '', loss ? el('span', { class: 'tiny', style: 'color:var(--danger)' }, ` ▼${loss}`) : ''),
-        el('div', { class: 'tiny muted ir-sub' }, t.consumable ? t.desc : [t.jewel ? 'Bijou' : statsText(it), ...aff.map(([k, v]) => GD.bonusText(k, v))].join(' · '), ...(opts.lines || []).map((l) => [' · ', l]))),
+        el('div', { class: 'tiny muted ir-sub' }, t.consumable ? t.desc : [t.jewel ? 'Bijou' : statsText(it), ...aff.map(([k, v]) => affText(k, v))].join(' · '), ...(opts.lines || []).map((l) => [' · ', l]))),
       opts.buttons ? el('div', { class: 'btns' }, ...opts.buttons) : '');
   }
   // corbeille : objets recyclés depuis moins de 10 minutes
@@ -1338,7 +1302,7 @@
     if (!t) return '';
     const set = t.set && GD.SETS[t.set] && Object.keys(GD.SETS[t.set].bonus).length ? `Set ${GD.SETS[t.set].name}${t.boss ? ' (butin de boss)' : ''}` : '';
     const lines = [GD.itemName(it, me.cls) + (it.f ? ` +${it.f}` : ''), `${rarName(it.r)}${t.consumable ? '' : ` · ⚜ ${GD.itemPower(it)}`}`,
-      t.consumable ? t.desc : t.jewel ? 'Bijou : effets secondaires seulement' : statsText(it), ...GD.itemAffixes(it).map(([k, v]) => '✦ ' + GD.bonusText(k, v)), set];
+      t.consumable ? t.desc : t.jewel ? 'Bijou : effets secondaires seulement' : statsText(it), ...GD.itemAffixes(it).map(([k, v]) => (affOff(k) ? '⚠️ ' : '✦ ') + affText(k, v)), set];
     if (compare && it.uid && !wornUids().has(it.uid)) {
       const d = gearDiff(it);
       if (d) lines.push(d.free ? '— 🆕 emplacement libre' : '— comparé à l’objet porté :', ...d.rows.map((r) => `${r.v > 0 ? '▲' : '▼'} ${r.txt}`));
@@ -1470,7 +1434,7 @@
     if (window.GameAudio) window.GameAudio.sfx('open');
     const r = d.fusion;
     if (r.ok) ask(el('div', { style: 'text-align:center' }, itemCanvas(r.item, 110, 120, 2.2), el('h3', { style: `color:${rarColor(r.item.r)};margin:.3em 0` }, `${rarName(r.item.r)} : ${GD.itemName(r.item, me.cls)}`),
-      el('div', { class: 'small' }, GD.TEMPLATES[r.item.t].jewel ? 'Bijou : effets secondaires seulement' : statsText(r.item)), ...GD.itemAffixes(r.item).map(([k, v]) => el('div', { class: 'small affix-lines' }, '✦ ', GD.bonusText(k, v)))),
+      el('div', { class: 'small' }, GD.TEMPLATES[r.item.t].jewel ? 'Bijou : effets secondaires seulement' : statsText(r.item)), ...GD.itemAffixes(r.item).map(([k, v]) => el('div', { class: 'small affix-lines' }, affLine(k, v)))),
       { title: '⚗️ Fusion réussie !', ok: 'Super !', noCancel: true });
     else ask(el('div', {}, el('p', {}, 'La fusion a échoué…'), el('p', { class: 'small' }, `Objet${r.lost.length > 1 ? 's' : ''} perdu${r.lost.length > 1 ? 's' : ''} : ${r.lost.map((x) => GD.itemName(x, me.cls)).join(', ')}.`),
       el('p', { class: 'small muted' }, `${r.kept.length} objet${r.kept.length > 1 ? 's' : ''} rendu${r.kept.length > 1 ? 's' : ''}.`)), { title: '💥 Échec de la fusion', ok: 'Dommage…', noCancel: true });
@@ -1524,7 +1488,7 @@
     if (!fgSel || !list.some((x) => x.uid === fgSel)) fgSel = (list.find((x) => worn.has(x.uid)) || list[0] || {}).uid || null;
     const it = list.find((x) => x.uid === fgSel);
     const byPow = (a, b) => b.r - a.r || GD.itemPower(b) - GD.itemPower(a);
-    const opt = (x) => el('option', { value: x.uid, selected: x.uid === fgSel }, `${GD.itemName(x, me.cls)}${x.f ? ` +${x.f}` : ''} — ${rarName(x.r)} · ⚜ ${GD.itemPower(x)}`);
+    const opt = (x) => el('option', { value: x.uid, selected: x.uid === fgSel }, `${x.ro ? '🔄 ' : ''}${GD.itemName(x, me.cls)}${x.f ? ` +${x.f}` : ''} — ${rarName(x.r)} · ⚜ ${GD.itemPower(x)}`);
     const wornL = list.filter((x) => worn.has(x.uid)).sort(byPow), rest = list.filter((x) => !worn.has(x.uid)).sort(byPow);
     const box = el('div', { class: 'panel atelier-forge' },
       el('h3', { style: 'margin-top:0' }, '🔨 Forge'),
@@ -1543,18 +1507,32 @@
       const x = plus ? { ...it, fs: { ...(it.fs || {}), [k]: ((it.fs || {})[k] || 0) + 1 } } : it;
       return GD.AFFIXES[k] && !['hp', 'armor', 'dmg', 'speed'].includes(k) ? (GD.itemAffixes(x).find(([a]) => a === k) || [0, 0])[1] : GD.itemStats(x)[k];
     };
-    const lines = GD.forgeLines(it).map((k) => ({ k, label: GD.AFFIXES[k] && !STAT_ICON[k] ? `✦ ${GD.AFFIXES[k].name}` : `${STAT_ICON[k]} ${cap1(GD.STAT_NAMES[k])}`, n: (it.fs || {})[k] || 0 }));
+    const lines = GD.forgeLines(it).map((k) => ({ k, aff: !!GD.AFFIXES[k] && !STAT_ICON[k], label: GD.AFFIXES[k] && !STAT_ICON[k] ? `✦ ${GD.AFFIXES[k].name}` : `${STAT_ICON[k]} ${cap1(GD.STAT_NAMES[k])}`, n: (it.fs || {})[k] || 0 }));
+    // réenchantement : une seule ligne par objet (la première changée), prix ×1,5 à chaque essai
+    const rlKey = it.rl !== undefined && (it.a || [])[it.rl] ? it.a[it.rl][0] : null;
+    const reCost = GD.reenchantCost(it), okRe = me.gold >= reCost.gold && (me.shards || 0) >= reCost.shards;
+    const reBtn = (L) => {
+      const other = rlKey && rlKey !== L.k;
+      const why = other ? `Sur cet objet, seul l’effet « ${GD.AFFIXES[rlKey].name} » peut être changé.` : it.ro ? 'Choisis d’abord parmi les effets proposés.' : lock ? 'Objet en vente ou en échange.'
+        : `Changer cet effet : ${GD.REENCHANT.CHOICES} effets proposés au choix, même qualité, forge de la ligne gardée — ${reCost.gold} Grêlons et ${reCost.shards} éclats${rlKey ? '' : ' (ensuite, seul cet effet pourra être changé sur cet objet)'}`;
+      return el('button', { class: 'small fg-re' + (affOff(L.k) && !other ? ' glow' : ''), disabled: other || !!it.ro || !!lock || !okRe, title: why, onclick: () => doReenchant(it, reCost, L) }, '🔄');
+    };
     box.append(
       el('div', { class: 'fg-head', style: `--rc:${rarColor(it.r)}`, 'data-rk': rarMark(it.r) }, itemCanvas(it, 56, 64),
         el('div', {}, el('b', {}, GD.itemName(it, me.cls), f ? el('span', { class: 'forge-tag' }, ` +${f}`) : ''),
           el('div', { class: 'small' }, rarLabel(it.r), el('span', { class: 'power-tag' }, ` ⚜ ${GD.itemPower(it)}`), worn.has(it.uid) ? el('span', { class: 'muted' }, ' · porté') : '',
             t.set && GD.SETS[t.set] && Object.keys(GD.SETS[t.set].bonus).length ? el('span', { class: 'muted' }, ` · set ${GD.SETS[t.set].name}`) : ''),
           el('div', { class: 'fg-pips', title: `Niveau de forge +${f} / +${GD.FORGE.MAX}` }, '★'.repeat(f) + '☆'.repeat(GD.FORGE.MAX - f), el('span', { class: 'small muted' }, ` +${f} / +${GD.FORGE.MAX}`)))),
-      el('div', { class: 'fg-lines' }, ...(lines.length ? lines.map((L) => el('div', { class: 'fg-line' + (L.n ? ' forged' : '') },
-        el('span', { class: 'fg-label' }, L.label, L.n ? el('span', { class: 'forge-tag', title: `${L.n} niveau${L.n > 1 ? 'x' : ''} de forge sur cette ligne` }, ` ${'▲'.repeat(L.n)}`) : ''),
+      el('div', { class: 'fg-lines' }, ...(lines.length ? lines.map((L) => el('div', { class: 'fg-line' + (L.n ? ' forged' : '') + (L.aff && affOff(L.k) ? ' off' : '') },
+        el('span', { class: 'fg-label' }, L.label, L.n ? el('span', { class: 'forge-tag', title: `${L.n} niveau${L.n > 1 ? 'x' : ''} de forge sur cette ligne` }, ` ${'▲'.repeat(L.n)}`) : '',
+          L.aff && affOff(L.k) ? el('span', { class: 'aff-off-tag', title: 'Cet effet ne sert à rien pour ta classe actuelle : change-le avec 🔄.' }, ` ${OFF_TXT}`) : '',
+          L.k === rlKey ? el('span', { class: 'tiny muted', title: 'Effet déjà réenchanté : c’est le seul qui peut encore changer sur cet objet.' }, ' 🔄') : ''),
         el('span', { class: 'fg-val' }, pctFr(valOf(L.k)), max ? '' : [' → ', el('span', { class: 'next' }, pctFr(valOf(L.k, true)))]),
-        max ? el('span', { class: 'muted small' }, 'MAX') : el('button', { class: 'small primary', disabled: !okRes || !!lock, title: `Renforcer cette ligne (+${Math.round(GD.FORGE.LINE * 100)} %) : ${cost.gold} Grêlons et ${cost.shards} éclats`, onclick: () => doForge(it, cost, L) }, '🔨 +1')))
+        el('span', { class: 'fg-btns' },
+          L.aff ? reBtn(L) : '',
+          max ? el('span', { class: 'muted small' }, 'MAX') : el('button', { class: 'small primary', disabled: !okRes || !!lock, title: `Renforcer cette ligne (+${Math.round(GD.FORGE.LINE * 100)} %) : ${cost.gold} Grêlons et ${cost.shards} éclats`, onclick: () => doForge(it, cost, L) }, '🔨 +1'))))
         : [el('div', { class: 'small muted' }, 'Aucune statistique à renforcer.')])),
+      reenchantBox(it, lines.some((L) => L.aff), reCost, rlKey),
       el('div', { class: 'fg-costs' }, ...Array.from({ length: GD.FORGE.MAX }, (_, i) => {
         const c = GD.forgeCost(it.r, i + 1);
         return el('span', { class: i < f ? 'done' : i === f ? 'next' : '', title: i < f ? 'Déjà forgé' : `Coût du niveau +${i + 1}` }, `+${i + 1} : ${c.gold} `, hail(), ` · ${c.shards} ✨`);
@@ -1580,6 +1558,39 @@
       setUser((await api('/api/inventory/forge', { body: { uid: it.uid, line: line.k } })).user);
       toast(`🔨 ${GD.itemName(it, me.cls)} +${f + 1} : ${line.label.replace(/^\S+ /, '')} renforcé !`);
       if (window.GameAudio) window.GameAudio.sfx('open');
+    } catch (e) { toast(e.message); }
+  }
+  // Réenchantement : explication + prix, ou les effets proposés en attente de choix
+  function reenchantBox(it, hasAff, reCost, rlKey) {
+    if (!hasAff) return '';
+    const ro = it.ro && Array.isArray(it.ro.o) && (it.a || [])[it.ro.i] ? it.ro : null;
+    if (ro) {
+      const [oldK, oldV] = it.a[ro.i], mul = GD.lineMul(it, oldK);
+      return el('div', { class: 'reench-box pending' },
+        el('b', {}, `🔄 Remplacer « ${GD.AFFIXES[oldK].name} » par :`),
+        el('div', { class: 'reench-choices' }, ...ro.o.map(([k, v]) => el('button', { class: 'reench-choice' + (affOff(k) ? ' off' : ''), onclick: () => doPick(it, k) },
+          el('b', {}, `✦ ${GD.AFFIXES[k].name}`), el('span', { class: 'small' }, GD.bonusText(k, +(v * mul).toFixed(4))), affOff(k) ? el('span', { class: 'aff-off-tag' }, OFF_TXT) : ''))),
+        el('button', { class: 'small', onclick: () => doPick(it, 'keep') }, `Garder « ${affText(oldK, +(oldV * mul).toFixed(4))} »`),
+        el('div', { class: 'tiny muted' }, 'Le prix est déjà payé : ces effets restent proposés jusqu’à ton choix, même si tu quittes la page.'));
+    }
+    return el('div', { class: 'reench-box' },
+      el('div', { class: 'small' }, el('b', {}, '🔄 Réenchanter'), ` : change un effet secondaire (bouton 🔄 de la ligne). ${GD.REENCHANT.CHOICES} effets proposés au choix, de même qualité, la forge de la ligne est gardée. `,
+        rlKey ? el('span', {}, `Sur cet objet, seul « ${GD.AFFIXES[rlKey].name} » peut encore changer.`) : el('span', {}, 'Une seule ligne par objet : la première que tu changes.')),
+      el('div', { class: 'small' }, 'Prix : ', hail(), ` ${reCost.gold} · ✨ ${reCost.shards}`, el('span', { class: 'muted' }, ` (×${String(GD.REENCHANT.GROW).replace('.', ',')} à chaque essai sur cet objet${it.rn ? ` ; ${it.rn} essai${it.rn > 1 ? 's' : ''} déjà fait${it.rn > 1 ? 's' : ''}` : ''})`)));
+  }
+  async function doReenchant(it, cost, line) {
+    if (cost.gold >= 1000 && !(await ask(`Réenchanter « ${GD.AFFIXES[line.k].name} » de ${GD.itemName(it, me.cls)} pour ${cost.gold} Grêlons et ${cost.shards} éclats de glace ?`, { title: '🔄 Réenchantement', ok: 'Réenchanter' }))) return;
+    try {
+      setUser((await api('/api/inventory/reenchant', { body: { uid: it.uid, line: line.k } })).user);
+      toast('🔄 Choisis le nouvel effet !');
+      if (window.GameAudio) window.GameAudio.sfx('open');
+    } catch (e) { toast(e.message); }
+  }
+  async function doPick(it, k) {
+    try {
+      const d = await api('/api/inventory/reenchant/pick', { body: { uid: it.uid, pick: k } });
+      setUser(d.user);
+      toast(d.kept ? '🔄 Effet gardé.' : `🔄 Nouvel effet : ${GD.AFFIXES[k].name} !`);
     } catch (e) { toast(e.message); }
   }
   // Tenues enregistrées : 3 emplacements
@@ -1946,7 +1957,7 @@
         'Sur téléphone : plein écran en paysage (la carte est tournée si le téléphone reste en portrait) ; pince pour zoomer, glisse pour te déplacer.',
         'Une mélodie par zone (calme pendant la construction, rythmée pendant les vagues) et des bruitages pour chaque action ; volumes réglables avec le bouton 🔊.'])),
       sec('🏅 Succès et titres', ul([
-        `${GD.ACHIEVEMENTS.length} succès en ${Object.keys(GD.ACH_CATS).length} catégories : ${Object.values(GD.ACH_CATS).map((c) => `${c.icon} ${c.name.toLowerCase()}`).join(', ')}.`,
+        `${GD.ACHIEVEMENTS.filter((a) => !a.legacy).length} succès en ${Object.keys(GD.ACH_CATS).length} catégories : ${Object.values(GD.ACH_CATS).map((c) => `${c.icon} ${c.name.toLowerCase()}`).join(', ')}.`,
         'Chaque succès débloque un titre (par exemple « Mangeur de glaçons » pour 500 glaçons ouverts). Équipe-le dans l’onglet Succès : il s’affiche au-dessus de ton héros sur le stream, dans le classement et en haut de ta page.',
         'Chaque succès rapporte aussi une récompense à récupérer selon son palier : 75 Grêlons ; 300 Grêlons + 1 glaçon ; 600 Grêlons + 2 glaçons ; 2 400 Grêlons + 1 œuf mystère (un familier de n’importe quelle zone, avec des probabilités de rareté démultipliées). Les succès difficiles dès le premier palier valent plus. Un nouveau succès s’affiche en haut de la page et en tête de l’onglet Succès, en surbrillance, jusqu’à ce que tu récupères sa récompense.',
         'Certains succès restent secrets tant que tu ne les as pas débloqués.'])),
@@ -1967,7 +1978,8 @@
         `Forge : améliore un objet de +1 à +${GD.FORGE.MAX} ; chaque niveau renforce UNE seule ligne au choix (une statistique ou un effet secondaire) de +${Math.round(GD.FORGE.LINE * 100)} %, et on peut mettre plusieurs niveaux sur la même ligne (l’Atelier montre la valeur avant et après). Le niveau N coûte ${GD.FORGE.gold} × rang × N² Grêlons et ${GD.FORGE.shards} × rang × N éclats de glace (rang 1 pour un commun, 2 pour un peu commun…) : par exemple +1 sur un commun = ${GD.forgeCost(0, 1).gold} Grêlons et ${GD.forgeCost(0, 1).shards} éclats, +5 sur un légendaire = ${GD.forgeCost(4, 5).gold} Grêlons et ${GD.forgeCost(4, 5).shards} éclats.`,
         `Fusion : 3 objets de la même rareté, ni portés, ni favoris, ni en vente → 1 objet de la rareté suivante, tiré au hasard ; si les 3 sont du même set, une pièce de ce set. Clique les objets de la liste, ou « 🎲 Remplir au hasard » (même rareté, même set si possible). Coût : ${[1, 2, 3, 4].map((r) => `${GD.FUSION.cost[r]} Grêlons vers ${GD.RARITIES[r].name.toLowerCase()}`).join(', ')}. Risque d’échec : ${[1, 2, 3, 4].map((r) => `${Math.round(GD.FUSION.fail[r] * 100)} %`).join(' / ')} ; en cas d’échec, 1 ou 2 des 3 objets disparaissent (les Grêlons sont dépensés). Les niveaux de forge sont perdus et les objets légendaires ne se fusionnent pas.`,
         `Fusion en série : jusqu’à ${GD.FUSION.SERIES} fusions d’un coup pour une rareté, avec des objets tirés au hasard (jamais les objets portés, favoris, en vente ou dans une tenue enregistrée) ; elle s’arrête quand il n’y a plus assez d’objets ou de Grêlons.`,
-        `Effets secondaires : à partir de la rareté rare, chaque pièce reçoit ${(me.mysticFound ? GD.RARITIES : visible).map((r, i) => GD.AFFIX_COUNT[i] ? `${GD.AFFIX_COUNT[i]} (${r.name.toLowerCase()})` : '').filter(Boolean).join(', ')} effet(s) tiré(s) au hasard : ${Object.values(GD.AFFIXES).map((a) => a.name.toLowerCase()).join(', ')}. Leur valeur varie un peu d’un objet à l’autre : deux objets du même modèle sont différents. Plafonds : vol de vie ${Math.round(GD.AFFIXES.leech.cap * 100)} %, dégâts aux boss ${Math.round(GD.AFFIXES.bossDmg.cap * 100)} %, portée ${Math.round(GD.AFFIXES.range.cap * 100)} %, récolte ${Math.round(GD.AFFIXES.harvest.cap * 100)} %, PV des invocations ${Math.round(GD.AFFIXES.summonHp.cap * 100)} %.`,
+        `Effets secondaires : à partir de la rareté rare, chaque pièce reçoit ${(me.mysticFound ? GD.RARITIES : visible).map((r, i) => GD.AFFIX_COUNT[i] ? `${GD.AFFIX_COUNT[i]} (${r.name.toLowerCase()})` : '').filter(Boolean).join(', ')} effet(s) tiré(s) au hasard : ${Object.values(GD.AFFIXES).map((a) => a.name.toLowerCase()).join(', ')}. Leur valeur varie un peu d’un objet à l’autre : deux objets du même modèle sont différents. Plafonds : vol de vie ${Math.round(GD.AFFIXES.leech.cap * 100)} %, dégâts aux boss ${Math.round(GD.AFFIXES.bossDmg.cap * 100)} %, portée ${Math.round(GD.AFFIXES.range.cap * 100)} %, récolte ${Math.round(GD.AFFIXES.harvest.cap * 100)} %, PV des invocations ${Math.round(GD.AFFIXES.summonHp.cap * 100)} %. Un effet qui ne sert à rien à ta classe actuelle (PV des invocations sans invocation ni familier, charge de l’ultime sans ultime) est grisé avec la mention « ${OFF_TXT} ».`,
+        `🔄 Réenchanter (forge, bouton 🔄 d’une ligne d’effet secondaire) : remplace un effet secondaire par un autre, au choix parmi ${GD.REENCHANT.CHOICES}, tirés parmi les effets que l’objet n’a pas (ceux utiles à ta classe d’abord), de même qualité ; tu peux aussi garder l’ancien. Les niveaux de forge de la ligne passent au nouvel effet. Une seule ligne par objet : la première réenchantée est la seule qui peut encore changer. Prix : ${GD.REENCHANT.gold} Grêlons et ${GD.REENCHANT.shards} éclats × rang (un légendaire : ${GD.reenchantCost({ r: 4 }).gold} Grêlons et ${GD.reenchantCost({ r: 4 }).shards} éclats), ×${String(GD.REENCHANT.GROW).replace('.', ',')} à chaque nouvel essai sur le même objet ; payé au tirage, les choix restent proposés jusqu’à ta décision.`,
         `💍 Bijou (6e emplacement) : pas de statistiques, seulement des effets secondaires (${(me.mysticFound ? GD.RARITIES : visible).map((r, i) => GD.JEWEL_AFFIX_COUNT[i]).join(' / ')} selon la rareté). Chaque set a son bijou (6e pièce du set) ; les bijoux universels (anneau, amulette) n’ont pas de set mais leurs effets sont ${Math.round((GD.JEWEL_AFFIX_MUL - 1) * 100)} % plus forts.`,
         'La puissance ⚜ d’un objet résume ses statistiques et ses effets secondaires : une rareté plus haute est toujours plus puissante, quel que soit le modèle.',
         '⭐ Favori : un objet favori ne peut être ni recyclé ni fusionné. 👔 Tenues : enregistre jusqu’à 3 équipements complets et remets-les d’un clic (pratique après une reconversion ou pour changer de rôle).',
@@ -1999,10 +2011,8 @@
         'À la moitié de ses PV, un boss s’enrage : il pousse un cri qui repousse les héros proches, devient plus rapide et attaque plus souvent… avec de nouvelles surprises. Une encoche dorée sur sa barre de vie marque ce moment.',
         `Combos : deux héros proches l’un de l’autre (sauf Paysan), avec des monstres autour, déclenchent un effet commun selon leurs classes — ${Object.keys(GD.COMBOS).length} combos. Chaque duo une fois toutes les ${GD.COMBO.PAIR_CD} s, chaque héros au plus une fois toutes les ${GD.COMBO.HERO_CD} s. Reste près de tes coéquipiers !`,
         ...Object.values(GD.COMBOS).map((c) => `${c.icon} ${c.name} (${GD.CLASSES[c.a].name} + ${GD.CLASSES[c.b].name}) : ${c.desc}`)])),
-      sec('🌟 MVP et 🎲 paris', ul([
+      sec('🌟 MVP de la manche', ul([
         'Entre deux manches, l’entracte dure 15 s (30 s avant une manche de boss). Le stream y montre le MVP de la manche : le joueur qui a fait le plus de dégâts (invocations, venin de l’Alchimiste et PV restants des monstres envoûtés par l’Enchanteresse compris), le meilleur soigneur et le meilleur récolteur (à partir de 2 joueurs ; les bots ne comptent pas). L’écran de fin montre les moments forts de la partie.',
-        `Avant une manche de boss, tout le monde peut parier des Grêlons (panneau en haut de la page, ou !parie tient 50 / !parie tombe 50 / !parie <pseudo> 50 dans le chat Twitch avec un compte lié) : la tour tient-elle, et qui fera le plus de dégâts pendant la manche du boss ? Mise de ${GD.BETS.MIN} à ${GD.BETS.MAX} Grêlons par question.`,
-        'Pari mutuel : les gagnants d’une question se partagent toutes ses mises au prorata de leur mise ; si personne n’a vu juste, tout est rendu. Un héros en jeu ne peut pas parier que sa tour tombe. Résultat en notification 🔔.'
       ])),
       sec('📅 Du jour : quêtes et défis', ul([
         `Chaque jour à minuit (heure de Paris), 3 nouvelles quêtes (une par catégorie : défense de tour, expéditions, autour du jeu), ${GD.QUESTS.REWARD.day.gold} Grêlons chacune, +${GD.QUESTS.REWARD.all.glacons} glaçon pour les 3. Chaque lundi, une quête de la semaine plus longue (${GD.QUESTS.REWARD.week.gold} Grêlons + ${GD.QUESTS.REWARD.week.glacons} glaçons). Une quête pas finie peut être changée une fois par jour ; une quête finie mais oubliée est récupérée toute seule le lendemain.`,
@@ -2169,7 +2179,9 @@
   function renderAch() {
     const root = $('#achRoot');
     if (!root || !me || !me.ach) return;
-    const S = me.ach, all = GD.ACHIEVEMENTS, done = S.done || {}, got = S.got || {}, n = Object.keys(done).length;
+    const S = me.ach, done = S.done || {}, got = S.got || {}, n = Object.keys(done).length;
+    // succès d'un jeu retiré (legacy : les paris) : affichés seulement s'ils sont débloqués
+    const all = GD.ACHIEVEMENTS.filter((a) => !a.legacy || done[a.id]);
     // pastille et bandeau : récompenses à récupérer
     const fresh = achUnclaimed();
     $('#achBadge').textContent = fresh.length; $('#achBadge').classList.toggle('hidden', !fresh.length);

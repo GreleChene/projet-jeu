@@ -296,6 +296,7 @@ function noteFound(u, it) {
 function giveItem(u, it) {
   const copy = { ...it, at: Date.now() };
   delete copy.fav;
+  delete copy.ro; // effets proposés par un réenchantement : seulement pour celui qui l'a payé
   u.inventory.push(copy);
   noteFound(u, copy);
   if (copy.r >= 5) u.mysticFound = true; // la rareté secrète est découverte
@@ -343,7 +344,6 @@ function resetUser(u) {
   data.market = (data.market || []).filter((l) => l.sellerId !== id && l.reservedFor !== id);
   data.trades = (data.trades || []).filter((t) => t.fromId !== id && t.toId !== id);
   if (data.daily) for (const k of ['mini', 'bastion']) if (data.daily[k]) delete data.daily[k][id];
-  if (data.bets && data.bets.m) for (const M of Object.values(data.bets.m)) delete M[id];
   markDirty();
   return u;
 }

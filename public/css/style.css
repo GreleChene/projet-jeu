@@ -87,13 +87,6 @@ nav.tabs button.active { background: var(--accent); color: #fff; }
 .option.challenge .name { color: var(--danger); }
 .option.voted { outline: 3px solid var(--gold); }
 /* Paris en Grêlons (avant une manche de boss) */
-.bet-box { border-color: var(--gold); }
-.bet-box label { margin-top: 10px; }
-.bet-stake { gap: 6px; flex-wrap: wrap; margin: 8px 0 2px; }
-.bet-amt { width: 90px; }
-.bet-opt { padding: 10px 12px; }
-.bet-opt .desc { display: block; }
-.bet-opt .bet-mine { color: var(--gold); }
 
 /* arbre de classes */
 .tree { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
@@ -675,6 +668,7 @@ header.top { position: relative; }
 .gear-diff { display: flex; flex-wrap: wrap; gap: 3px 6px; margin-top: 4px; font-size: .78rem; font-weight: 800; }
 .gear-diff .up { color: var(--ok); }
 .gear-diff .down { color: var(--danger); }
+.gear-diff .off { color: var(--muted); font-weight: 600; }
 .gear-diff span { white-space: normal; }
 .gear-diff .gd-free { color: #1d1626; background: var(--gold); border-radius: 999px; padding: 0 7px; font-size: .7rem; line-height: 1.5; }
 
@@ -1016,3 +1010,15 @@ header.top .chip-btn.hdr-plan:hover, header.top .chip-btn.hdr-plan[aria-expanded
 .plan-tag.live { color: var(--ok); }
 .plan-twist { color: var(--gold); }
 .plan-foot { margin: 8px 0 6px; }
+
+/* ===== Effets secondaires sans effet pour la classe + réenchantement (forge de l'Atelier) ===== */
+.aff-off, .affix-lines .aff-off { color: var(--muted); font-weight: 600; }
+.aff-off-tag { color: var(--danger); font-size: .72rem; font-weight: 800; }
+.fg-line.off .fg-label { color: var(--muted); }
+.fg-btns { display: inline-flex; gap: 4px; align-items: center; flex: 0 0 auto; }
+.fg-re.glow { border-color: var(--gold); box-shadow: 0 0 8px rgba(242,193,78,.6); }
+.reench-box { margin: 4px 0 8px; padding: 8px 10px; border: 1px dashed var(--border); border-radius: 8px; display: grid; gap: 4px; }
+.reench-box.pending { border: 2px solid var(--gold); background: rgba(242,193,78,.1); }
+.reench-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 6px; margin: 4px 0; }
+.reench-choice { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 8px 10px; }
+.reench-choice.off { opacity: .7; }
