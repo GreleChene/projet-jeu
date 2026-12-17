@@ -36,7 +36,7 @@ test('Plaie maudite : soins −40 % tant qu’un boss est en vie', () => {
 
 test('Tour de mage : réglages du nerf et sorts −40 % contre les boss', () => {
   const MT = GD.BALANCE.MAGE_TOWER;
-  assert.deepStrictEqual([MT.fire, MT.meteor, MT.bounce, MT.amp, MT.rate, MT.boss], [20, 30, 1, 0.12, 0.06, 0.4]);
+  assert.deepStrictEqual([MT.fire, MT.meteor, MT.bounce, MT.amp, MT.rate, MT.boss], [15, 30, 1, 0.12, 0.06, 0.4]);
   const g = setup();
   g.startRun(1);
   const mk = (boss) => ({ boss, hp: 1000, maxHp: 1000, x: 0, y: 0, size: 20, status: {}, type: 'gobelin' });

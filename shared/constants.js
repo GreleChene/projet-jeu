@@ -284,7 +284,7 @@
     ULT_TIME: 60, // secondes pour charger un ultime
     REVIVE_HP: 0.6, // vote « Résurrection » / Infirmerie : part des PV max rendus au héros réanimé
     // Tour de mage (nerf) : dégâts de base des sorts, rebonds de l'éclair, Amplification / Canalisation par niveau, malus contre les boss
-    MAGE_TOWER: { fire: 20, meteor: 30, zap: 14, bounce: 1, falloff: 0.15, amp: 0.12, rate: 0.06, boss: 0.4 },
+    MAGE_TOWER: { fire: 15, meteor: 30, zap: 14, bounce: 1, falloff: 0.15, amp: 0.12, rate: 0.06, boss: 0.4 },
     BOSS_HEAL_CUT: 0.4, // Plaie maudite : soins des héros −40 % tant qu'un boss est en vie
     INTERMISSION_HEAL: 0.1, // soin de la tour à chaque entracte (part des PV max des héros) ; +13 % par niveau de « Fontaine de vie »
     WAVE_HP_LINEAR: 0.05, // PV des monstres : +5 % par manche — × (1 + LIN×(m-1) + QUAD×(m-1)²)
