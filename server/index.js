@@ -148,7 +148,7 @@ function publicUser(u) {
     id: u.id, resetAt: u.resetAt || 0, pseudo: u.pseudo, role: isAdmin(u) ? 'admin' : 'player', cls: u.cls, level: u.level, xp: u.xp, xpNext: GD.PROGRESSION.xpForLevel(u.level),
     gold: u.gold, look: u.look, inventory: u.inventory, equip: u.equip, glacons: u.glacons, glaconsOpened: u.glaconsOpened || 0, ai: u.ai, stats: u.stats, inRun: game.heroes.has(u.id),
     shards: u.shards || 0, outfits: (u.outfits || []).slice(0, 3), found: u.found || {},
-    attrs: u.attrs, attrPoints: u.attrPoints, skills: u.skills || {}, house: GD.houseOf(u), skillLost: u.skillLost || 0, twitchName: u.twitchName || null, mysticFound: !!u.mysticFound,
+    attrs: u.attrs, attrPoints: u.attrPoints, skills: u.skills || {}, house: GD.houseOf(u), twitchName: u.twitchName || null, mysticFound: !!u.mysticFound,
     locked: Object.fromEntries(u.inventory.map((it) => [it.uid, lockOf(u, it.uid)]).filter(([, l]) => l)),
     incomingTrades: db.data.trades.filter((t) => t.toId === u.id).length,
     todo: todoOf(u), notifs: (u.notifs || []).slice(-30), notifSeen: u.notifSeen || 0, runLog: (u.runLog || []).slice(-20), guide: PF.guideState(u),
@@ -433,14 +433,14 @@ app.post('/api/me/skill', auth, (req, res) => {
   res.json({ user: publicUser(u) });
 });
 
-// Reconversion : remise à zéro de l'arbre, en perdant un quart des points attribués. Le joueur revient au
-// centre de l'arbre (Paysan) et choisit à nouveau sa branche dans l'onglet « Classe & compétences ».
+// Reconversion : remise à zéro de l'arbre contre RESPEC_COST Grêlons, sans perdre de point de compétence. Le joueur
+// revient au centre de l'arbre (Paysan) et choisit à nouveau sa branche dans l'onglet « Classe & compétences ».
 app.post('/api/me/respec', auth, (req, res) => {
   const u = req.user;
   if (GD.CLASSES[u.cls].tier === 0 && !Object.keys(u.skills || {}).length) return res.status(400).json({ error: 'Ton arbre est déjà vide.' });
-  const { spent } = GD.skillPoints(u);
-  const lost = Math.floor(spent * GD.PROGRESSION.SKILL_RESPEC_LOSS);
-  u.skillLost = (u.skillLost || 0) + lost;
+  const cost = GD.PROGRESSION.RESPEC_COST;
+  if ((u.gold || 0) < cost) return res.status(400).json({ error: `Il faut ${cost.toLocaleString('fr-FR')} Grêlons pour te reconvertir.` });
+  u.gold -= cost;
   u.skills = {};
   // les améliorations d'habitation sont remises à zéro, 75 % des Grêlons dépensés sont remboursés
   const refund = Math.floor(GD.houseSpent(u) * GD.HOUSE_RESPEC_REFUND);
@@ -448,7 +448,7 @@ app.post('/api/me/respec', auth, (req, res) => {
   u.house = { hp: 0, heal: 0, special: {} };
   u.cls = 'habitant';
   afterProfileChange(u);
-  res.json({ user: publicUser(u), lost, refund });
+  res.json({ user: publicUser(u), cost, refund });
 });
 
 /* ============================== Points de statistiques ============================== */
@@ -512,22 +512,6 @@ app.put('/api/me/equip', auth, (req, res) => {
     if (lock) return res.status(400).json({ error: `Cet objet est en ${lock}.` });
     u.equip[GD.TEMPLATES[it.t].slot] = it.uid;
   }
-  afterProfileChange(u);
-  res.json({ user: publicUser(u) });
-});
-
-// Parchemin de mémoire : rend 1 point de compétence perdu en reconversion
-app.post('/api/inventory/use', auth, (req, res) => {
-  const u = req.user;
-  const it = findItem(u, (req.body || {}).uid);
-  if (!it || !GD.isConsumable(it.t)) return res.status(400).json({ error: 'Objet introuvable' });
-  const lock = lockOf(u, it.uid);
-  if (lock) return res.status(400).json({ error: `Cet objet est en ${lock}.` });
-  if (GD.TEMPLATES[it.t].consumable === 'skill') {
-    if (!(u.skillLost > 0)) return res.status(400).json({ error: 'Tu n’as aucun point de compétence perdu à récupérer.' });
-    u.skillLost--;
-  }
-  takeItem(u, it.uid);
   afterProfileChange(u);
   res.json({ user: publicUser(u) });
 });
@@ -1007,7 +991,7 @@ app.post('/api/admin/users/:id', admin, async (req, res) => {
     game.grantXp(u, n);
   }
   if (b.level !== undefined) { u.level = Math.min(GD.PROGRESSION.MAX_LEVEL, Math.max(1, Math.floor(Number(b.level) || 1))); u.xp = 0; db.syncAttrPoints(u); }
-  if (b.resetClass) { u.cls = 'habitant'; u.skills = {}; u.skillLost = 0; }
+  if (b.resetClass) { u.cls = 'habitant'; u.skills = {}; }
   if (b.password) {
     if (String(b.password).length < 6) return res.status(400).json({ error: 'Mot de passe : 6 caractères minimum.' });
     u.passHash = await bcrypt.hash(String(b.password), 10);

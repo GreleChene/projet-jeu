@@ -640,7 +640,7 @@
 
     const base = GD.familyOf(me.cls);
     const started = GD.startedBranch(sk);
-    const lossNow = Math.floor(pts.spent * PR.SKILL_RESPEC_LOSS);
+    const respecCost = PR.RESPEC_COST, respecTxt = respecCost.toLocaleString('fr-FR');
 
     // État d'une compétence (mêmes règles que le serveur)
     const stateOf = (n) => {
@@ -689,10 +689,10 @@
     // Indications générales
     $('#evoHint').replaceChildren(
       el('span', {}, 'Classe : ', el('b', { style: `color:${cur.color}` }, cur.name), ' · '),
-      el('b', { style: 'color:var(--gold)' }, `${pts.free} point(s) de compétence`), ` à dépenser (1 tous les ${PR.SKILL_EVERY} niveaux · ${pts.spent} attribué(s)${pts.lost ? ` · ${pts.lost} perdu(s) en reconversion, récupérables avec un 📜 Parchemin de mémoire` : ''}).`,
+      el('b', { style: 'color:var(--gold)' }, `${pts.free} point(s) de compétence`), ` à dépenser (1 tous les ${PR.SKILL_EVERY} niveaux · ${pts.spent} attribué(s)).`,
       el('div', { class: 'small muted', style: 'margin-top:4px' }, `Le Paysan est au centre. Une branche par classe (dès le niveau ${PR.CLASS_LEVEL}), puis une sous-branche par spécialisation (ultime au niveau ${PR.ULT_LEVEL}). Dès qu’un point est placé dans une branche, les autres se grisent. Clique sur une pastille pour voir son effet.`),
       Object.keys(sk).length ? el('div', { class: 'row', style: 'margin-top:8px' },
-        el('button', { class: 'small danger', onclick: () => respec(lossNow) }, `🔄 Se reconvertir (perte de ${lossNow} point${lossNow > 1 ? 's' : ''})`)) : '');
+        el('button', { class: 'small danger', disabled: (me.gold || 0) < respecCost, title: (me.gold || 0) < respecCost ? `Il faut ${respecTxt} Grêlons` : 'Remet l’arbre à zéro, sans perdre de point', onclick: () => respec() }, `🔄 Se reconvertir (${respecTxt} Grêlons)`)) : '');
 
     // Arbre en étoile : le Paysan au centre, les classes tout autour, les sous-branches qui rayonnent vers l'extérieur
     const BOARD = TREE_BOARD, CX = BOARD / 2, CY = BOARD / 2;
@@ -814,7 +814,7 @@
     const target = n.init && cur.tier === 0 ? n.base : n.spec && cur.tier === 1 ? n.spec : null;
     if (target) {
       const T = GD.CLASSES[target];
-      if (!(await ask(`Placer ce point fait de toi un ${T.name}. Les autres branches seront grisées.\nTu pourras changer plus tard (reconversion), mais tu perdras ${Math.round(PR.SKILL_RESPEC_LOSS * 100)} % des points de compétence attribués et tes améliorations d’habitation seront remises à zéro (${Math.round(GD.HOUSE_RESPEC_REFUND * 100)} % des Grêlons remboursés).`, { title: `Devenir ${T.name} ?`, ok: `Devenir ${T.name}` }))) return;
+      if (!(await ask(`Placer ce point fait de toi un ${T.name}. Les autres branches seront grisées.\nTu pourras changer plus tard (reconversion, ${PR.RESPEC_COST.toLocaleString('fr-FR')} Grêlons, sans perdre de point), mais tes améliorations d’habitation seront remises à zéro (${Math.round(GD.HOUSE_RESPEC_REFUND * 100)} % des Grêlons remboursés).`, { title: `Devenir ${T.name} ?`, ok: `Devenir ${T.name}` }))) return;
     } else if (n.ult && !(await ask(`Débloquer l’ultime « ${GD.CLASSES[n.spec].ultName} » ?`, { title: '✨ Ultime' }))) return;
     try {
       setUser((await api('/api/me/skill', { body: { id: n.id } })).user);
@@ -822,12 +822,12 @@
     } catch (e) { $('#clsError').textContent = e.message; }
   }
 
-  async function respec(loss) {
+  async function respec() {
     $('#clsError').textContent = '';
-    const refund = Math.floor(GD.houseSpent(me) * GD.HOUSE_RESPEC_REFUND);
+    const refund = Math.floor(GD.houseSpent(me) * GD.HOUSE_RESPEC_REFUND), cost = GD.PROGRESSION.RESPEC_COST;
     const ok = await ask(
-      `• Tu perds DÉFINITIVEMENT ${loss} point(s) de compétence (${Math.round(GD.PROGRESSION.SKILL_RESPEC_LOSS * 100)}\u00a0% des points que tu as attribués).\n`
-      + '• Ton arbre de compétences est remis à zéro.\n'
+      `• La reconversion coûte ${cost.toLocaleString('fr-FR')} Grêlons (tu en as ${(me.gold || 0).toLocaleString('fr-FR')}).\n`
+      + '• Ton arbre de compétences est remis à zéro : tous tes points te sont rendus, aucun n’est perdu.\n'
       + `• Tes améliorations d’habitation sont remises à zéro (${refund} Grêlons remboursés, ${Math.round(GD.HOUSE_RESPEC_REFUND * 100)}\u00a0%).\n`
       + '• Tu redeviens Paysan, au centre de l’arbre, et tu choisis à nouveau ta branche (tu peux reprendre la même).\n\n'
       + 'Confirmer la reconversion ?', { title: '⚠️ Reconversion', ok: 'Se reconvertir', danger: true });
@@ -835,7 +835,7 @@
     try {
       const d = await api('/api/me/respec', { method: 'POST' });
       setUser(d.user);
-      toast(`Reconversion effectuée (−${d.lost} point${d.lost > 1 ? 's' : ''}${d.refund ? `, +${d.refund} Grêlons remboursés` : ''}). Choisis ta nouvelle classe.`);
+      toast(`Reconversion effectuée (−${d.cost.toLocaleString('fr-FR')} Grêlons${d.refund ? `, +${d.refund} Grêlons remboursés pour l’habitation` : ''}). Choisis ta nouvelle classe.`);
       // retour à l'écran de choix de classe
       $$('#tabs [data-tab]').forEach((x) => x.classList.toggle('active', x.dataset.tab === 'hero'));
       $$('[data-view]').forEach((v) => v.classList.toggle('hidden', v.dataset.view !== 'hero'));
@@ -1122,8 +1122,8 @@
       el('button', { class: 'small', onclick: recycleBulk, title: 'Recycle tous les objets communs et peu communs qui ne sont ni portés, ni favoris ⭐, ni en vente, ni dans une tenue' }, '♻️ Recycler communs et peu communs'),
       el('button', { class: 'small', onclick: openTrash, disabled: !(me.trash || []).length, title: `Objets recyclés depuis moins de ${GD.TRASH.MINUTES} minutes : restaurables` }, `🗑️ Corbeille (${(me.trash || []).length})`),
       el('span', { class: 'tiny muted' }, `⭐ favori : protégé du recyclage et de la fusion · 🔨 forge : +${Math.round(GD.FORGE.LINE * 100)} % sur une ligne au choix par niveau, dans l’Atelier`));
-    $('#invTabs').replaceChildren(...['all', 'libre', 'mieux', ...GD.SLOTS, 'consumable'].map((s) => el('button', { class: 'small' + (s === invFilter ? ' active' : ''), onclick: () => { invFilter = s; renderEquip(); } },
-      s === 'all' ? 'Tout' : s === 'libre' ? '🆕 Sans remplacer' : s === 'mieux' ? '⬆️ Améliorations' : s === 'consumable' ? '📜 Parchemins' : `${SLOT_ICONS[s]} ${GD.SLOT_NAMES[s]}`)));
+    $('#invTabs').replaceChildren(...['all', 'libre', 'mieux', ...GD.SLOTS].map((s) => el('button', { class: 'small' + (s === invFilter ? ' active' : ''), onclick: () => { invFilter = s; renderEquip(); } },
+      s === 'all' ? 'Tout' : s === 'libre' ? '🆕 Sans remplacer' : s === 'mieux' ? '⬆️ Améliorations' : `${SLOT_ICONS[s]} ${GD.SLOT_NAMES[s]}`)));
     const worn = wornUids();
     // ligne de filtres par set (sets présents dans l'inventaire) et favoris
     const setCount = {};
@@ -1160,8 +1160,7 @@
         worn: isWorn, compare: !lock,
         lines: lock ? [LOCK_LABEL[lock]] : [],
         buttons: lock ? [el('button', { class: 'small', onclick: () => goMarket() }, 'Voir')] : [
-          t.consumable ? el('button', { class: 'small primary', disabled: !me.skillLost, title: me.skillLost ? '' : 'Aucun point de compétence perdu', onclick: () => useItem(it) }, 'Utiliser')
-            : isWorn ? el('button', { class: 'small', onclick: () => equip(null, t.slot) }, 'Retirer')
+          isWorn ? el('button', { class: 'small', onclick: () => equip(null, t.slot) }, 'Retirer')
               : el('button', { class: 'small primary', disabled: !usable, onclick: () => equip(it.uid) }, 'Équiper'),
           t.consumable ? '' : el('button', { class: 'small' + (it.fav ? ' primary' : ''), title: it.fav ? 'Retirer des favoris' : 'Ajouter aux favoris (protégé du recyclage et de la fusion)', onclick: () => toggleFav(it) }, it.fav ? '⭐' : '☆'),
           t.consumable ? '' : el('button', { class: 'small', title: (it.f || 0) >= GD.FORGE.MAX ? 'Niveau maximal (Atelier)' : `Forger +${(it.f || 0) + 1} (Atelier)`, onclick: () => goAtelier(it.uid) }, `🔨${it.f ? ' +' + it.f : ''}`),
@@ -1253,12 +1252,6 @@
   async function equip(uid, slot) {
     $('#invError').textContent = '';
     try { setUser((await api('/api/me/equip', { method: 'PUT', body: uid ? { uid } : { uid: null, slot } })).user); }
-    catch (e) { $('#invError').textContent = e.message; }
-  }
-  async function useItem(it) {
-    $('#invError').textContent = '';
-    if (!(await ask(`Utiliser ce ${GD.TEMPLATES[it.t].name} pour récupérer 1 point de compétence perdu en reconversion ?`, { title: '📜 Parchemin de mémoire', ok: 'Utiliser' }))) return;
-    try { setUser((await api('/api/inventory/use', { body: { uid: it.uid } })).user); toast('📜 +1 point de compétence récupéré !'); }
     catch (e) { $('#invError').textContent = e.message; }
   }
   async function recycle(it) {
@@ -1925,7 +1918,7 @@
         'L’admin choisit le mode et la difficulté au lancement de chaque partie.',
         'Modificateurs de partie : une bataille automatique sur deux en reçoit un (l’admin peut aussi en choisir un), annoncé au début et affiché en haut du stream et dans l’onglet Bataille :',
         ...Object.values(GD.TWISTS).map((T) => `${T.icon} ${T.name} : ${T.desc}`)])),
-      sec('🧬 Classes', el('p', {}, `Tout le monde commence Paysan, au centre de l’arbre de compétences. Tu gagnes 1 point de compétence tous les ${PR.SKILL_EVERY} niveaux. Dès le niveau ${PR.CLASS_LEVEL}, place un point dans la branche d’une classe pour la devenir ; quand son initiation est à ${GD.SKILL_MAX_RANK}/${GD.SKILL_MAX_RANK}, place un point dans une sous-branche pour devenir cette spécialisation (5 compétences, puis l’ultime au niveau ${PR.ULT_LEVEL} et 2 compétences qui l’améliorent). Pour débloquer une compétence, il faut au moins 2 points dans la précédente. Les classes à invocations débloquent leurs créatures dans l’arbre : ${GD.SUMMON_CAP} invocations au plus, ${GD.SUMMON_CAP_MAX} avec la compétence d’après-ultime (au-delà de ${GD.SUMMON_CAP}, les plus récentes frappent à ${Math.round(GD.SUMMON_OVER_MUL * 100)} %). Dès qu’un point est placé dans une branche, les autres sont grisées : la reconversion remet l’arbre à zéro (${Math.round(PR.SKILL_RESPEC_LOSS * 100)} % des points perdus).`),
+      sec('🧬 Classes', el('p', {}, `Tout le monde commence Paysan, au centre de l’arbre de compétences. Tu gagnes 1 point de compétence tous les ${PR.SKILL_EVERY} niveaux. Dès le niveau ${PR.CLASS_LEVEL}, place un point dans la branche d’une classe pour la devenir ; quand son initiation est à ${GD.SKILL_MAX_RANK}/${GD.SKILL_MAX_RANK}, place un point dans une sous-branche pour devenir cette spécialisation (5 compétences, puis l’ultime au niveau ${PR.ULT_LEVEL} et 2 compétences qui l’améliorent). Pour débloquer une compétence, il faut au moins 2 points dans la précédente. Les classes à invocations débloquent leurs créatures dans l’arbre : ${GD.SUMMON_CAP} invocations au plus, ${GD.SUMMON_CAP_MAX} avec la compétence d’après-ultime (au-delà de ${GD.SUMMON_CAP}, les plus récentes frappent à ${Math.round(GD.SUMMON_OVER_MUL * 100)} %). Dès qu’un point est placé dans une branche, les autres sont grisées : la reconversion remet l’arbre à zéro contre ${PR.RESPEC_COST.toLocaleString('fr-FR')} Grêlons, sans perdre de point (les améliorations d’habitation sont remises à zéro, ${Math.round(GD.HOUSE_RESPEC_REFUND * 100)} % remboursés).`),
         ul(GD.BASE_CLASSES.map((b) => [el('b', { style: `color:${GD.CLASSES[b].color}` }, GD.CLASSES[b].name), ` → ${GD.specsOf(b).map((s) => `${GD.CLASSES[s].name} (${GD.CLASSES[s].ultName})`).join(' / ')}${GD.CLASSES[b].leash ? ` · reste à moins de ${GD.CLASSES[b].leash} px de la tour` : ''}`]))),
       sec('📊 Niveaux & statistiques', el('p', {}, `Les éliminations et les manches passées rapportent de l’XP. Monter de niveau n’augmente pas directement les statistiques : chaque niveau donne ${PR.POINTS_PER_LEVEL} point de stat à répartir librement (réinitialisation gratuite) et ${PR.GLACONS_PER_LEVEL} glaçon 🧊. Seuls les points de stat et l’équipement renforcent ton héros :`),
         ul(GD.ATTR_IDS.map((a) => `${GD.ATTRIBUTES[a].icon} ${GD.ATTRIBUTES[a].name} : ${GD.ATTRIBUTES[a].desc}`))),
@@ -1969,7 +1962,7 @@
       sec('🧊 Glaçons', ul([
         `En défense de tour, tu gagnes ${G.PER_BOSS} glaçon pour chaque boss vaincu avec ton héros en jeu, et ${GD.PROGRESSION.GLACONS_PER_LEVEL} glaçon à chaque niveau gagné (partout dans le jeu).`,
         ['Un glaçon s’achète ', hail(), `${G.PRICE} Grêlons.`],
-        `Chaque glaçon contient 1 objet (arme, armure ou bijou) : ${Math.round(G.UNIVERSAL_CHANCE * 100)}% une pièce universelle (sets universels et bijoux), ${Math.round((1 - G.UNIVERSAL_CHANCE - G.OTHER_CLASS_CHANCE) * 100)}% une pièce du set de ta famille de classes, ${Math.round(G.OTHER_CLASS_CHANCE * 100)}% une pièce du set d’une autre classe (à échanger ou vendre sur la place marchande). Un Paysan n’a que ses 2 armes : le reste de ses ${Math.round((1 - G.UNIVERSAL_CHANCE - G.OTHER_CLASS_CHANCE) * 100)}% va aux pièces universelles. Un glaçon sur ${Math.round(1 / G.SCROLL_CHANCE)} environ contient à la place un 📜 Parchemin de mémoire, qui rend 1 point de compétence perdu en reconversion (vendable et échangeable).`,
+        `Chaque glaçon contient 1 objet (arme, armure ou bijou) : ${Math.round(G.UNIVERSAL_CHANCE * 100)}% une pièce universelle (sets universels et bijoux), ${Math.round((1 - G.UNIVERSAL_CHANCE - G.OTHER_CLASS_CHANCE) * 100)}% une pièce du set de ta famille de classes, ${Math.round(G.OTHER_CLASS_CHANCE * 100)}% une pièce du set d’une autre classe (à échanger ou vendre sur la place marchande). Un Paysan n’a que ses 2 armes : le reste de ses ${Math.round((1 - G.UNIVERSAL_CHANCE - G.OTHER_CLASS_CHANCE) * 100)}% va aux pièces universelles.`,
         `Les boss de la défense de tour lâchent parfois (${Math.round(GD.BOSS_LOOT.CHANCE * 100)} % par boss et par joueur) une pièce de leur set de boss 🎁, annoncée sur le stream et ajoutée à l’inventaire en fin de partie. Les glaçons n’en contiennent jamais.`,
         ['Recycler un objet rapporte des Grêlons (plus l’objet est rare, plus il en rapporte, au maximum le prix d’un glaçon : ', hail(), `${G.PRICE}) et des ✨ éclats de glace pour la forge (${GD.SHARDS.slice(0, (me.mysticFound ? GD.RARITIES : visible).length).join(' / ')} selon la rareté, plus la moitié des éclats déjà mis dans la forge de l’objet). Même un mauvais glaçon sert donc à quelque chose.`],
         'Bouton « ♻️ Recycler communs et peu communs » : recycle d’un coup tous les objets communs et peu communs qui ne sont ni portés, ni favoris ⭐, ni en vente, ni dans une tenue enregistrée.'])),

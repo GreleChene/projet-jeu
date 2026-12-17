@@ -243,7 +243,7 @@
   function skillPoints(u) {
     const earned = Math.floor((u.level || 1) / PROGRESSION.SKILL_EVERY);
     const spent = Object.values(u.skills || {}).reduce((a, b) => a + b, 0);
-    return { earned, spent, lost: u.skillLost || 0, free: Math.max(0, earned - spent - (u.skillLost || 0)) };
+    return { earned, spent, free: Math.max(0, earned - spent) };
   }
   // Bonus cumulés des compétences
   function skillBonus(skills) {
@@ -270,7 +270,7 @@
     POINTS_PER_LEVEL: 1,
     GLACONS_PER_LEVEL: 1,
     SKILL_EVERY: 2, // 1 point de compétence tous les X niveaux
-    SKILL_RESPEC_LOSS: 0.25, // reconversion : part des points attribués définitivement perdue
+    RESPEC_COST: 1000, // reconversion : prix en Grêlons (aucun point de compétence perdu, demande du propriétaire)
     XP_BASE: 60, // XP pour passer de lvl à lvl+1 = XP_BASE × lvl^XP_EXP
     XP_EXP: 1.45,
     xpForLevel: (lvl) => Math.round(PROGRESSION.XP_BASE * Math.pow(lvl, PROGRESSION.XP_EXP))
@@ -508,7 +508,7 @@
 
   // Glaçons (coffres)
   // Contenu : 60% set universel (bijoux compris), 35% set de sa classe, 5% set d'une AUTRE classe (à échanger sur la place marchande)
-  const GLACONS = { PRICE: 75, PER_BOSS: 1, START: 3, UNIVERSAL_CHANCE: 0.6, OTHER_CLASS_CHANCE: 0.05, FAST_OPEN_AFTER: 20, SCROLL_CHANCE: 0.03 };
+  const GLACONS = { PRICE: 75, PER_BOSS: 1, START: 3, UNIVERSAL_CHANCE: 0.6, OTHER_CLASS_CHANCE: 0.05, FAST_OPEN_AFTER: 20 };
   // Recyclage : rapporte des Grêlons, une fraction du prix d'un glaçon selon la rareté (au maximum le prix d'un glaçon),
   // et des éclats de glace (pour la forge). Le montant en Grêlons suit automatiquement GLACONS.PRICE.
   const recycleValue = (r) => Math.max(1, Math.round(GLACONS.PRICE * Math.min(1, (RARITIES[r] || RARITIES[0]).recycle)));
@@ -631,9 +631,8 @@
   // Bijoux universels : aucune statistique de base, seulement des effets secondaires (1 à 3 selon la rareté, ×1,5), hors set
   TEMPLATES.bijou_anneau = { set: 'bijou', slot: 'jewel', families: null, jewel: true, name: 'Anneau', icon: '💍', hp: 0, armor: 0, dmg: 0, speed: 0 };
   TEMPLATES.bijou_amulette = { set: 'bijou', slot: 'jewel', families: null, jewel: true, name: 'Amulette', icon: '📿', hp: 0, armor: 0, dmg: 0, speed: 0 };
-  // Objets à usage unique (pas des pièces d'équipement) : trouvés dans les glaçons, échangeables et vendables.
-  // Parchemin de mémoire : rend 1 point de compétence perdu lors d'une reconversion.
-  TEMPLATES.memoire = { slot: 'consumable', consumable: 'skill', name: 'Parchemin de mémoire', icon: '📜', rarity: 3, desc: 'Rend 1 point de compétence perdu en reconversion', hp: 0, armor: 0, dmg: 0, speed: 0 };
+  // Objets à usage unique (pas des pièces d'équipement) : il n'y en a plus. Le Parchemin de mémoire (point perdu en
+  // reconversion) est retiré avec la perte de points : migration respecFreeV1 (db.js). Le code générique reste en place.
   const isConsumable = (tid) => !!(TEMPLATES[tid] && TEMPLATES[tid].consumable);
   const setSize = (sid) => Object.values(TEMPLATES).filter((t) => t.set === sid).length;
   const setTemplates = (sid) => Object.keys(TEMPLATES).filter((k) => TEMPLATES[k].set === sid);

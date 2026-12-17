@@ -34,3 +34,27 @@ test('Bêta Testeur : un œuf mystère en plus pour ceux qui avaient déjà réc
   db.saveNow(); db.load();
   assert.strictEqual(pets.ensure(db.userById('beta')).eggs.length, 1, 'une seule fois');
 });
+
+test('reconversion sans perte : points perdus rendus, Parchemins de mémoire repris contre des Grêlons', () => {
+  const GD = require('../shared/constants');
+  const base = { role: 'player', miniV1: true, miniV2: true, miniV3: true, miniV4: true, miniV5: true, gearVersion: 3, level: 40 };
+  fs.writeFileSync(process.env.DATA_FILE, JSON.stringify({ users: {
+    perdu: { ...base, id: 'perdu', pseudo: 'Perdu', pseudoLower: 'perdu', gold: 100, skillLost: 3, inventory: [
+      { uid: 'p1', t: 'memoire', r: 3 }, { uid: 'p2', t: 'memoire', r: 3 }, { uid: 'x', t: 'voyageur_head', r: 0, a: [] }] },
+    rien: { ...base, id: 'rien', pseudo: 'Rien', pseudoLower: 'rien', gold: 100, inventory: [] } },
+  market: [{ id: 'l1', sellerId: 'perdu', uid: 'p1', price: 500 }], trades: [] }));
+  db.load();
+  const u = db.userById('perdu');
+  assert.strictEqual(u.skillLost, undefined);
+  assert.strictEqual(GD.skillPoints(u).free, GD.skillPoints(u).earned, 'tous les points de compétence sont libres');
+  assert.deepStrictEqual(u.inventory.map((it) => it.uid), ['x'], 'parchemins retirés');
+  assert.strictEqual(u.gold, 100 + 2 * 150, '150 Grêlons par parchemin');
+  assert.ok((u.notifs || []).some((n) => /reconversion/i.test(n.m)), 'notification : ' + JSON.stringify(u.notifs));
+  assert.ok(!GD.TEMPLATES.memoire, 'le parchemin n’existe plus');
+  assert.strictEqual(GD.PROGRESSION.RESPEC_COST, 1000);
+  const r = db.userById('rien');
+  assert.strictEqual(r.gold, 100);
+  assert.ok(!(r.notifs || []).some((n) => /reconversion/i.test(n.m)), 'rien à rendre : pas de notification');
+  db.saveNow(); db.load();
+  assert.strictEqual(db.userById('perdu').gold, 100 + 2 * 150, 'une seule fois');
+});

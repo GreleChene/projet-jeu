@@ -203,7 +203,7 @@ test('recyclage : Grêlons + éclats (moitié de la forge rendue), favoris prot�
   const u = user();
   const a = item('voyageur_head', 0), b = item('voyageur_body', 1), c = item('voyageur_legs', 2), fav = item('givre_feet', 0, { fav: true });
   const worn = item('givre_body', 0), kept = item('braise_head', 1), forged = item('braise_body', 3, { f: 2 });
-  u.inventory.push(a, b, c, fav, worn, kept, forged, item('memoire', 3));
+  u.inventory.push(a, b, c, fav, worn, kept, forged);
   u.equip.body = worn.uid;
   u.outfits = [{ name: 'Test', items: { head: kept.uid } }];
   const g = EQ.recycle(u, forged.uid);
@@ -213,10 +213,9 @@ test('recyclage : Grêlons + éclats (moitié de la forge rendue), favoris prot�
   assert.strictEqual(EQ.toggleFav(u, fav.uid), false, 'favori retiré');
   assert.strictEqual(EQ.toggleFav(u, fav.uid), true, 'favori remis');
   const shards = u.shards, r = EQ.recycleBulk(u, 1);
-  assert.strictEqual(r.n, 2, 'seulement les communs / peu communs libres (pas le favori, le porté, la tenue, le rare, le parchemin)');
+  assert.strictEqual(r.n, 2, 'seulement les communs / peu communs libres (pas le favori, le porté, la tenue, le rare)');
   assert.strictEqual(u.shards - shards, GD.SHARDS[0] + GD.SHARDS[1]);
   for (const x of [fav, worn, kept, c]) assert.ok(u.inventory.some((it) => it.uid === x.uid));
-  assert.ok(u.inventory.some((it) => it.t === 'memoire'));
 });
 
 test('fusion : même rareté obligatoire, même set → même set, rareté +1, coût, échec qui détruit 1 ou 2 objets', () => {

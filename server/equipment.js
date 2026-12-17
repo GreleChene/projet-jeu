@@ -27,9 +27,8 @@ function create({ db, lockOf, ach }) {
 
   // Contenu d'un glaçon (ou d'une fusion au hasard) : 60% universel (bijoux compris), 35% set de sa classe
   // (moins si la classe a moins de 5 objets), 5% set d'une autre classe ; jamais de pièce de set de boss.
-  // opts : { rarity (forcée), noScroll }
+  // opts : { rarity (forcée) }
   function rollItem(cls, opts = {}, rnd = Math.random) {
-    if (!opts.noScroll && rnd() < GD.GLACONS.SCROLL_CHANCE) return { uid: crypto.randomUUID(), t: 'memoire', r: GD.TEMPLATES.memoire.rarity, at: Date.now() };
     const all = Object.keys(GD.TEMPLATES).filter((t) => !GD.isConsumable(t) && !GD.TEMPLATES[t].boss);
     const fam = GD.familyOf(cls);
     const universal = all.filter((t) => !GD.TEMPLATES[t].families);
@@ -197,7 +196,7 @@ function create({ db, lockOf, ach }) {
     for (const it of F.items) take(u, it.uid);
     let item;
     if (F.set) { const list = GD.setTemplates(F.set); item = newItem(list[Math.floor(rnd() * list.length)], F.target, rnd); }
-    else item = rollItem(u.cls, { rarity: F.target, noScroll: true }, rnd);
+    else item = rollItem(u.cls, { rarity: F.target }, rnd);
     const given = db.giveItem(u, item);
     ach.add(u, 'fusions');
     return { ok: true, item: given, set: F.set };

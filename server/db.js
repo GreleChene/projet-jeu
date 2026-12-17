@@ -10,6 +10,8 @@ const config = require('./config');
 const { DEFAULT_AI, PALETTE, emptyAttrs, PROGRESSION, TEMPLATES, SLOTS, GLACONS, CLASSES, SKILLS, sanitizeLook, randomLook, houseSpent, recycleValue, rollAffixes } = require('../shared/constants');
 
 // Anciennes armures (v1) : remboursées en Grêlons
+// Parchemin de mémoire retiré (reconversion sans perte de points) : Grêlons rendus pour chaque parchemin (2 glaçons)
+const SCROLL_REFUND = 150;
 const LEGACY_ITEMS = { head_hood: 30, head_leather: 90, head_iron: 250, head_great: 600, head_rune: 1500, body_leather: 140, body_mail: 380, body_plate: 900, body_rune: 2200 };
 // Catalogue v2 (armures achetées à l'unité) : prix recalculés pour le remboursement
 function legacyPrice(id) {
@@ -79,6 +81,20 @@ function migrateUser(u) {
     u.inventory = u.inventory.filter((it) => !/^moisson_/.test(it.t));
     u.noPaysanV1 = true;
   }
+  // Reconversion sans perte de points (contre des Grêlons) : les points perdus en reconversion sont rendus et le
+  // Parchemin de mémoire, devenu inutile, est retiré (repris contre SCROLL_REFUND Grêlons chacun). Avant le filtre des
+  // objets inconnus ci-dessous, qui les supprimerait sans compensation.
+  if (!u.respecFreeV1) {
+    const lost = u.skillLost || 0, scrolls = u.inventory.filter((it) => it.t === 'memoire').length;
+    delete u.skillLost;
+    if (scrolls) { u.inventory = u.inventory.filter((it) => it.t !== 'memoire'); u.gold += scrolls * SCROLL_REFUND; }
+    if (lost || scrolls) {
+      require('./profile').pushNotif(u, `🔄 La reconversion ne fait plus perdre de points de compétence (elle coûte maintenant ${PROGRESSION.RESPEC_COST.toLocaleString('fr-FR')} Grêlons).`
+        + (lost ? ` Tes ${lost} point${lost > 1 ? 's' : ''} perdu${lost > 1 ? 's' : ''} te ${lost > 1 ? 'sont rendus' : 'est rendu'}.` : '')
+        + (scrolls ? ` Ton${scrolls > 1 ? 's' : ''} ${scrolls} 📜 Parchemin${scrolls > 1 ? 's' : ''} de mémoire ${scrolls > 1 ? 'sont repris' : 'est repris'} contre ${scrolls * SCROLL_REFUND} Grêlons.` : ''));
+    }
+    u.respecFreeV1 = true;
+  }
   if (u.glaconsOpened === undefined) u.glaconsOpened = u.inventory.length;
   u.inventory = u.inventory.filter((it) => TEMPLATES[it.t]);
   u.equip ||= {};
@@ -98,7 +114,6 @@ function migrateUser(u) {
   syncAttrPoints(u);
   // arbres de compétences : un compte déjà spécialisé reçoit sa branche si ses points le permettent
   u.skills ||= {};
-  u.skillLost ||= 0;
   for (const k of Object.keys(u.skills)) if (!SKILLS[k]) delete u.skills[k]; // compétences disparues : points rendus
   // v3 : vrai arbre (centre, branche de classe, sous-branche). Un Paysan qui a des points dans l'initiation d'une classe
   // (dès le niveau requis) devient cette classe ; ses points dans les autres initiations sont rendus.
