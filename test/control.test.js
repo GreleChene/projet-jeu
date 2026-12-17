@@ -56,7 +56,7 @@ test('attaque ciblée : le monstre visé, avec un bonus ; sans clic : rien sur o
 
 test('récolte pendant l’entracte : une posture de récolte va aux points de récolte au lieu de se reposer', () => {
   const { g, h } = setup();
-  g.phase = 'intermission'; g.mobs = [];
+  g.phase = 'intermission'; g.run.begun = true; g.mobs = [];
   h.ai.stance = 'harvest_bois';
   const n = g.run.nodes.find((x) => x.res === 'bois' && x.amt > 0);
   assert.ok(n, 'un point de bois');

@@ -1393,6 +1393,7 @@
     PAUSE_MUL: 0.5,       // pendant l'entracte, on récolte deux fois moins vite
     NATURE_REGROW: 0.3,   // vote « Vitalité de la nature » : part des ressources rendue à chaque point
     NATURE_CHANCE: 0.4,   // chance que ce choix apparaisse dans un vote (si la carte a été entamée)
+    REGROW_WAVES: 5,      // un point vidé repousse ailleurs, plein, à la fin de la 5e manche qui suit
     START: 30             // réserve de chaque ressource au début de la partie
   };
   // Coût d'une amélioration au niveau lvl, en ressources : sa ressource principale + 1/3 d'une autre

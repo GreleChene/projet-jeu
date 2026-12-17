@@ -330,6 +330,11 @@ test('ressources : points de récolte, coûts en ressources, Vitalité de la nat
   const h = [...g.heroes.values()][0], n = g.run.nodes.find((x) => x.res === 'pierre');
   h.x = n.x; h.y = n.y + 20;
   const p0 = g.run.res.pierre, a0 = n.amt;
+  // préparation (avant la 1re manche) : rien n'est récolté
+  g.updateHarvest(2);
+  assert.ok(g.run.res.pierre === p0 && n.amt === a0, 'pas de récolte pendant la préparation');
+  h.hvT = 0; assert.strictEqual(g.harvestMove(h, 0.05, 1), false, 'l’IA ne va pas récolter pendant la préparation');
+  g.run.begun = true;
   g.updateHarvest(2);
   assert.ok(g.run.res.pierre > p0 && n.amt < a0, 'récolte');
   // achat : paie en ressources
@@ -344,4 +349,25 @@ test('ressources : points de récolte, coûts en ressources, Vitalité de la nat
   // Vitalité de la nature : +30 %
   n.amt = 0; g.applyUpgrade('nature');
   assert.strictEqual(Math.round(n.amt), Math.round(n.max * 0.3));
+});
+
+test('points de récolte : un point vidé repousse ailleurs, plein, 5 manches plus tard', () => {
+  const GD = require('../shared/constants');
+  const g = makeGame();
+  g.addBot({ cls: 'soldat', level: 10 });
+  g.startRun(1);
+  g.startWave(3);
+  const h = [...g.heroes.values()][0], n = g.run.nodes.find((x) => x.res === 'bois');
+  const id = n.id, x0 = n.x, y0 = n.y;
+  n.amt = 0.5; h.x = n.x; h.y = n.y + 20;
+  g.updateHarvest(2);
+  assert.strictEqual(n.amt, 0);
+  assert.strictEqual(n.gone, 3, 'vidé pendant la manche 3');
+  for (let w = 4; w < 3 + GD.HARVEST.REGROW_WAVES; w++) { g.run.wave = w; g.respawnNodes(); }
+  assert.strictEqual(n.amt, 0, 'toujours vide avant la 5e manche');
+  g.run.wave = 3 + GD.HARVEST.REGROW_WAVES; g.respawnNodes();
+  assert.ok(n.amt >= GD.HARVEST.AMOUNT[0] && n.amt === n.max, 'repoussé plein');
+  assert.strictEqual(n.res, 'bois'); assert.strictEqual(n.id, id); assert.strictEqual(n.gone, undefined);
+  assert.ok(n.x !== x0 || n.y !== y0, 'ailleurs');
+  for (const o of g.run.nodes) if (o !== n) assert.ok((o.x - n.x) ** 2 + (o.y - n.y) ** 2 >= 95 * 95, 'loin des autres points');
 });

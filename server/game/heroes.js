@@ -69,6 +69,7 @@ module.exports = {
 
   // Priorité à la récolte : va au point de récolte sûr le plus proche (aucun monstre autour)
   harvestMove(h, dt, speedMul) {
+    if (!this.run.begun) return false; // préparation : rien à récolter avant la 1re manche
     const nodes = this.run.nodes || [];
     h.hvT = (h.hvT || 0) - dt;
     let n = nodes[h.hvNode];

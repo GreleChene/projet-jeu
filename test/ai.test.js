@@ -13,7 +13,7 @@ test('posture de récolte : la ressource choisie passe avant les autres', () => 
   for (const prio of GD.RES_IDS) {
     const g = makeGame();
     const h = g.addBot({ cls: 'chevalier', level: 10 });
-    g.startRun(1); g.phase = 'wave'; g.mobs = [];
+    g.startRun(1); g.phase = 'wave'; g.run.begun = true; g.mobs = [];
     h.ai = { ...h.ai, stance: `harvest_${prio}` };
     // un point de chaque ressource ; celui de la ressource prioritaire est le plus loin
     g.run.nodes = GD.RES_IDS.map((res, i) => ({ id: i, res, amt: 100, x: h.x + (res === prio ? 600 : 80 + i * 10), y: h.y }));

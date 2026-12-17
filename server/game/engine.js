@@ -674,6 +674,7 @@ class Game {
     // le vote de la manche précédente (resté ouvert pendant l'entracte) s'applique au début de cette manche
     const voted = this.closeVote();
     r.wave = n;
+    r.begun = true; // la récolte est possible à partir de la 1re manche (pas pendant la préparation)
     r.pactActive = r.pactNext;
     r.pactNext = false;
     r.waveTime = 0;
@@ -754,6 +755,7 @@ class Game {
     for (const h of dead) { this.reviveHero(h); this.pushFeed(`⛑️ Le sanctuaire réanime ${h.name} !`); }
     // remparts et murets : nouveaux PV selon la manche, et une partie est réparée
     this.refreshWalls(GD.WALLS.REPAIR);
+    this.respawnNodes();
     r.pactActive = false;
     if (r.wave >= this.maxWave()) { this.closeVote(true); return this.victory(); }
     // le vote reste ouvert pendant l'entracte : il est appliqué au début de la manche suivante
@@ -791,27 +793,49 @@ class Game {
   // Points de récolte placés au hasard au début de la partie : arbres (bois), rochers (pierre), buissons (baies)
   spawnNodes() {
     const H = GD.HARVEST, out = [];
-    const er = (x, y) => Math.hypot((x - WORLD.CX) / 1.35, (y - WORLD.CY) / 0.85);
     for (const k of GD.RES_IDS) {
       for (let i = 0; i < H.PER_KIND; i++) {
-        for (let tries = 0; tries < 60; tries++) {
-          const x = U.rand(90, WORLD.W - 90), y = U.rand(130, WORLD.H - 70);
-          const e = er(x, y);
-          if (e < 330 || e > 760) continue; // hors du village, sans aller trop loin
-          if (out.some((n) => (n.x - x) ** 2 + (n.y - y) ** 2 < 95 * 95)) continue;
-          const amt = Math.round(U.rand(H.AMOUNT[0], H.AMOUNT[1]));
-          out.push({ id: out.length, res: k, x: Math.round(x), y: Math.round(y), amt, max: amt });
-          break;
-        }
+        const p = this.nodeSpot(out);
+        if (!p) continue;
+        const amt = Math.round(U.rand(H.AMOUNT[0], H.AMOUNT[1]));
+        out.push({ id: out.length, res: k, x: p.x, y: p.y, amt, max: amt });
       }
     }
     this.run.nodes = out;
+  }
+  // Emplacement au hasard d'un point de récolte : hors du village, sans aller trop loin, loin des autres points
+  // (les points vidés en attente de repousse comptent aussi)
+  nodeSpot(others, self) {
+    const er = (x, y) => Math.hypot((x - WORLD.CX) / 1.35, (y - WORLD.CY) / 0.85);
+    for (let tries = 0; tries < 60; tries++) {
+      const x = U.rand(90, WORLD.W - 90), y = U.rand(130, WORLD.H - 70);
+      const e = er(x, y);
+      if (e < 330 || e > 760) continue;
+      if (others.some((n) => n !== self && (n.x - x) ** 2 + (n.y - y) ** 2 < 95 * 95)) continue;
+      return { x: Math.round(x), y: Math.round(y) };
+    }
+    return null;
+  }
+  // Fin de manche : un point vidé depuis REGROW_WAVES manches repousse ailleurs, plein (même sorte, même numéro)
+  respawnNodes() {
+    const r = this.run, H = GD.HARVEST;
+    for (const n of r.nodes) {
+      if (n.gone === undefined || r.wave < n.gone + H.REGROW_WAVES) continue;
+      const p = this.nodeSpot(r.nodes, n);
+      if (!p) continue; // pas de place : on réessaiera à la fin de la manche suivante
+      const amt = Math.round(U.rand(H.AMOUNT[0], H.AMOUNT[1]));
+      Object.assign(n, p, { amt, max: amt });
+      delete n.gone;
+      this.fx(['puff', n.x, n.y]);
+    }
   }
 
   // Chaque héros vivant récolte le point le plus proche à sa portée (récolte améliorée par les expéditions)
   updateHarvest(dt) {
     const r = this.run, H = GD.HARVEST;
     if (!r.nodes.length) return;
+    // préparation (avant le début de la 1re manche) : on ne récolte pas encore
+    if (!r.begun) { for (const h of this.heroes.values()) h.harvesting = -1; return; }
     for (const h of this.heroes.values()) {
       if (!h.alive || h.zombie) continue;
       let best = null, bd = H.RANGE * H.RANGE;
@@ -830,13 +854,14 @@ class Game {
       (h.runHarvestBy ||= {})[best.res] = (h.runHarvestBy[best.res] || 0) + take;
       h.hvFrac = (h.hvFrac || 0) + take;
       if (h.hvFrac >= 3) { h.hvFrac -= 3; this.fx(['hv', Math.round(h.x), Math.round(h.y) - 50, GD.RES_IDS.indexOf(best.res)]); }
-      if (best.amt <= 0) { best.amt = 0; this.fx(['puff', best.x, best.y]); }
+      // point vidé : il repoussera ailleurs dans REGROW_WAVES manches (respawnNodes)
+      if (best.amt <= 0) { best.amt = 0; if (best.gone === undefined) best.gone = r.wave; this.fx(['puff', best.x, best.y]); }
     }
   }
 
   // Vote « Vitalité de la nature » : chaque point récupère 30 % de ses ressources
   regrowNodes() {
-    for (const n of this.run.nodes) n.amt = Math.min(n.max, n.amt + n.max * GD.HARVEST.NATURE_REGROW);
+    for (const n of this.run.nodes) { n.amt = Math.min(n.max, n.amt + n.max * GD.HARVEST.NATURE_REGROW); delete n.gone; }
   }
   natureNeeded() {
     const r = this.run;
