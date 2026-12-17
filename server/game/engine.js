@@ -1069,14 +1069,15 @@ class Game {
       }
     }
     // ---- tour de mage : sorts de zone
-    const amp = 1 + 0.2 * (up.mg_amp || 0), rate = 1 - 0.1 * (up.mg_rate || 0);
+    const MT = GD.BALANCE.MAGE_TOWER; // sorts marqués tower: true → −40 % contre les boss (damageMob)
+    const amp = 1 + MT.amp * (up.mg_amp || 0), rate = 1 - MT.rate * (up.mg_rate || 0);
     if (up.mg_fire > 0) {
       t.fireT -= dt;
       if (t.fireT <= 0) {
         const tgt = this.densestMob();
         if (tgt) {
           t.fireT = 6 * rate;
-          this.shoot({ kind: 'fireball', side: 'hero', x: TX, y: TY, tx: tgt.x, ty: tgt.y, dmg: 30 * up.mg_fire * wscale * amp, speed: 520, explode: 110, onHit: { burn: 4 * up.mg_fire * wscale, dur: 3 } });
+          this.shoot({ kind: 'fireball', side: 'hero', x: TX, y: TY, tx: tgt.x, ty: tgt.y, dmg: MT.fire * up.mg_fire * wscale * amp, speed: 520, explode: 110, tower: true, onHit: { burn: 4 * up.mg_fire * wscale, dur: 3 } });
         }
       }
     }
@@ -1087,7 +1088,7 @@ class Game {
         t.frostT = 8 * rate;
         this.fx(['nova', WORLD.CX, WORLD.CY, R]);
         for (const m of this.mobsInRadius(WORLD.CX, WORLD.CY, R)) {
-          this.damageMob(m, 8 * up.mg_frost * wscale * amp, null, { onHit: up.mg_frost >= 3 && !m.boss ? { freeze: 1 } : { slow: 0.4, dur: 2 } });
+          this.damageMob(m, 8 * up.mg_frost * wscale * amp, null, { tower: true, onHit: up.mg_frost >= 3 && !m.boss ? { freeze: 1 } : { slow: 0.4, dur: 2 } });
         }
       }
     }
@@ -1099,11 +1100,11 @@ class Game {
           t.zapT = 3 * rate;
           const hit = new Set();
           let px = TX, py = TY - 20;
-          for (let k = 0; k < 1 + 2 * up.mg_lightning && cur; k++) {
+          for (let k = 0; k < 1 + MT.bounce * up.mg_lightning && cur; k++) {
             hit.add(cur);
             this.fx(['zap', Math.round(px), Math.round(py), Math.round(cur.x), Math.round(cur.y - cur.size)]);
             px = cur.x; py = cur.y - cur.size;
-            this.damageMob(cur, 14 * (1 + 0.3 * up.mg_lightning) * wscale * amp, null, {});
+            this.damageMob(cur, MT.zap * (1 + 0.3 * up.mg_lightning) * wscale * amp * (1 - MT.falloff) ** k, null, { tower: true });
             cur = this.nearestMob(px, py, 240, (m) => !hit.has(m));
           }
         }
@@ -1116,7 +1117,7 @@ class Game {
         for (let k = 0; k < 2 * up.mg_meteor; k++) {
           const m = U.pick(this.mobs);
           if (!m) break;
-          this.shoot({ kind: 'meteor', side: 'hero', x: m.x + U.rand(-120, 120), y: m.y - 640, tx: m.x, ty: m.y, dmg: 40 * wscale * amp, speed: 900, explode: 85 });
+          this.shoot({ kind: 'meteor', side: 'hero', x: m.x + U.rand(-120, 120), y: m.y - 640, tx: m.x, ty: m.y, dmg: MT.meteor * wscale * amp, speed: 900, explode: 85, tower: true });
         }
       }
     }
@@ -1232,7 +1233,7 @@ class Game {
       kind: o.kind, side: o.side, x: o.x, y: o.y, dmg: o.dmg, speed: o.speed || 500,
       target: o.target || null, pierce: o.pierce || 1, hit: new Set(), life: o.life || 3,
       owner: o.owner || null, onHit: o.onHit || null, explode: o.explode || 0, crit: o.crit || false,
-      tx: o.tx, ty: o.ty, radius: o.radius || 14, extra: o.extra || null, from: o.from || null
+      tx: o.tx, ty: o.ty, radius: o.radius || 14, extra: o.extra || null, from: o.from || null, tower: !!o.tower
     };
     const tx = o.target ? o.target.x : o.tx, ty = o.target ? o.target.y : o.ty;
     const a = o.angle !== undefined ? o.angle : Math.atan2(ty - o.y, tx - o.x);
@@ -1304,7 +1305,7 @@ class Game {
 
   explode(p) {
     this.fx(['boom', p.x, p.y, p.explode, p.kind === 'fireball' ? 1 : 0]);
-    for (const m of this.mobsInRadius(p.x, p.y, p.explode)) this.damageMob(m, p.dmg, p.owner, { onHit: p.onHit, kind: p.kind });
+    for (const m of this.mobsInRadius(p.x, p.y, p.explode)) this.damageMob(m, p.dmg, p.owner, { onHit: p.onHit, kind: p.kind, tower: p.tower });
   }
 
   updateZones(dt) {

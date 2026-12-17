@@ -283,6 +283,8 @@
     TOWER_BASE_HP: 200,
     ULT_TIME: 60, // secondes pour charger un ultime
     REVIVE_HP: 0.6, // vote « Résurrection » / Infirmerie : part des PV max rendus au héros réanimé
+    // Tour de mage (nerf) : dégâts de base des sorts, rebonds de l'éclair, Amplification / Canalisation par niveau, malus contre les boss
+    MAGE_TOWER: { fire: 20, meteor: 30, zap: 14, bounce: 1, falloff: 0.15, amp: 0.12, rate: 0.06, boss: 0.4 },
     BOSS_HEAL_CUT: 0.4, // Plaie maudite : soins des héros −40 % tant qu'un boss est en vie
     INTERMISSION_HEAL: 0.1, // soin de la tour à chaque entracte (part des PV max des héros) ; +13 % par niveau de « Fontaine de vie »
     WAVE_HP_LINEAR: 0.05, // PV des monstres : +5 % par manche — × (1 + LIN×(m-1) + QUAD×(m-1)²)
@@ -1318,7 +1320,7 @@
     attaque: { name: 'Tour d’attaque', icon: '⚔️', color: '#c0392b', desc: 'Tirs puissants sur une cible unique et gros bonus d’attaque pour les héros.' },
     defense: { name: 'Tour de défense', icon: '🛡️', color: '#4e6d95', desc: 'Remparts autour des habitations (nord, sud, est, ouest) et défense des héros.' },
     soin: { name: 'Tour de soin', icon: '💚', color: '#2e9e57', desc: 'Soins des héros, murets autour des habitations, réanimation.' },
-    mage: { name: 'Tour de mage', icon: '🔮', color: '#8e44ad', desc: 'Sorts de zone (feu, givre, éclairs, météores), vitesse d’attaque et charge d’ultime des héros.' }
+    mage: { name: 'Tour de mage', icon: '🔮', color: '#8e44ad', desc: 'Sorts de zone (feu, givre, éclairs, météores ; −40 % contre les boss), vitesse d’attaque et charge d’ultime des héros.' }
   };
   const UPGRADES = {
     // premier vote : spécialisation de la tour (gratuite)
@@ -1356,10 +1358,10 @@
     // ---- tour de mage
     mg_fire: { tower: 'mage', name: 'Boule de feu', icon: '🔥', desc: 'La tour lance des boules de feu sur le plus gros groupe de monstres', cost: 80, growth: 1.5, max: 5 },
     mg_frost: { tower: 'mage', name: 'Nova de givre', icon: '❄️', desc: 'Onde de givre autour de la tour : ralentit les monstres, et les gèle à partir du niveau 3', cost: 90, growth: 1.5, max: 4 },
-    mg_lightning: { tower: 'mage', name: 'Chaîne d’éclairs', icon: '⚡', desc: 'Un éclair qui rebondit sur 2 monstres de plus par niveau', cost: 100, growth: 1.5, max: 4 },
+    mg_lightning: { tower: 'mage', name: 'Chaîne d’éclairs', icon: '⚡', desc: 'Un éclair qui rebondit sur 1 monstre de plus par niveau (−15 % de dégâts à chaque rebond)', cost: 100, growth: 1.5, max: 4 },
     mg_meteor: { tower: 'mage', name: 'Pluie de météores', icon: '☄️', desc: 'Toutes les 15 s, des météores tombent sur les monstres (2 par niveau)', cost: 150, growth: 1.6, max: 3 },
-    mg_amp: { tower: 'mage', name: 'Amplification', icon: '✴️', desc: '+20 % de dégâts des sorts de la tour', cost: 100, growth: 1.5, max: 5 },
-    mg_rate: { tower: 'mage', name: 'Canalisation', icon: '⏳', desc: 'Sorts de la tour 10 % plus fréquents', cost: 100, growth: 1.5, max: 5 },
+    mg_amp: { tower: 'mage', name: 'Amplification', icon: '✴️', desc: '+12 % de dégâts des sorts de la tour', cost: 100, growth: 1.5, max: 5 },
+    mg_rate: { tower: 'mage', name: 'Canalisation', icon: '⏳', desc: 'Sorts de la tour 6 % plus fréquents', cost: 100, growth: 1.5, max: 5 },
     mg_haste: { tower: 'mage', name: 'Hâte', icon: '💨', desc: '+4 % de vitesse d’attaque pour tous les héros', cost: 80, growth: 1.45, max: 5 },
     mg_focus: { tower: 'mage', name: 'Concentration', icon: '🔮', desc: 'Les ultimes des héros se chargent 8 % plus vite', cost: 90, growth: 1.45, max: 5 },
     // proposée seulement s'il y a au moins un héros mort (les héros ne réapparaissent pas d'eux-mêmes)

@@ -556,6 +556,8 @@ module.exports = {
   /* --------------------------- Dégâts & morts --------------------------- */
   damageMob(m, amount, owner, opts = {}) {
     if (m.hp <= 0) return false;
+    // sorts de la tour de mage : moins efficaces contre les boss (nerf)
+    if (opts.tower && m.boss) amount *= 1 - GD.BALANCE.MAGE_TOWER.boss;
     // marque du faucon et acide : dégâts reçus augmentés
     if (m.status.mark) amount *= 1 + m.status.mark.v;
     // Coup de grâce (tour d'attaque) : les héros achèvent plus vite les monstres affaiblis
