@@ -658,6 +658,12 @@
     return m;
   }
 
+  // Fiche d'un monstre de la manche w (aperçu de la prochaine vague) : les mêmes valeurs que makeMob
+  // (difficulté, Forge et règles du défi comprises), calculées sur une copie : la partie n'est pas touchée
+  function mobInfo(G, k, role, w) {
+    return makeMob(Object.assign({}, G, { W: { w: w || G.wave + 1, mid: 0 } }), k, role);
+  }
+
   function launch(G) {
     if (!G || G.phase !== 'build') return 'La vague ne peut pas commencer maintenant';
     const g = geo(G), w = G.wave + 1;
@@ -1076,6 +1082,6 @@
     rand, hash, clone, genMap, geo, place, newGame, cellAt, bAt, byId, inside, inTerritory, castleDist, castleMax, banned, offArsenal, territory, bldgMax,
     isUnlocked, canPay, canBuild, upgradeError, specError, sellValue, castleUpError, act, continueInfinite,
     stats, castleStats, synergiesOf, synergiesGiven, synLinks, preview, rallyCell, neighbors,
-    waveSpec, wavePreview, hpMul, hard, launch, step, useAbility, runWave, income, info
+    waveSpec, wavePreview, mobInfo, hpMul, hard, launch, step, useAbility, runWave, income, info
   };
 });

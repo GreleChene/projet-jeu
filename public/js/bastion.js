@@ -399,7 +399,7 @@
     overlay([el('h3', {}, '🔊 Son'), el('p', { class: 'small muted' }, `Une mélodie par zone (plus rythmée pendant les vagues, grondante quand un gardien est là) et des bruitages pour chaque action.`), soundControls(),
       el('div', { class: 'mini-panel-btns' }, el('span', { class: 'spacer' }), el('button', { class: 'primary', onclick: closeOverlay }, 'Fermer'))]);
   }
-  function closeOverlay() { if (V) V.plansOpen = false; const o = $('#bsOverlay'); if (o) o.classList.add('hidden'); renderPanel(); }
+  function closeOverlay() { if (V) V.plansOpen = false; const o = $('#bsOverlay'); if (o) { o.classList.add('hidden'); o.classList.remove('bs-fixed'); o.onclick = null; } renderPanel(); }
 
 
   function rulesPanel() {
@@ -417,7 +417,7 @@
         el('li', {}, 'La tour principale tire sur une grande zone, presque tout le territoire de départ. Les bâtiments d’attaque frappent dans leur zone d’attaque (affichée quand tu les choisis). Les bâtiments de support ralentissent, révèlent les camouflés, bloquent le chemin ou soignent ; la production donne du bois et de la pierre, la richesse de l’or, après chaque vague.'),
         el('li', {}, `💗 Soin d’urgence (pendant une vague, à débloquer dans la Forge : ${B.META.soin.icon} ${B.META.soin.name}) : rend ${Math.round(B.META.soin.per * 100)} à ${Math.round(B.META.soin.per * B.META.soin.max * 100)} % des PV de la tour principale (selon la Forge) contre de l’or ; il coûte ${B.ABILITIES.soin.cost.base} or (+${B.ABILITIES.soin.cost.perWave} or à chaque manche) + ${B.ABILITIES.soin.cost.perSec} or par seconde écoulée dans la manche, ×${String(B.ABILITIES.soin.cost.mul).replace('.', ',')} à chaque nouvel usage dans la même manche.`),
         el('li', {}, 'Synergies : deux bâtiments qui se touchent (côté commun) se renforcent — bannière et phare pour les tours voisines, scierie et arbres, carrière et rochers, marché entouré de commerces, fermes et tavernes pour les casernes… Les liens actifs sont affichés sur la carte.'),
-        el('li', {}, 'Monstres : normaux, rapides, blindés (armure : la magie l’ignore), volants (droit vers la tour, hors de portée des catapultes), séparateurs, soigneurs (leurs soins ne se cumulent pas, et ils ne se soignent pas entre eux) et camouflés (il faut un phare). Un gardien toutes les 10 manches. Chaque monstre qui atteint la tour lui fait perdre des PV.'),
+        el('li', {}, 'Monstres : normaux, rapides, blindés (armure : la magie l’ignore), volants (droit vers la tour, hors de portée des catapultes), séparateurs, soigneurs (leurs soins ne se cumulent pas, et ils ne se soignent pas entre eux) et camouflés (il faut un phare). Un gardien toutes les 10 manches. Chaque monstre qui atteint la tour lui fait perdre des PV. Avant de lancer une manche, clique sur un monstre de l’aperçu de la vague pour voir sa fiche (PV, armure, vitesse, dégâts, or, particularités).'),
         el('li', {}, `Plans : chaque zone a les siens (bâtiments et spécialisations) ; chaque gardien vaincu en lâche un, tiré au hasard parmi ceux que tu n’as pas encore (jamais de doublon). Récompenses aussi : de l’XP à chaque manche gagnée (versée en fin de partie) et parfois un œuf de familier (${Math.round(B.EGG_CHANCE * 100)} %) sur un gardien. Les ressources de la partie (or, bois, pierre) disparaissent à la fin : le Bastion ne rapporte pas de ressources des expéditions.`),
         el('li', {}, 'Commandes : clic (ou toucher) sur une case · glisser pour déplacer la carte zoomée · 🔍 / Ctrl + molette / deux doigts : zoom · ⛶ plein écran (sur téléphone : en paysage, la carte est tournée si le téléphone reste en portrait) · Espace : lancer la vague (pendant une vague : pause) · 1, 2, 3 : vitesse · Z : toutes les zones d’attaque · Échap : annuler.')));
   }
@@ -1058,25 +1058,73 @@
       : el('span', { class: 'small muted' }, wave ? (V.targeting ? '🎯 Vise sur la carte (clic droit : annuler)' : isPhone() ? '' : 'Espace : pause · 1, 2, 3 : vitesse') : '');
     bottom.replaceChildren(launch, G.phase === 'build' ? wavePreviewEl(G) : '', el('div', { class: 'bs-abils' }, ...abil), speeds);
   }
-  // Prochaine vague : monstres (vignettes), types et gardien
+  // Prochaine vague : monstres (vignettes), types et gardien ; un clic sur un monstre ouvre sa fiche
+  // Vignette : le sprite est dessiné en grand, recadré au plus juste puis réduit (rien n'est coupé, armes et oreilles comprises)
   const mobIcons = new Map();
-  function mobIcon(k, boss) {
-    const key = k + (boss ? '!' : '');
+  function mobIcon(k, boss, px) {
+    const S = 72, key = k + (boss ? '!' : '');
     if (!mobIcons.has(key)) {
-      const c = document.createElement('canvas'); c.width = 34; c.height = 34;
-      A.drawMob(c.getContext('2d'), k, 17, 31, { size: A.mobFit(k, 28, 30), t: 0.3, facing: 0 });
+      const big = document.createElement('canvas'); big.width = 220; big.height = 220;
+      const bx = big.getContext('2d');
+      A.drawMob(bx, k, 110, 190, { size: A.mobFit(k, 120, 140), t: 0.3, facing: 0, noShadow: true });
+      const d = bx.getImageData(0, 0, 220, 220).data;
+      let x0 = 220, y0 = 220, x1 = -1, y1 = -1;
+      for (let y = 0; y < 220; y++) for (let x = 0; x < 220; x++) if (d[(y * 220 + x) * 4 + 3] > 8) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      const c = document.createElement('canvas'); c.width = S; c.height = S;
+      if (x1 >= 0) {
+        const w = x1 - x0 + 1, h = y1 - y0 + 1, pad = 4, sc = Math.min((S - 2 * pad) / w, (S - 2 * pad) / h);
+        const cx = c.getContext('2d'); cx.imageSmoothingEnabled = false;
+        cx.drawImage(big, x0, y0, w, h, Math.round((S - w * sc) / 2), Math.round(S - pad - h * sc), Math.round(w * sc), Math.round(h * sc));
+      }
       mobIcons.set(key, c);
     }
-    const out = document.createElement('canvas'); out.width = 34; out.height = 34; out.getContext('2d').drawImage(mobIcons.get(key), 0, 0);
+    const out = document.createElement('canvas'); out.width = S; out.height = S; out.getContext('2d').drawImage(mobIcons.get(key), 0, 0);
+    if (px) out.style.width = out.style.height = px + 'px';
     return out;
   }
   function wavePreviewEl(G) {
     const list = BS.wavePreview(G);
-    return el('div', { class: 'bs-preview', title: 'Prochaine vague' },
-      ...list.map((x) => el('span', { class: 'bs-pmob' + (x.role === 'boss' ? ' boss' : ''), title: `${GD.MOBS[x.k] ? GD.MOBS[x.k].name : x.k} — ${x.role === 'boss' ? 'Gardien' : B.ROLES[x.role].name} : ${x.role === 'boss' ? 'un gardien' + ((B.BOSSES[x.k] || {}).tip ? ' — ' + B.BOSSES[x.k].tip : '') : B.ROLES[x.role].desc}` },
+    return el('div', { class: 'bs-preview', title: 'Prochaine vague : clique sur un monstre pour voir sa fiche' },
+      ...list.map((x) => el('button', { type: 'button', class: 'bs-pmob' + (x.role === 'boss' ? ' boss' : ''), title: `${GD.MOBS[x.k] ? GD.MOBS[x.k].name : x.k} — ${x.role === 'boss' ? 'Gardien' : B.ROLES[x.role].name} (clique pour voir sa fiche)`, onclick: () => showMobCard(x) },
         mobIcon(x.k, x.role === 'boss'), el('span', { class: 'small' }, x.role === 'boss' ? '👑' : `${B.ROLES[x.role].icon}×${x.n}`))),
       // gardien à part (le phénix noir vole droit vers la tour) : avertissement avant de lancer la vague
       ...list.filter((x) => x.role === 'boss' && (B.BOSSES[x.k] || {}).tip).map((x) => el('span', { class: 'small bs-ptip' }, `⚠️ ${B.BOSSES[x.k].tip}`)));
+  }
+  // Fiche d'un monstre de la prochaine vague : PV, armure, vitesse, dégâts, or et particularités (valeurs de la manche)
+  function showMobCard(x) {
+    if (!V || !V.G || V.G.phase !== 'build') return;
+    const G = V.G, w = G.wave + 1, boss = x.role === 'boss', m = BS.mobInfo(G, x.k, x.role, w);
+    const R = boss ? B.BOSSES[x.k] || {} : B.ROLES[x.role], name = GD.MOBS[x.k] ? GD.MOBS[x.k].name : x.k;
+    const num = (v) => String(Math.round(v * 10) / 10).replace('.', ',');
+    const pct = (v) => `${Math.round(v * 100)} %`;
+    const mobName = (k) => (GD.MOBS[k] ? GD.MOBS[k].name : k);
+    const row = (icon, label, val) => el('div', { class: 'bs-mstat' }, el('span', {}, `${icon} ${label}`), el('b', {}, val));
+    const special = [];
+    if (!boss) special.push(R.desc);
+    if (m.split) special.push(`À sa mort : ${m.split} petits monstres avec ${pct(B.SPLIT.hp)} de ses PV, ${num(B.SPLIT.spd)}× plus rapides.`);
+    const A_ = boss ? R.abil || {} : {};
+    if (A_.summon) special.push(`Invoque ${A_.summon.n > 1 ? A_.summon.n + ' ×' : 'un'} ${mobName(A_.summon.k)} (${B.ROLES[A_.summon.role].icon} ${B.ROLES[A_.summon.role].name.toLowerCase()}) toutes les ${A_.summon.every} s.`);
+    if (A_.stomp) special.push(`Frappe le sol toutes les ${A_.stomp.every} s : les tours dans un rayon de ${num(A_.stomp.radius)} cases sont étourdies ${A_.stomp.stun} s.`);
+    if (A_.charge) special.push(`Charge toutes les ${A_.charge.every} s : vitesse ×${num(A_.charge.mult)} pendant ${num(A_.charge.dur)} s.`);
+    if (A_.aura) special.push(`Aura : soigne les monstres à moins de ${num(A_.aura.radius)} cases de ${num(A_.aura.heal * 100)} % de leurs PV par seconde.`);
+    if (A_.rebirth) special.push(`Renaît une fois de ses cendres avec ${pct(A_.rebirth)} de ses PV.`);
+    if (boss && R.tip) special.push(`⚠️ ${R.tip}`);
+    overlay([
+      el('div', { class: 'bs-mhead' }, mobIcon(x.k, boss, 72),
+        el('div', {}, el('h3', {}, name), el('div', { class: 'small' }, boss ? '👑 Gardien' : `${R.icon} ${R.name}`, ` · ×${x.n} dans la manche ${w}`))),
+      el('div', { class: 'bs-mstats' },
+        row('❤️', 'PV', String(m.max)),
+        row('🛡️', 'Armure', m.armor ? `−${pct(m.armor)} des dégâts physiques` : 'aucune'),
+        row(m.fly ? '🪽' : '👟', 'Vitesse', `${num(m.spd)} case${m.spd >= 2 ? 's' : ''}/s${m.fly ? ' (en vol)' : ''}`),
+        row('🏰', 'Dégâts à la tour principale', `${m.leak} PV s’il l’atteint`),
+        row('⚔️', 'Attaque (soldats, barricades)', m.atk > 0 ? `${num(m.atk)} par seconde` : 'aucune (passe au-dessus)'),
+        row('💰', 'Or rapporté', `${m.gold} or`)),
+      special.length ? el('ul', { class: 'small bs-mspec' }, ...special.map((t) => el('li', {}, t))) : '',
+      el('p', { class: 'small muted' }, `Valeurs de la manche ${w}, difficulté${G.rules ? ' du défi' : ' et Forge'} comprises.`),
+      el('button', { class: 'primary', onclick: closeOverlay }, 'Fermer')]);
+    // par-dessus tout l'écran (la carte est petite sur téléphone) ; un clic à côté de la fiche la ferme
+    const o = $('#bsOverlay');
+    if (o) { o.classList.add('bs-fixed'); o.onclick = (e) => { if (e.target === o) closeOverlay(); }; }
   }
   function useAbility(id) {
     if (!V || !V.G.W) return;
@@ -1285,7 +1333,7 @@
     const o = $('#bsOverlay');
     if (!o) return;
     o.replaceChildren(el('div', { class: 'mini-panel' + (wide ? ' bs-wide' : '') }, ...content));
-    o.classList.remove('hidden');
+    o.classList.remove('hidden', 'bs-fixed'); o.onclick = null;
   }
   function showWon() {
     const run = S.run;

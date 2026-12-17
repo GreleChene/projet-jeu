@@ -407,3 +407,25 @@ test('bastion (serveur) : XP ×0,5 seulement pour les parties lancées après le
     assert.strictEqual(run.xp, old ? GD.bastionXp('champ', 1) : Math.round(GD.bastionXp('champ', 1) / 2));
   }
 });
+
+test('fiche d’un monstre de la prochaine vague : mêmes valeurs que dans la vague, sans toucher à la partie', () => {
+  const G = BS.newGame('champ', 4242, [], null, {});
+  const before = JSON.stringify(G);
+  const list = BS.wavePreview(G);
+  const infos = list.map((x) => BS.mobInfo(G, x.k, x.role));
+  assert.strictEqual(JSON.stringify(G), before, 'la partie n’est pas modifiée');
+  // on lance la vague : les monstres qui apparaissent ont les PV, la vitesse, les dégâts et l'or de leur fiche
+  assert.strictEqual(BS.launch(G), null);
+  const seen = new Set();
+  for (let t = 0; t < 20000 && G.phase === 'wave' && seen.size < list.length; t++) {
+    BS.step(G);
+    for (const m of G.W.mobs) {
+      const i = list.findIndex((x) => x.k === m.k && x.role === m.role);
+      if (i < 0 || seen.has(i)) continue;
+      seen.add(i);
+      const f = infos[i];
+      for (const k of ['max', 'spd', 'armor', 'leak', 'gold', 'atk', 'fly']) assert.strictEqual(m[k], f[k], `${m.k} : ${k}`);
+    }
+  }
+  assert.ok(seen.size > 0, 'des monstres vérifiés');
+});
