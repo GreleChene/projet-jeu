@@ -329,14 +329,15 @@
       }
     });
   }
-  // caverne : champignon géant (la « forêt » des profondeurs)
+  // caverne : champignon géant (la « forêt » des profondeurs) ; 18 × 18 pixels (80 × 80 avec le contour) :
+  // il tient tout entier dans sa case, chapeau compris, pour qu'on voie bien laquelle il occupe
   function mushroomSprite(v) {
-    return sprite(`shroom:${v}`, 20, 26, (P) => {
+    return sprite(`shroom2:${v}`, 18, 18, (P) => {
       const cap = [['#2f8a7a', '#43b39e', '#8fe6d2'], ['#7a4fd6', '#a988ff', '#d8c8ff'], ['#c2552e', '#ec7a4a', '#ffc39a']][v];
-      P(7, 13, 6, 12, '#efe6d6'); P(7, 13, 1, 12, '#ffffff'); P(12, 13, 1, 12, '#cfc3ae'); P(6, 23, 8, 2, '#e2d6c0');
-      P.disc(10, 9, 8.6, cap[1]); P.clear(0, 13, 20, 13); P(2, 12, 16, 2, cap[0]);
-      P(7, 13, 6, 2, '#d8cbb4');
-      P.disc(7, 5, 2.4, cap[2]); P.dot(12, 4, '#fff8e8'); P.dot(14, 8, '#fff8e8'); P.dot(5, 9, '#fff8e8'); P(9, 7, 2, 2, '#fff8e8');
+      P.disc(9, 8.2, 8.2, cap[1]); P.clear(0, 11, 18, 7); // chapeau (rangées 0 à 10)
+      P(6, 11, 6, 6, '#efe6d6'); P(6, 11, 1, 6, '#ffffff'); P(11, 11, 1, 6, '#cfc3ae'); P(5, 16, 8, 2, '#e2d6c0'); // pied
+      P(1, 10, 16, 1, cap[0]); P(6, 11, 6, 1, '#d8cbb4');
+      P.disc(6, 4, 2.2, cap[2]); P.dot(11, 3, '#fff8e8'); P.dot(13, 6, '#fff8e8'); P.dot(4, 7, '#fff8e8'); P(8, 6, 2, 2, '#fff8e8');
     });
   }
   function rockSprite(zone, v) {
@@ -398,7 +399,10 @@
   // obstacles (dessinés avec les objets, triés par ligne)
   function drawObstacle(ctx, cell, c, r, zone) {
     const x = c * CELL + CELL / 2, y = (r + 1) * CELL - 6, v = Math.floor(hash2(c * 13, r * 29) * 3);
-    if (cell === 2) put(ctx, treeSprite(zone, v), x, y + 2);
+    if (cell === 2 && zone === 'mine') { // champignon : ombre au sol puis sprite calé dans sa case
+      ctx.save(); ctx.fillStyle = 'rgba(30,26,52,.22)'; ctx.beginPath(); ctx.ellipse(x, (r + 1) * CELL - 7, 30, 7, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      put(ctx, treeSprite(zone, v), x, y + 2);
+    } else if (cell === 2) put(ctx, treeSprite(zone, v), x, y + 2);
     else if (cell === 3) put(ctx, rockSprite(zone, v), x, y - 4);
     else if (cell === 4) put(ctx, filonSprite(), x, y - 4);
   }
