@@ -312,7 +312,7 @@
       el('div', { class: 'row' }, el('h2', { style: 'margin:0' }, '⚒️ Forge du bastion'), el('span', { class: 'spacer' }),
         el('span', { class: 'chip' }, `⚒️ ${levels} / ${total} niveaux`), el('span', { class: 'chip bs-runes' }, `${R.icon} ${runes} ${R.name}`)),
       el('p', { class: 'small muted' }, `Chaque manche survécue rapporte des ${R.name} ${R.icon} : elles achètent des améliorations permanentes, à partir de la partie suivante.`),
-      el('details', { class: 'mini-more small' }, el('summary', {}, 'En détail'), el('p', { class: 'muted' }, `Chaque manche survécue rapporte des ${R.name} ${R.icon} (${R.wave} par manche, +${R.boss} par gardien, +${R.win} pour la victoire ; ×${String(R.zone.foret).replace('.', ',')} dans la Forêt, ×${String(R.zone.mine).replace('.', ',')} dans la Caverne), versées tout de suite, même si la partie est perdue ensuite. Elles achètent des améliorations permanentes pour toutes tes parties, à partir de la suivante. Le défi du jour n’en rapporte pas et impose sa propre « Forge du jour », la même pour tout le monde (tes améliorations n’y comptent pas).`)),
+      el('details', { class: 'mini-more small' }, el('summary', {}, 'En détail'), el('p', { class: 'muted' }, `Chaque manche survécue rapporte des ${R.name} ${R.icon} (${R.wave} par manche, +${R.boss} par gardien, +${R.win} pour la victoire ; ×${String(R.zone.foret).replace('.', ',')} dans la Forêt, ×${String(R.zone.mine).replace('.', ',')} dans la Caverne), versées tout de suite, même si la partie est perdue ensuite. Elles achètent des améliorations permanentes pour toutes tes parties, à partir de la suivante. Le défi du jour en rapporte aussi (même barème), mais il impose sa propre « Forge du jour », la même pour tout le monde (tes améliorations n’y comptent pas).`)),
       S.run && !S.run.over && !S.run.daily ? el('p', { class: 'small bs-lock' }, '⏳ Une partie est en cours : ce que tu achètes maintenant s’appliquera à la prochaine.') : '',
       el('div', { class: 'bs-forge' }, ...items));
   }
@@ -457,7 +457,7 @@
       el('b', { class: 'bs-zone' }, `${Z.icon} ${Z.name}`),
       rule ? el('span', { class: 'chip gold', title: `Défi du jour (un seul essai, score = manche survécue) : ${rule.desc}${wv ? ` · Vagues : ${wv.desc}` : ''}` }, `📅 Défi · ${rule.icon} ${rule.name}${wv ? ` · ${wv.icon} ${wv.name}` : ''}`) : '',
       el('span', { class: 'chip', id: 'bsWave' }), el('span', { class: 'chip gold', id: 'bsOr' }), el('span', { class: 'chip', id: 'bsBois' }), el('span', { class: 'chip', id: 'bsPierre' }),
-      S.run && !S.run.daily ? el('span', { class: 'chip bs-runes', id: 'bsRunes', title: `${B.RUNES.name} gagnées pendant cette partie (méta-progression : Forge du bastion, à l’accueil)` }) : '',
+      S.run ? el('span', { class: 'chip bs-runes', id: 'bsRunes', title: `${B.RUNES.name} gagnées pendant cette partie (méta-progression : Forge du bastion, à l’accueil)` }) : '',
       el('div', { class: 'bs-hp' }, el('span', { class: 'small' }, '🏰'), el('div', { class: 'bar' }, el('span', { id: 'bsHpBar' }), el('div', { class: 'label', id: 'bsHpLabel' }))),
       el('span', { class: 'spacer' }),
       el('button', { class: 'small', title: 'Afficher toutes les zones d’attaque (Z)', onclick: () => { V.zones = !V.zones; renderBars(); }, id: 'bsZonesBtn' }, '👁️'),
@@ -1357,7 +1357,7 @@
       el('p', {}, `Ton bastion a tenu ${o.wave} manche${o.wave > 1 ? 's' : ''}${o.reason === 'lost' ? ` (tombé à la manche ${o.lostAt}${o.won ? ', en mode infini' : ''})` : ''}.`),
       el('div', { class: 'reward-list' },
         line('✨', 'Expérience', `+${o.xp} XP`), o.levels ? line('⬆️', 'Niveaux gagnés', `+${o.levels}`) : '',
-        o.daily ? '' : line(B.RUNES.icon, B.RUNES.name, `+${o.runes || 0} (Forge du bastion, à l’accueil)`),
+        line(B.RUNES.icon, B.RUNES.name, `+${o.runes || 0} (Forge du bastion, à l’accueil)`),
         o.daily ? line('📅', 'Défi du jour', `manche ${o.wave} au classement`) : line('📜', 'Plans trouvés', o.found && o.found.length ? o.found.map((k) => GD.bastionPlanName(k)).join(', ') : 'aucun'), o.eggs ? line('🥚', 'Œufs de familier', `+${o.eggs}`) : '',
         o.daily ? '' : line('🌨️', 'Grêlons', o.refunded ? `${o.refund || 0} remboursés (la moitié du prix)` : 'non remboursés'), o.glacons ? line('🧊', 'Glaçons (mode infini)', `+${o.glacons}`) : '',
         line('💀', 'Monstres vaincus', String(o.kills)), line('🔨', 'Bâtiments construits', String(o.built)), line('🔗', 'Synergies (au plus)', String(o.syn))),

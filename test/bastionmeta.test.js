@@ -166,14 +166,17 @@ test('méta (serveur) : Runes à chaque manche, achat dans la Forge, figées au 
   for (let i = 1; i < B.META.castleHp.max; i++) bastion.buyMeta(u, 'castleHp');
   assert.throws(() => bastion.buyMeta(u, 'castleHp'), /maximum/);
   bastion.act(u, 'abandon', { grantXp: () => 0 }); bastion.act(u, 'close');
-  // défi du jour : la Forge du jour (pas celle du joueur), pas de Runes
+  // défi du jour : la Forge du jour (pas celle du joueur), mais des Runes comme une partie normale
   const runes = u.bastion.runes, day = GD.parisDay(T + 9e6);
   const D = GD.dailyDef(day).bastion;
   const run3 = bastion.start(u, null, { now: T + 9e6, rnd: () => 0.5, daily: { ...D, day } });
   assert.deepStrictEqual(run3.G.meta, D.forge, 'Forge du jour, pas les améliorations du joueur');
   assert.ok(run3.G.rules.hard, 'même difficulté que le Bastion');
   run3.G.castle.hp = 1e9; bastion.launch(u, T + 9e6); bastion.endWave(u, { now: T + 9e6 + 600e3 });
-  assert.strictEqual(u.bastion.runes, runes, 'pas de Runes au défi du jour');
+  const won = GD.bastionRunes(D.zone, 1, false);
+  assert.ok(won > 0);
+  assert.strictEqual(u.bastion.runes, runes + won, 'Runes de la manche au défi du jour');
+  assert.strictEqual(run3.runes, won);
 });
 
 test('méta : migration — les joueurs déjà avancés reçoivent des Runes pour leurs records et victoires', () => {

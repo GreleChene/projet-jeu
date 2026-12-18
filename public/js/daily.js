@@ -163,7 +163,7 @@
         el('ul', { class: 'small dj-rules' }, el('li', {}, el('b', {}, 'Contrainte : '), R.desc), Wv ? el('li', {}, el('b', {}, 'Vagues : '), Wv.desc) : ''),
         arsenalList(def.arsenal || []),
         forgeList(def.forge),
-        el('p', { class: 'tiny muted' }, 'Même carte, même arsenal et même Forge pour tout le monde, quels que soient tes plans et tes améliorations. Récompense de la partie : l’XP des manches (ni plans, ni œufs). Le mode infini compte pour le classement.')
+        el('p', { class: 'tiny muted' }, 'Même carte, même arsenal et même Forge pour tout le monde, quels que soient tes plans et tes améliorations. Récompense de la partie : l’XP et les 🔷 Runes de la Forge des manches (ni plans, ni œufs). Le mode infini compte pour le classement.')
       ];
     }
     const status = running ? el('button', { class: 'primary', onclick: () => $(`#tabs [data-tab="${kind}"]`).click() }, '▶️ Reprendre le défi')

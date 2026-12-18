@@ -13,7 +13,7 @@
  *     œufs de familier (15 % à chaque manche de gardien). Aucune ressource des expéditions.
  *   - défi du jour (server/daily.js) : gratuit, une fois par jour ; même zone, même carte et même arsenal (bâtiments et
  *     spécialisations imposés, GD.dailyBastionRules) pour tout le monde, avec une contrainte et des vagues du jour (→ G.rules) ;
- *     score = manche survécue (classement du jour) ; seulement de l'XP (ni plans, ni œufs, ni glaçons, ni remboursement, ni Runes) et ne compte ni pour les records ni pour les zones débloquées.
+ *     score = manche survécue (classement du jour) ; l'XP et les Runes 🔷 des manches (ni plans, ni œufs, ni glaçons, ni remboursement) ; ne compte ni pour les records ni pour les zones débloquées.
  *   - méta-progression : chaque manche survécue rapporte des Runes 🔷 (GD.bastionRunes : gardiens et victoire en plus, × la zone),
  *     versées tout de suite ; elles achètent des améliorations permanentes (buyMeta, B.META), figées au début de chaque partie (G.meta).
  * État : u.bastion = { run, best (meilleure manche survécue par zone), wins, unlocked (plans trouvés), games, runes (solde),
@@ -181,17 +181,18 @@ function afterWave(u, S, run, opts = {}) {
   if (G.phase === 'over') { finish(u, S, run, 'lost', opts); return; }
   const w = G.wave, Z = B.ZONES[run.zone];
   run.xp += Math.round(GD.bastionXp(run.zone, w) * (run.xpMul ?? 1)); // taux figé au lancement (partie d'avant : ×1)
-  if (run.daily) { // défi du jour : seulement l'XP et le score
+  // Runes de la manche (versées tout de suite : gardées même si la partie est perdue ensuite), défi du jour compris
+  // (demande du propriétaire) : même barème qu'une partie normale de la zone du défi
+  const runes = GD.bastionRunes(run.zone, w, G.infinite);
+  S.runes += runes; S.runesTotal += runes; run.runes = (run.runes || 0) + runes;
+  ach.add(u, 'bastionRunes', runes);
+  if (w % 10 === 0) log(run, `Manche ${w} : +${runes} ${B.RUNES.icon} Runes`);
+  if (run.daily) { // défi du jour : l'XP, les Runes et le score (ni plans, ni œufs, ni glaçons, ni records)
     dailyRecord(u, run, false, now);
     if (G.phase === 'won') log(run, `Manche ${B.WIN_WAVE} survécue : défi réussi ! Continue en mode infini pour monter au classement.`);
     return;
   }
   S.best[run.zone] = Math.max(S.best[run.zone] || 0, w);
-  // Runes de la manche (versées tout de suite : gardées même si la partie est perdue ensuite)
-  const runes = GD.bastionRunes(run.zone, w, G.infinite);
-  S.runes += runes; S.runesTotal += runes; run.runes = (run.runes || 0) + runes;
-  ach.add(u, 'bastionRunes', runes);
-  if (w % 10 === 0) log(run, `Manche ${w} : +${runes} ${B.RUNES.icon} Runes`);
   if (w % 10 === 0) { // gardien vaincu : un œuf de familier (15 %) OU des plans de la zone (jamais en double, plafond par gardien)
     const idx = (w / 10 - 1) % Z.bosses.length, gk = `${run.zone}:${idx}`, gname = (GD.MOBS[Z.bosses[idx]] || {}).name || 'Le gardien';
     if (rnd() < B.EGG_CHANCE) {
