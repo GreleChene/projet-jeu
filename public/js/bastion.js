@@ -416,7 +416,7 @@
         el('li', {}, `✨ Capacités de la tour principale : ${Object.values(B.ABILITIES).filter((a) => !a.meta).map((a) => `${a.icon} ${a.name} (niveau ${a.level})`).join(', ')}. La Pluie de flèches et la Colère du bastion frappent selon les PV des monstres de la manche (${Math.round(B.ABILITIES.pluie.hpPct * 100)} % et ${Math.round(B.ABILITIES.colere.hpPct * 100)} % des PV d’un monstre normal, sans le renforcement du mode infini).`),
         el('li', {}, 'La tour principale tire sur une grande zone, presque tout le territoire de départ. Les bâtiments d’attaque frappent dans leur zone d’attaque (affichée quand tu les choisis). Les bâtiments de support ralentissent, révèlent les camouflés, bloquent le chemin ou soignent ; la production donne du bois et de la pierre, la richesse de l’or, après chaque vague.'),
         el('li', {}, `💗 Soin d’urgence (pendant une vague, à débloquer dans la Forge : ${B.META.soin.icon} ${B.META.soin.name}) : rend ${Math.round(B.META.soin.per * 100)} à ${Math.round(B.META.soin.per * B.META.soin.max * 100)} % des PV de la tour principale (selon la Forge) contre de l’or ; il coûte ${B.ABILITIES.soin.cost.base} or (+${B.ABILITIES.soin.cost.perWave} or à chaque manche) + ${B.ABILITIES.soin.cost.perSec} or par seconde écoulée dans la manche, ×${String(B.ABILITIES.soin.cost.mul).replace('.', ',')} à chaque nouvel usage dans la même manche.`),
-        el('li', {}, 'Synergies : deux bâtiments qui se touchent (côté commun) se renforcent — bannière et phare pour les tours voisines, scierie et arbres, carrière et rochers, marché entouré de commerces, fermes et tavernes pour les casernes… Les liens actifs sont affichés sur la carte.'),
+        el('li', {}, 'Synergies : deux bâtiments qui se touchent (côté commun) se renforcent (une pastille sur la carte par côté partagé : ⚔ dégâts, ◎ zone, » vitesse, ♥ PV / soins, ↻ retour, + production) — bannière et phare pour les tours voisines, scierie et arbres, carrière et rochers, marché entouré de commerces, fermes et tavernes pour les casernes… Les liens actifs sont affichés sur la carte.'),
         el('li', {}, 'Monstres : normaux, rapides, blindés (armure : la magie l’ignore), volants (droit vers la tour, hors de portée des catapultes), séparateurs, soigneurs (leurs soins ne se cumulent pas, et ils ne se soignent pas entre eux) et camouflés (il faut un phare). Un gardien toutes les 10 manches. Chaque monstre qui atteint la tour lui fait perdre des PV. Avant de lancer une manche, clique sur un monstre de l’aperçu de la vague pour voir sa fiche (PV, armure, vitesse, dégâts, or, particularités).'),
         el('li', {}, `Plans : chaque zone a les siens (bâtiments et spécialisations) ; chaque gardien vaincu en lâche un, tiré au hasard parmi ceux que tu n’as pas encore (jamais de doublon). Récompenses aussi : de l’XP à chaque manche gagnée (versée en fin de partie) et parfois un œuf de familier (${Math.round(B.EGG_CHANCE * 100)} %) sur un gardien. Les ressources de la partie (or, bois, pierre) disparaissent à la fin : le Bastion ne rapporte pas de ressources des expéditions.`),
         el('li', {}, 'Commandes : clic (ou toucher) sur une case · glisser pour déplacer la carte zoomée · 🔍 / Ctrl + molette / deux doigts : zoom · ⛶ plein écran (sur téléphone : en paysage, la carte est tournée si le téléphone reste en portrait) · Espace : lancer la vague (pendant une vague : pause) · 1, 2, 3 : vitesse · Z : toutes les zones d’attaque · Échap : annuler.')));
@@ -804,27 +804,34 @@
     if (s.soldiers) { const pi = BS.rallyCell(G, b, s.range); if (pi >= 0) { const [pc, pr] = G.path[pi]; ctx.strokeStyle = '#ffc878'; ctx.lineWidth = 4; ctx.strokeRect(pc * CELL + 6, pr * CELL + 6, CELL - 12, CELL - 12); } }
     ctx.restore();
   }
-  const SYN_ICON = { dmg: ['⚔', '#ff6a5a'], range: ['◎', '#5bb0ff'], rate: ['⚡', '#ffd34d'], soldierHp: ['♥', '#ff7ab0'], soldierDmg: ['⚔', '#ffb070'], respawn: ['↻', '#7cff8a'], prod: ['+', '#ffd34d'], cap: ['+', '#ffd34d'], heal: ['♥', '#7cff8a'], obst: ['+', '#9be07a'] };
+  // symbole et couleur de chaque effet de synergie (glyphes de texte, jamais d'emoji : ils ignorent la couleur)
+  const SYN_ICON = { dmg: ['⚔', '#d8402e'], range: ['◎', '#2f86d8'], rate: ['»', '#c89400'], soldierHp: ['♥', '#e0457f'], soldierDmg: ['⚔', '#d8742a'], respawn: ['↻', '#2fa04a'], prod: ['+', '#c89400'], cap: ['+', '#c89400'], heal: ['♥', '#2fa04a'], obst: ['+', '#4f9a2a'] };
+  // Liens de synergie : UNE pastille par côté partagé (les deux sens réunis), posée sur la jointure,
+  // avec le symbole de chaque effet (au plus 3) au lieu d'une chaîne identique partout
   function drawLinks(ctx, G, focusId) {
+    const pairs = new Map();
     for (const L of BS.synLinks(G)) {
       const b = BS.byId(G, L.to);
       if (!b) continue;
-      const x = ((b.c + L.c) / 2 + 0.5) * CELL, y = ((b.r + L.r) / 2 + 0.5) * CELL;
-      const [, col] = SYN_ICON[L.fx] || ['+', '#ffd34d'];
-      const strong = focusId && (focusId === b.id || (BS.bAt(G, L.c, L.r) || {}).id === focusId);
+      const a = b.r * COLS + b.c, o = L.r * COLS + L.c, key = Math.min(a, o) + ':' + Math.max(a, o);
+      let P = pairs.get(key);
+      if (!P) pairs.set(key, P = { x: ((b.c + L.c) / 2 + 0.5) * CELL, y: ((b.r + L.r) / 2 + 0.5) * CELL, fx: [], ids: new Set() });
+      P.ids.add(b.id); const from = BS.bAt(G, L.c, L.r); if (from) P.ids.add(from.id);
+      const ic = SYN_ICON[L.fx] || ['+', '#c89400'];
+      if (!P.fx.some((f) => f[0] === ic[0] && f[1] === ic[1])) P.fx.push(ic);
+    }
+    const sc = Math.min(1.8, Math.max(1, (V.k || 1) / V.cam.z));
+    for (const P of pairs.values()) {
+      const strong = focusId != null && P.ids.has(focusId);
+      const fx = P.fx.slice(0, 3), n = fx.length, h = strong ? 17 : 15, step = strong ? 12 : 11, w = 7 + step * n;
       ctx.save();
-      ctx.globalAlpha = focusId && !strong ? 0.45 : 1;
-      ctx.translate(x + (L.c < b.c ? 6 : L.c > b.c ? -6 : 0), y + (L.r < b.r ? 6 : L.r > b.r ? -6 : 0));
-      const sc = Math.min(1.8, Math.max(1, (V.k || 1) / V.cam.z));
-      ctx.scale(sc, sc);
-      const R0 = strong ? 11 : 9;
-      ctx.fillStyle = OL; ctx.beginPath(); ctx.arc(0, 0, R0, 0, TAU); ctx.fill();
-      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(0, 0, R0 - 2, 0, TAU); ctx.fill();
-      ctx.fillStyle = '#fff8e8'; ctx.beginPath(); ctx.arc(0, 0, R0 - 4, 0, TAU); ctx.fill();
-      // maillons
-      ctx.lineWidth = 2.2; ctx.strokeStyle = '#8a6410';
-      ctx.beginPath(); ctx.ellipse(-2.2, 0, 3.2, 2, -0.7, 0, TAU); ctx.stroke();
-      ctx.beginPath(); ctx.ellipse(2.2, 0, 3.2, 2, -0.7, 0, TAU); ctx.stroke();
+      ctx.globalAlpha = focusId != null && !strong ? 0.35 : 0.95;
+      ctx.translate(P.x, P.y); ctx.scale(sc, sc);
+      const pill = (x, y, ww, hh) => { const r = hh / 2; ctx.beginPath(); ctx.moveTo(x + r, y); ctx.lineTo(x + ww - r, y); ctx.arc(x + ww - r, y + r, r, -Math.PI / 2, Math.PI / 2); ctx.lineTo(x + r, y + hh); ctx.arc(x + r, y + r, r, Math.PI / 2, Math.PI * 1.5); ctx.closePath(); };
+      pill(-w / 2 - 1.5, -h / 2 - 1.5, w + 3, h + 3); ctx.fillStyle = OL; ctx.fill();
+      pill(-w / 2, -h / 2, w, h); ctx.fillStyle = strong ? '#fff3c4' : '#fff8e8'; ctx.fill();
+      ctx.font = `900 ${strong ? 13 : 12}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      fx.forEach(([sym, col], k) => { ctx.fillStyle = col; ctx.fillText(sym, -w / 2 + 3.5 + step * (k + 0.5), 1); });
       ctx.restore();
     }
   }
@@ -1174,7 +1181,7 @@
       if (s.mark) out.push(`🔮 marque : +${pct(s.mark)} de dégâts subis (${s.markDur} s)`);
     }
     if (s.soldiers) { out.push(`🛡️ ${s.soldiers} soldats · ${s.shp} PV · ${fmt(s.sdmg)} dégâts/s${s.sarmor ? ` · −${pct(s.sarmor)} de dégâts subis` : ''}`); out.push(`↻ retour ${fmt(s.respawn)} s après une chute · zone ${fmt(s.range)} cases`); if (BS.rallyCell(G, b, s.range) < 0) out.push('⚠️ Trop loin du chemin : aucun soldat ne peut s’y poster'); }
-    if (b.t === 'givre') out.push(`❄️ ralentit de ${pct(s.slow)} · zone ${fmt(s.range)} cases${s.dps ? ` · ${s.dps} dégâts/s` : ''}${s.freezeEvery ? ` · gèle ${s.freeze} s toutes les ${s.freezeEvery} s` : ''}`);
+    if (b.t === 'givre') out.push(`❄️ ralentit de ${pct(s.slow)} · zone ${fmt(s.range)} cases${s.dps ? ` · ${s.dps} dégâts/s` : ''}${s.freezeEvery ? ` · gèle ${fmt(s.freeze)} s toutes les ${fmt(s.freezeEvery)} s` : ''}`);
     if (b.t === 'phare') out.push(`🗼 révèle les camouflés : zone ${fmt(s.reveal)} cases${s.vuln ? ` · +${pct(s.vuln)} de dégâts subis dans sa zone` : ''}`);
     if (b.t === 'sanctuaire') out.push(`⛪ pendant les vagues : soigne ${fmt(s.heal)} PV/s (soldats, barricades encore debout) · zone ${fmt(s.range)}`, `🧱 entre les vagues : barricades de sa zone +${Math.round(s.heal * B.SANCT_REST.sec)} PV (au plus ${Math.round(B.SANCT_REST.max * 100)} % de leurs PV max)`, `🏰 tour principale +${s.castleHeal} PV après chaque vague${s.castleRegen ? ` et +${s.castleRegen} PV/s pendant les vagues` : ''}`);
     if (b.t === 'barricade') out.push(`🧱 ${Math.max(0, Math.round(b.hp === undefined ? s.hp : b.hp))} / ${s.hp} PV${s.thorns ? ` · pieux : ${s.thorns} dégâts/s` : ''}`);
@@ -1249,7 +1256,7 @@
       el('h3', {}, `${C.icon} ${C.name} — niveau ${L}`),
       el('ul', { class: 'bs-stats' },
         el('li', {}, `❤️ ${Math.ceil(G.castle.hp)} / ${max} PV`),
-        el('li', {}, `🏹 tire sur tout ce qui approche : ${cs.dmg} dégâts · zone ${fmt(cs.range)} cases (révèle les camouflés)`),
+        el('li', {}, `🏹 tire sur tout ce qui approche : ${fmt(cs.dmg)} dégâts · zone ${fmt(cs.range)} cases (révèle les camouflés)`),
         el('li', {}, `🗺️ territoire : ${BS.territory(G)} cases autour de la tour · bâtiments jusqu’au niveau ${BS.bldgMax(G) === 4 ? '3 + spécialisation' : BS.bldgMax(G)}`),
         el('li', {}, `🏘️ production et richesse : ${L + B.ECO_CAP} bâtiments au plus de chaque type (niveau de la tour + ${B.ECO_CAP})`),
         el('li', {}, `✨ capacités : ${Object.values(B.ABILITIES).filter((a) => (a.meta ? BS.mv(G, a.meta) > 0 : a.level <= L)).map((a) => `${a.icon} ${a.name}`).join(', ') || 'aucune (niveau 2)'}`))
@@ -1259,7 +1266,7 @@
     if (L >= capL && L < C.hp.length) out.push(el('p', { class: 'small muted' }, `🏚️ Tour principale limitée au niveau ${capL} par le défi du jour.`));
     if (L < capL) {
       const err = BS.castleUpError(G), n = L;
-      const gains = [`+${Math.round((C.hp[n] - C.hp[n - 1]) * ((G.rules && G.rules.castleHp) || 1))} PV`, `dégâts ${C.dmg[n - 1]} → ${C.dmg[n]}`];
+      const gains = [`+${Math.round((C.hp[n] - C.hp[n - 1]) * ((G.rules && G.rules.castleHp) || 1))} PV`, `dégâts ${fmt(C.dmg[n - 1] * (1 + BS.mv(G, 'castleDmg')))} → ${fmt(C.dmg[n] * (1 + BS.mv(G, 'castleDmg')))}`];
       if (C.territory[n] > C.territory[n - 1]) gains.push(`territoire ${C.territory[n - 1]} → ${C.territory[n]}`);
       if (C.bldgMax[n] > C.bldgMax[n - 1]) gains.push(C.bldgMax[n] === 4 ? 'spécialisations' : `bâtiments niveau ${C.bldgMax[n]}`);
       gains.push('+1 production / richesse de chaque type');
